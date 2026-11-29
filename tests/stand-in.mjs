@@ -200,12 +200,21 @@ export let page;
 before(async () => {
   browser = await firefox.launch();
 });
-after(() => browser && browser.close());
+// Requests still being answered when a page goes are dropped, not errors:
+// their route callbacks would fail after the test ended.
+const quiet = () => page && page.unrouteAll({ behavior: 'ignoreErrors' });
+after(async () => {
+  await quiet();
+  if (browser) await browser.close();
+});
 
 // A new browser profile. `storage`: localStorage to start with (the
 // extension's own storage falls back to it outside an extension).
 export async function freshContext(storage = {}) {
-  if (context) await context.close();
+  if (context) {
+    await quiet();
+    await context.close();
+  }
   reset();
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addInitScript((s) => {
