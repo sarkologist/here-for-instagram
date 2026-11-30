@@ -598,6 +598,11 @@ const Sinsta = (() => {
     return { items, after: info.has_next_page ? info.end_cursor : null };
   }
 
+  // Each account's first page of posts as last fetched (by its profile's
+  // grid or a profile card), so a card can show them without asking again.
+  const firstPages = new Map(); // username -> items
+  const heldFirstPage = (username) => firstPages.get(username) || null;
+
   // One page of an account's posts, as its profile's Posts tab shows them
   // (pinned ones first), as { items, after } where `after` is null at the
   // end, or null on failure.
@@ -621,6 +626,7 @@ const Sinsta = (() => {
     const conn = res && res.data && res.data.xdt_api__v1__feed__user_timeline_graphql_connection;
     if (!conn) return null;
     const items = (conn.edges || []).map((e) => mediaItem(e && e.node)).filter(Boolean);
+    if (!after) firstPages.set(username, items);
     const info = conn.page_info || {};
     return { items, after: info.has_next_page ? info.end_cursor : null };
   }
@@ -2932,7 +2938,7 @@ const Sinsta = (() => {
   });
 
   return {
-    api, go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, feedPage, songFor,
+    api, go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, feedPage, songFor,
     mark, userIds, lookUpId, userCard, ago, allowBackground, heldBack,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };

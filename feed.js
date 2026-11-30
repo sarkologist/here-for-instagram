@@ -333,8 +333,15 @@
     return img;
   }
 
+  // Names and pictures that aren't links of their own (inside a tile's)
+  // say whose they are, for the profile card (content.js).
+  function whose(node, it) {
+    node.dataset.cardUser = it.username;
+    return node;
+  }
+
   function avatar(it, cls) {
-    return el('img', { className: cls, src: it.pic || '', alt: '', loading: 'lazy' });
+    return whose(el('img', { className: cls, src: it.pic || '', alt: '', loading: 'lazy' }), it);
   }
 
   // Grid: columns of tiles, each tile going to the shortest column.
@@ -361,7 +368,7 @@
     const kept = el('span', { className: 'sf-tsaved', title: 'Saved', hidden: !it.saved }, icon(BOOKMARK));
     const info = el('div', { className: 'sf-tinfo' },
       el('div', { className: 'sf-tcap' }, it.caption),
-      el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), el('span', { className: 'sf-tuser' }, it.username), likes, kept));
+      el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), whose(el('span', { className: 'sf-tuser' }, it.username), it), likes, kept));
     a.append(info);
     return a;
   }

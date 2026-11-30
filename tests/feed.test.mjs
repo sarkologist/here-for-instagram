@@ -396,6 +396,44 @@ test('A name the extension draws gets a profile card on hover, over the player t
   assert.ok(top);
 });
 
+test('Profile card: a grid tile\'s name and picture, and a list post\'s picture, get it too', async () => {
+  for (const [storage, holder, target] of [[GRID, '.sf-tile', '.sf-tuser'], [GRID, '.sf-tile', '.sf-tpic'], [LIST, '.sf-post', '.sf-pic']]) {
+    await open('following', storage);
+    await page.waitForSelector(`#sinsta-surface ${holder} ${target}`);
+    await page.hover(`#sinsta-surface ${holder}`);
+    await page.hover(`#sinsta-surface ${holder} ${target}`);
+    await page.waitForSelector('.sinsta-card');
+    assert.equal(await page.evaluate(() => document.querySelector('.sinsta-card-user').textContent), 'alice', target);
+    // Off it, it goes.
+    await page.mouse.move(5, 890);
+    await page.waitForSelector('.sinsta-card', { state: 'detached' });
+  }
+});
+
+test('Profile card: the pointer gets from a grid tile\'s name to the card, across the carousel it flips', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Calice1', 'alice', { slides: 10 }), media('Ccarol1', 'carol'), media('Calice2', 'alice')];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface .sf-tile .sf-tuser');
+  await page.hover('#sinsta-surface .sf-tile');
+  await page.hover('#sinsta-surface .sf-tile .sf-tuser');
+  await page.waitForSelector('.sinsta-card');
+  const [name, box] = await page.evaluate(() => [document.querySelector('#sinsta-surface .sf-tile .sf-tuser'), document.querySelector('.sinsta-card')]
+    .map((n) => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }));
+  // From the name to well into the card, as a hand moves: over the tile's
+  // photos, which flip as the pointer crosses them.
+  const from = { x: name.x + name.w / 2, y: name.y + name.h / 2 };
+  const to = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.waitForTimeout(500);
+  assert.ok(await page.$('.sinsta-card'));
+  // A scroll that moves the name still leaves it behind.
+  await page.evaluate(() => document.querySelector('#sinsta-surface').dispatchEvent(new Event('scroll')));
+  await page.waitForSelector('.sinsta-card', { state: 'detached' });
+});
+
 test('Profile card: nine posts from the profile\'s grid, pinned first, when it can be read', async () => {
   await open('following', LIST);
   accounts['111'].posts = { alice: Array.from({ length: 12 }, (_, i) => media(`Pa${i}`, 'alice', { ago: 1000 + i })) };
@@ -403,8 +441,40 @@ test('Profile card: nine posts from the profile\'s grid, pinned first, when it c
   await page.hover('.sf-post');
   await page.hover('.sf-post .sf-user');
   await page.waitForSelector('.sinsta-card');
+  await page.waitForFunction(() => document.querySelectorAll('.sinsta-card-posts a').length === 9);
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.sinsta-card-posts a')].map((a) => a.getAttribute('href'))),
     Array.from({ length: 9 }, (_, i) => `/p/Pa${i}/`));
+});
+
+test('Profile card: shows with the card\'s three while the grid is on its way, the rest kept room for, then fills in place', async () => {
+  await open('following', LIST);
+  accounts['111'].posts = { alice: Array.from({ length: 12 }, (_, i) => media(`Pa${i}`, 'alice', { ago: 1000 + i })) };
+  let release;
+  accounts['111'].postsGate = new Promise((r) => { release = r; });
+  await posts();
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.waitForSelector('.sinsta-card');
+  const shape = () => page.evaluate(() => {
+    const c = document.querySelector('.sinsta-card');
+    const r = c.getBoundingClientRect();
+    return {
+      posts: [...c.querySelectorAll('.sinsta-card-posts a')].map((a) => a.getAttribute('href')),
+      slots: c.querySelectorAll('.sinsta-card-slot').length,
+      box: [r.top, r.left, r.height].map(Math.round),
+    };
+  });
+  const early = await shape();
+  // The stand-in's card has alice's three in the feeds; she has twelve.
+  assert.deepEqual(early.posts, ['/p/Calice1/', '/p/Calice2/', '/p/Halice/']);
+  assert.equal(early.slots, 6);
+  delete accounts['111'].postsGate;
+  release();
+  await page.waitForFunction(() => document.querySelectorAll('.sinsta-card-posts a').length === 9);
+  const late = await shape();
+  assert.deepEqual(late.posts, Array.from({ length: 9 }, (_, i) => `/p/Pa${i}/`));
+  assert.equal(late.slots, 0);
+  assert.deepEqual(late.box, early.box); // in place, the same size
 });
 
 test('Profile card: Following asks before unfollowing; Follow follows', async () => {
@@ -1006,6 +1076,30 @@ test('Profile: its posts in the same tiles, in the page under its header and tab
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.click('#sinsta-surface .sf-tile[href="/p/Pa2/"]');
   await page.waitForSelector('#sinsta-reel-player');
+});
+
+test('Profile card: a grid already loaded isn\'t asked for again, while the card\'s latest posts are in it', async () => {
+  const GRID_DOC = '39818828461098125';
+  const CARD_DOC = '28949219061332276';
+  const count = (doc) => queryLog.filter((q) => q.doc === doc).length;
+  const hoverName = async () => {
+    await page.hover('#sinsta-surface .sf-post');
+    await page.hover('#sinsta-surface .sf-post .sf-user');
+    await page.waitForSelector('.sinsta-card');
+  };
+  for (const [latest, asksAgain] of [[['Pa1', 'Pa2', 'Pa3'], false], [['Pnew', 'Pa1', 'Pa2'], true]]) {
+    await openProfile(LIST);
+    // The stand-in's card takes its latest posts from the feeds.
+    accounts['111'].feeds = { following: latest.map((c) => media(c, 'alice')) };
+    await page.waitForSelector('#sinsta-surface .sf-post .sf-user');
+    const grids = count(GRID_DOC);
+    await hoverName();
+    await page.waitForFunction(() => document.querySelectorAll('.sinsta-card-posts a').length === 9);
+    assert.equal(count(CARD_DOC), 1, latest[0]);
+    assert.equal(count(GRID_DOC) - grids, asksAgain ? 1 : 0, latest[0]);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.sinsta-card-posts a')].map((a) => a.getAttribute('href'))),
+      Array.from({ length: 9 }, (_, i) => `/p/Pa${i + 1}/`), latest[0]);
+  }
 });
 
 test('Profile: Hide seen leaves out posts seen before this visit; off, they show dimmed', async () => {
