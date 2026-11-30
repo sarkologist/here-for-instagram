@@ -2284,6 +2284,11 @@ html[data-sinsta-explore] {
   color: #ff3040;
 }
 
+/* The last post's photos, over the next's until they are in (stageTrack). */
+.sr-leaving {
+  pointer-events: none;
+}
+
 .sr-track .sr-photo {
   position: absolute;
   inset: 0;

@@ -1,0 +1,3 @@
+# Design rules
+
+- No flash of empty. When a picture is replaced by another (scrubbing, flipping, moving between posts or stories), the one showing stays until the next has loaded (or failed); never show an empty tile, background or placeholder in between. Load the next one off-screen or wait on `img.decode()` before swapping, and drop the swap if the pointer has moved on by then. Placeholders are only for a spot that has never shown a picture. Examples: grid carousel scrub (`feed.js`, the tile `pointermove`), story side cards (`fillPeek` in `stories.js`), the post player moving between posts (`stageTrack` in `feed.js`), the story stage (the story before stays until the next's first frame). Each has a test that holds a picture back and checks the old one stays.

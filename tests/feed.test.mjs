@@ -286,6 +286,37 @@ test('Grid: a seen post\'s tile shows the mark; clicking it doesn\'t open the po
   assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-reel-player').length), 0);
 });
 
+test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing until it is', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  // Carol's last photo is held back until let go.
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/test/pic/Ccarol1-2.jpg', async (route) => {
+    await held;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const tile = '.sf-tile[href="/p/Ccarol1/"]';
+  await page.waitForSelector(tile);
+  const box = await page.locator(tile).boundingBox();
+  const shown = () => page.evaluate((s) => {
+    const t = document.querySelector(`${s} .sf-track`);
+    return Math.round(t.scrollLeft / t.clientWidth);
+  }, tile);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y); // the second photo
+  await page.waitForFunction((s) => document.querySelector(`${s} .sf-track`).scrollLeft > 0, tile);
+  assert.equal(await shown(), 1);
+  await page.mouse.move(box.x + box.width - 2, y); // the third, not in yet
+  await page.waitForTimeout(300);
+  assert.equal(await shown(), 1);
+  letGo();
+  await page.waitForFunction((s) => { const t = document.querySelector(`${s} .sf-track`); return Math.round(t.scrollLeft / t.clientWidth) === 2; }, tile);
+});
+
 test('Grid: a hovered video tile plays its video at once', async () => {
   await open('following', GRID);
   await settled(() => page.evaluate(() => document.querySelectorAll('.sf-tile').length));
@@ -686,6 +717,31 @@ test('Grid: tiles in columns; clicking one opens the player with the caption bes
   assert.ok(stored.Calice1 && stored.Ccarol1);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+});
+
+test('Player: the next post\'s photo not in yet, the last one\'s stays over it until it is', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/test/pic/**', async (route) => {
+    if (route.request().url().endsWith('/Ccarol1-0.jpg')) await held;
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.click('.sf-tile[href="/p/Calice1/"]');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-photo')?.complete);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'carol');
+  const tracks = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-track')]
+    .map((t) => (t.classList.contains('sr-leaving') ? 'leaving ' : '') + t.querySelector('img').getAttribute('src').split('/').pop()));
+  await page.waitForTimeout(300);
+  assert.deepEqual(await tracks(), ['Ccarol1-0.jpg', 'leaving Calice1-0.jpg']);
+  letGo();
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-reel-player .sr-track').length === 1);
+  assert.deepEqual(await tracks(), ['Ccarol1-0.jpg']);
 });
 
 test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid', async () => {

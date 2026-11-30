@@ -565,10 +565,26 @@
     }
     const r = node.getBoundingClientRect();
     const j = Math.min(it.slides.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * it.slides.length)));
+    scrub.want = j;
     if (j === cellAt(t)) return;
     nearCells(node, true);
-    t.scrollLeft = j * t.clientWidth;
+    // A photo not in yet would show the empty tile, a flash of grey: the
+    // one showing stays until it is (or fails), unless the pointer has
+    // moved on by then.
+    const img = t.children[j].querySelector('img');
+    const go = () => {
+      if (scrub && scrub.node === node && scrub.want === j) t.scrollLeft = j * t.clientWidth;
+    };
+    if (!img || img.complete) go();
+    else if (!awaited.has(img)) {
+      awaited.add(img);
+      img.decode().catch(() => {}).then(() => {
+        awaited.delete(img);
+        go();
+      });
+    }
   });
+  const awaited = new WeakSet(); // photos a scrub waits on
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
   content.addEventListener('wheel', (e) => {
@@ -2059,13 +2075,48 @@
     }
   }
 
+  // The post's photos in place of the last's. With `hold`, the last's stay
+  // over them until the photo it opens on is in, or its video has a frame
+  // (see letGo), rather than the stage showing black in between.
+  let leaving = null;
+  function stageTrack(it, hold) {
+    dropLeaving();
+    const old = strack;
+    strack = trackOf(it, bigPhoto(it.slides[0]));
+    strack.classList.add('sr-track');
+    stage.prepend(strack);
+    strack.scrollLeft = si * strack.clientWidth;
+    if (!old) return;
+    if (!hold) return old.remove();
+    old.classList.add('sr-leaving');
+    leaving = old;
+  }
+
+  function dropLeaving() {
+    if (leaving) leaving.remove();
+    leaving = null;
+  }
+
+  function letGo() {
+    const old = leaving;
+    if (!old) return;
+    const go = () => {
+      if (leaving === old) dropLeaving();
+    };
+    const img = strack.children[si] && strack.children[si].querySelector('img');
+    if (!img || img.complete || (video && video.readyState >= 2)) return go();
+    img.decode().catch(() => {}).then(go);
+    if (video) video.addEventListener('loadeddata', go, { once: true });
+  }
+
   function bigPhoto(sl) {
     const img = el('img', { className: 'sr-photo', alt: '', decoding: 'async' });
     if (sl.thumbs[0]) img.src = sl.thumbs[0].url;
     return img;
   }
 
-  function show(handoff, start = 0) {
+  // `hold`: moving on from a post on screen (see stageTrack).
+  function show(handoff, start = 0, hold = false) {
     const it = list()[pi];
     si = start;
     slideTarget = null;
@@ -2076,13 +2127,10 @@
     sizeStage();
     if (video) unload(video);
     video = null;
-    if (strack) strack.remove();
-    strack = trackOf(it, bigPhoto(it.slides[0]));
-    strack.classList.add('sr-track');
-    stage.prepend(strack);
-    strack.scrollLeft = si * strack.clientWidth;
+    stageTrack(it, hold);
     if (!song || song.it !== it) loadSong(it);
     showMedia(handoff);
+    letGo();
 
     stageAvatar.src = it.pic || '';
     userLink.textContent = it.username;
@@ -2128,12 +2176,9 @@
   function restage(it) {
     if (video) unload(video);
     video = null;
-    if (strack) strack.remove();
-    strack = trackOf(it, bigPhoto(it.slides[0]));
-    strack.classList.add('sr-track');
-    stage.prepend(strack);
-    strack.scrollLeft = si * strack.clientWidth;
+    stageTrack(it, true);
     showMedia(false);
+    letGo();
     caption.textContent = it.caption;
     syncFoot();
     syncActions();
@@ -2169,7 +2214,7 @@
     if (n < 0 || n >= list().length) return;
     closeSaveTo();
     pi = n;
-    show();
+    show(null, 0, true);
   }
 
   // `comments`: open with the panel showing, whatever it was last time.
@@ -2226,6 +2271,7 @@
     if (video) unload(video);
     if (preload) unload(preload.video);
     video = null;
+    dropLeaving();
     loadSong(null);
     seek.attach(null);
     preload = null;
@@ -2270,7 +2316,7 @@
     if (!playerOpen) openPlayer(n, { back: d.back });
     else if (n !== pi) {
       pi = n;
-      show();
+      show(null, 0, true);
     }
   }
   // (Not the ones go() sends, which follow links.)
