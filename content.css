@@ -1416,7 +1416,8 @@ html[data-sinsta-surface] main video {
 /* ---- Home and Reels, drawn by feed.js ------------------------------------ */
 
 /* Instagram's own page stays mounted under the surface, hidden. */
-html[data-sinsta-surface] main {
+html[data-sinsta-surface] main,
+html[data-sinsta-wait] main {
   visibility: hidden !important;
 }
 
@@ -2282,6 +2283,11 @@ html[data-sinsta-explore] {
 #sinsta-reel-player .sr-act:first-child[data-on],
 #sinsta-reel-player .sr-clike[data-on] {
   color: #ff3040;
+}
+
+/* The last post's photos, over the next's until they are in (stageTrack). */
+.sr-leaving {
+  pointer-events: none;
 }
 
 .sr-track .sr-photo {

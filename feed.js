@@ -81,6 +81,17 @@
   // such addresses too). A profile's Posts tab is 'profile:<username>', its
   // others 'profile:<username>/<tab>' (reels, reposts, tagged); search
   // results' 'search:<query>'; a post's own page 'post:<code>'.
+  const PROFILE_PATH = /^\/([\w.]+)(?:\/(reels|reposts|tagged))?\/?$/;
+  // Instagram's pages at a single name that aren't profiles.
+  const NOT_PROFILES = new Set(['about', 'accounts', 'challenge', 'developer', 'direct', 'emails', 'explore', 'legal', 'notifications', 'reels', 'stories', 'web']);
+
+  // The profile an address is, before Instagram's page shows it is one (by
+  // its tab; see viewOf).
+  function comingProfile() {
+    const [, user, tab] = nav.here().pathname.match(PROFILE_PATH) || [];
+    return user && !NOT_PROFILES.has(user) ? `profile:${user}${tab ? `/${tab}` : ''}` : null;
+  }
+
   function viewOf() {
     const { pathname, search } = nav.here(); // under the player's or viewer's own address
     if (/^\/reels(\/|$)/.test(pathname)) return 'reels';
@@ -91,7 +102,7 @@
       const q = (new URLSearchParams(search).get('q') || '').trim();
       return q ? `search:${q}` : null;
     }
-    const [, user, tab] = pathname.match(/^\/([\w.]+)(?:\/(reels|reposts|tagged))?\/?$/) || [];
+    const [, user, tab] = pathname.match(PROFILE_PATH) || [];
     if (user && document.querySelector(`main a[href="/${user}/${tab ? `${tab}/` : ''}"][aria-selected="true"]`)) return `profile:${user}${tab ? `/${tab}` : ''}`;
     if (pathname !== '/') return null;
     const variant = new URLSearchParams(search).get('variant');
@@ -565,10 +576,26 @@
     }
     const r = node.getBoundingClientRect();
     const j = Math.min(it.slides.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * it.slides.length)));
+    scrub.want = j;
     if (j === cellAt(t)) return;
     nearCells(node, true);
-    t.scrollLeft = j * t.clientWidth;
+    // A photo not in yet would show the empty tile, a flash of grey: the
+    // one showing stays until it is (or fails), unless the pointer has
+    // moved on by then.
+    const img = t.children[j].querySelector('img');
+    const go = () => {
+      if (scrub && scrub.node === node && scrub.want === j) t.scrollLeft = j * t.clientWidth;
+    };
+    if (!img || img.complete) go();
+    else if (!awaited.has(img)) {
+      awaited.add(img);
+      img.decode().catch(() => {}).then(() => {
+        awaited.delete(img);
+        go();
+      });
+    }
   });
+  const awaited = new WeakSet(); // photos a scrub waits on
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
   content.addEventListener('wheel', (e) => {
@@ -2059,13 +2086,52 @@
     }
   }
 
+  // The post's photos in place of the last's. With `hold`, the last's stay
+  // over them until the photo it opens on is in, or its video has a frame
+  // (see letGo), rather than the stage showing black in between.
+  let leaving = null;
+  function stageTrack(it, hold) {
+    // Stepping on again before the last post's photo is in, the one still
+    // held over is what shows, and stays.
+    if (!hold) dropLeaving();
+    const old = leaving ? null : strack;
+    if (leaving && strack) strack.remove();
+    strack = trackOf(it, bigPhoto(it.slides[0]));
+    strack.classList.add('sr-track');
+    stage.prepend(strack);
+    strack.scrollLeft = si * strack.clientWidth;
+    if (!old) return;
+    if (!hold) return old.remove();
+    old.classList.add('sr-leaving');
+    leaving = old;
+  }
+
+  function dropLeaving() {
+    if (leaving) leaving.remove();
+    leaving = null;
+  }
+
+  function letGo() {
+    const old = leaving;
+    const mine = strack;
+    if (!old) return;
+    const go = () => {
+      if (leaving === old && strack === mine) dropLeaving();
+    };
+    const img = strack.children[si] && strack.children[si].querySelector('img');
+    if (!img || img.complete || (video && video.readyState >= 2)) return go();
+    img.decode().catch(() => {}).then(go);
+    if (video) video.addEventListener('loadeddata', go, { once: true });
+  }
+
   function bigPhoto(sl) {
     const img = el('img', { className: 'sr-photo', alt: '', decoding: 'async' });
     if (sl.thumbs[0]) img.src = sl.thumbs[0].url;
     return img;
   }
 
-  function show(handoff, start = 0) {
+  // `hold`: moving on from a post on screen (see stageTrack).
+  function show(handoff, start = 0, hold = false) {
     const it = list()[pi];
     si = start;
     slideTarget = null;
@@ -2076,13 +2142,10 @@
     sizeStage();
     if (video) unload(video);
     video = null;
-    if (strack) strack.remove();
-    strack = trackOf(it, bigPhoto(it.slides[0]));
-    strack.classList.add('sr-track');
-    stage.prepend(strack);
-    strack.scrollLeft = si * strack.clientWidth;
+    stageTrack(it, hold);
     if (!song || song.it !== it) loadSong(it);
     showMedia(handoff);
+    letGo();
 
     stageAvatar.src = it.pic || '';
     userLink.textContent = it.username;
@@ -2128,12 +2191,9 @@
   function restage(it) {
     if (video) unload(video);
     video = null;
-    if (strack) strack.remove();
-    strack = trackOf(it, bigPhoto(it.slides[0]));
-    strack.classList.add('sr-track');
-    stage.prepend(strack);
-    strack.scrollLeft = si * strack.clientWidth;
+    stageTrack(it, true);
     showMedia(false);
+    letGo();
     caption.textContent = it.caption;
     syncFoot();
     syncActions();
@@ -2169,7 +2229,7 @@
     if (n < 0 || n >= list().length) return;
     closeSaveTo();
     pi = n;
-    show();
+    show(null, 0, true);
   }
 
   // `comments`: open with the panel showing, whatever it was last time.
@@ -2226,6 +2286,7 @@
     if (video) unload(video);
     if (preload) unload(preload.video);
     video = null;
+    dropLeaving();
     loadSong(null);
     seek.attach(null);
     preload = null;
@@ -2270,7 +2331,7 @@
     if (!playerOpen) openPlayer(n, { back: d.back });
     else if (n !== pi) {
       pi = n;
-      show();
+      show(null, 0, true);
     }
   }
   // (Not the ones go() sends, which follow links.)
@@ -2648,6 +2709,32 @@
     } else root.style.removeProperty('--sr-top');
   }
 
+  // Until Instagram's page has the grid ours takes the place of (see
+  // gridBlock), a profile or search shows neither page: not Instagram's as
+  // it was (the post just closed, the last profile), nor its own loading.
+  // Instagram's shows if it settles without a grid (a private profile), or
+  // after WAIT_MS.
+  const WAIT_MS = 2000;
+  let waitFor = null; // { view, since }
+  function syncWait(shown, want) {
+    const view = shown || comingProfile();
+    if (want || !isInline(view) || feed(view).unavailable) waitFor = null;
+    else if (!waitFor || waitFor.view !== view) {
+      waitFor = { view, since: performance.now() };
+      setTimeout(schedule, WAIT_MS);
+    }
+    const hold = !!waitFor && performance.now() - waitFor.since < WAIT_MS && !settledWithout(view);
+    document.documentElement.toggleAttribute('data-sinsta-wait', hold);
+  }
+
+  // Instagram's profile is up, with nothing still loading, and no grid.
+  function settledWithout(view) {
+    if (!isProfile(view)) return false;
+    const header = document.querySelector('main header');
+    return !!header && header.textContent.includes(profileOf(view).user)
+      && !document.querySelector('main article, main svg[aria-label^="Load"], main [role="progressbar"], main [data-visualcompletion="loading-state"]');
+  }
+
   function sync() {
     queued = false;
     const view = viewOf();
@@ -2677,6 +2764,7 @@
     }
     syncSearch(view);
     const want = wants(view);
+    syncWait(view, want);
     const inl = want && inline();
     const html = document.documentElement;
     html.toggleAttribute('data-sinsta-surface', want && !inl);
