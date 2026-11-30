@@ -1227,18 +1227,23 @@
   function cardData(user) {
     const hit = cards.get(user);
     if (hit && Date.now() - hit.at < CARD_TTL_MS) return hit.job;
-    if (!userIds.has(user) || !Sinsta.allowBackground(2)) return Promise.resolve(null);
     // Instagram's card query has only the latest three posts; the profile's
     // own grid query has its first nine as the profile shows them (pinned
-    // first). Private accounts you don't follow have only the card's.
-    const grid = Sinsta.profilePage(user, null, BACKGROUND).catch(() => null);
+    // first). Private accounts you don't follow have only the card's. A grid
+    // already loaded (the profile visited, or an earlier card) does without
+    // asking again, while the card's latest posts are all in it.
+    const held = Sinsta.heldFirstPage(user);
+    if (!userIds.has(user) || !Sinsta.allowBackground(held ? 1 : 2)) return Promise.resolve(null);
+    const fetchGrid = () => Sinsta.profilePage(user, null, BACKGROUND).then((p) => p && p.items, () => null);
+    const grid = held ? null : fetchGrid();
     const job = lookUpId(user)
       .then(async (id) => {
         const c = id && await userCard(id);
         if (!c) return null;
-        const page = await grid;
-        const nine = page && page.items.length
-          ? page.items.slice(0, CARD_POSTS).map((it) => ({ code: it.code, thumb: smallThumb(it.thumbs) }))
+        const current = held && c.recent.every((p) => held.some((it) => it.code === p.code));
+        const items = current ? held : await (grid || fetchGrid());
+        const nine = items && items.length
+          ? items.slice(0, CARD_POSTS).map((it) => ({ code: it.code, thumb: smallThumb(it.thumbs) }))
           : null;
         return Object.assign(c, { id, recent: nine || c.recent });
       })

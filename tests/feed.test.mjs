@@ -1008,6 +1008,29 @@ test('Profile: its posts in the same tiles, in the page under its header and tab
   await page.waitForSelector('#sinsta-reel-player');
 });
 
+test('Profile card: a grid already loaded isn\'t asked for again, while the card\'s latest posts are in it', async () => {
+  const GRID_DOC = '39818828461098125';
+  const CARD_DOC = '28949219061332276';
+  const count = (doc) => queryLog.filter((q) => q.doc === doc).length;
+  const hoverName = async () => {
+    await page.hover('#sinsta-surface .sf-post');
+    await page.hover('#sinsta-surface .sf-post .sf-user');
+    await page.waitForSelector('.sinsta-card');
+  };
+  for (const [latest, asksAgain] of [[['Pa1', 'Pa2', 'Pa3'], false], [['Pnew', 'Pa1', 'Pa2'], true]]) {
+    await openProfile(LIST);
+    // The stand-in's card takes its latest posts from the feeds.
+    accounts['111'].feeds = { following: latest.map((c) => media(c, 'alice')) };
+    await page.waitForSelector('#sinsta-surface .sf-post .sf-user');
+    const grids = count(GRID_DOC);
+    await hoverName();
+    assert.equal(count(CARD_DOC), 1, latest[0]);
+    assert.equal(count(GRID_DOC) - grids, asksAgain ? 1 : 0, latest[0]);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.sinsta-card-posts a')].map((a) => a.getAttribute('href'))),
+      Array.from({ length: 9 }, (_, i) => `/p/Pa${i + 1}/`), latest[0]);
+  }
+});
+
 test('Profile: Hide seen leaves out posts seen before this visit; off, they show dimmed', async () => {
   await openProfile({ ...GRID, 'sinsta-seen': { Pa2: NOW - 86400 } });
   assert.ok(!(await tiles()).includes('/p/Pa2/'));
