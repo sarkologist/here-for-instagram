@@ -117,8 +117,10 @@ const statusText = () => settled(() => page.evaluate(() => document.querySelecto
 test('Algo: only accounts you don\'t follow, no ads', async () => {
   await open('', LIST);
   assert.deepEqual(await posts(), ['stranger', 'other']);
-  // Suggestions have no "further back".
-  assert.equal(await statusText(), "That's all Instagram suggests for now.");
+  // Suggestions have no "further back", and where they stop, Explore goes on.
+  assert.match(await statusText(), /^That's all Instagram suggests for now\.Explore is Instagram's other pick/);
+  await page.click('#sinsta-surface .sr-status button:has-text("More in Explore")');
+  await page.waitForFunction(() => location.pathname === '/explore/');
 });
 
 test('Algo: Hide seen leaves out suggestions seen before this visit', async () => {
@@ -126,6 +128,8 @@ test('Algo: Hide seen leaves out suggestions seen before this visit', async () =
   await open('', { ...LIST, ...seen });
   assert.deepEqual(await posts(), ['other']);
   assert.match(await statusText(), /You're caught up: you've seen the rest of Instagram's suggestions for now\./);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sr-status button')].map((b) => b.textContent)),
+    ['More in Explore', "Show posts you've seen"]);
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.sinsta-toggle')).visibility), 'visible');
   await page.waitForFunction(() => document.querySelector('.sinsta-toggle .sinsta-count').textContent === '1');
   // Off, it shows dimmed.
@@ -772,7 +776,11 @@ test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then 
   await posts();
   const groups = await page.evaluate(() => [...document.querySelectorAll('#sinsta-bar .sinsta-controls > *')]
     .map((n) => n.matches('.sinsta-tabs') ? [...n.querySelectorAll('.sinsta-tab')].map((t) => t.textContent).join('+') : n.getAttribute('class')));
-  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Reels', 'sinsta-slot']);
+  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-slot']);
+  // Algo and Explore, both Instagram's picks, each say why you might go to the other.
+  const why = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#sinsta-bar .sinsta-tab')].map((t) => [t.textContent, t.title])));
+  assert.match(why.Algo, /run out; Explore has more/);
+  assert.match(why.Explore, /picked separately from Algo's suggestions, and it keeps going/);
   // Story names are hidden; the ring's tooltip keeps the name.
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.sinsta-name')).display), 'none');
   // Reels has left Instagram's menu; Home stays.
@@ -1097,13 +1105,14 @@ test('Explore: its grid in the same tiles as Home, under Instagram\'s search box
     };
   });
   assert.deepEqual(box, { visible: 'visible', native: 'hidden', above: true });
-  // Hide seen and the layout controls, but not Home's tabs.
+  // The tabs, Explore's current, with Hide seen and the layout controls.
   const bar = await page.evaluate(() => ({
     tabs: [...document.querySelectorAll('#sinsta-surface .sinsta-tab')].filter((t) => t.offsetParent).length,
     toggle: !!document.querySelector('#sinsta-surface .sinsta-toggle').offsetParent,
     layout: !!document.querySelector('#sinsta-surface .sf-switch').offsetParent,
   }));
-  assert.deepEqual(bar, { tabs: 0, toggle: true, layout: true });
+  assert.deepEqual(bar, { tabs: 5, toggle: true, layout: true });
+  assert.equal(await page.getAttribute('#sinsta-surface .sinsta-tab[aria-current="page"]', 'data-view'), 'explore');
   // More loads as you scroll (with the wheel: the reader moving), paced.
   await page.mouse.move(640, 450);
   for (let i = 0; i < 12 && await page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-tile').length) < 17; i++) {
@@ -1332,7 +1341,7 @@ test('Profile and back to Home, within the page: the grid moves between the page
     inMain: !!document.querySelector('main #sinsta-surface'),
     tabs: [...document.querySelectorAll('#sinsta-surface .sinsta-tab')].filter((t) => t.offsetParent).length,
   }));
-  assert.deepEqual(back, { surface: true, inline: false, inMain: false, tabs: 4 });
+  assert.deepEqual(back, { surface: true, inline: false, inMain: false, tabs: 5 });
 });
 
 // A stand-in for Instagram's router: on popstate, the page for the address

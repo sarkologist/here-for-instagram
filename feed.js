@@ -1423,10 +1423,21 @@
 
   // At the end of the feed (which the query reports for sure) there is no
   // further back to look.
+  // Where Algo stops, Explore goes on: Instagram picks its posts separately
+  // (none in common with Algo's, measured). Say so, and offer it.
+  const EXPLORE_WHY = "Explore is Instagram's other pick from accounts you don't follow: different posts, and it keeps going.";
+  function exploreButton() {
+    const b = el('button', { type: 'button', className: 'sr-retry' }, 'More in Explore');
+    b.addEventListener('click', () => go('/explore/'));
+    return b;
+  }
+
   function caughtUpButtons(f) {
     const row = el('div', { className: 'sf-actions-row' });
+    if (cur === 'algo') row.append(exploreButton());
     if (!f.ended) {
-      const further = el('button', { type: 'button', className: 'sr-retry' }, 'Look further back');
+      // Algo isn't in time order: there's no "back".
+      const further = el('button', { type: 'button', className: 'sr-retry' }, cur === 'algo' ? 'Look further' : 'Look further back');
       further.addEventListener('click', () => {
         f.runLimit = seenRun(cur) + RUN_LIMIT;
         syncStatus();
@@ -1472,7 +1483,7 @@
     } else if (waiting) {
       status.append(el('p', {}, run ? `Scroll for more (skipped ${run} you've seen)` : 'Scroll for more'));
     } else if (run >= f.runLimit && cur === 'algo' && hidden) {
-      status.append(el('p', { className: 'sf-strong' }, `No new suggestions in the last ${run} posts.`), caughtUpButtons(f));
+      status.append(el('p', { className: 'sf-strong' }, `No new suggestions in the last ${run} posts.`), el('p', {}, EXPLORE_WHY), caughtUpButtons(f));
     } else if (run >= f.runLimit && cur === 'algo') {
       const further = el('button', { type: 'button', className: 'sr-retry' }, 'Look further');
       further.addEventListener('click', () => {
@@ -1480,7 +1491,8 @@
         syncStatus();
         fill();
       });
-      status.append(el('p', { className: 'sf-strong' }, `No suggestions in the last ${run} posts.`), further);
+      status.append(el('p', { className: 'sf-strong' }, `No suggestions in the last ${run} posts.`), el('p', {}, EXPLORE_WHY),
+        el('div', { className: 'sf-actions-row' }, exploreButton(), further));
     } else if (run >= f.runLimit) {
       status.append(el('p', { className: 'sf-strong' }, `You're caught up: the last ${run} posts were ones you've seen.`), caughtUpButtons(f));
     } else if (f.ended) {
@@ -1490,10 +1502,14 @@
             // Algo isn't in time order, and asking again from the top brings
             // the same suggestions: there's no further back, just no more.
             : cur === 'algo' ? "You're caught up: you've seen the rest of Instagram's suggestions for now."
-              : "You're caught up: that's as far back as this feed goes."), caughtUpButtons(f));
+              : "You're caught up: that's as far back as this feed goes."), ...(cur === 'algo' ? [el('p', {}, EXPLORE_WHY)] : []), caughtUpButtons(f));
+      }
+      else if (cur === 'algo') {
+        status.append(el('p', {}, "That's all Instagram suggests for now."), el('p', {}, EXPLORE_WHY),
+          el('div', { className: 'sf-actions-row' }, exploreButton()));
       }
       else if (!isPost(cur)) status.append(el('p', {}, cur === 'reels' || cur === 'explore' || isSearch(cur) ? "That's all Instagram has for now."
-        : inline() ? "That's all of their posts." : cur === 'algo' ? "That's all Instagram suggests for now." : "That's as far back as this feed goes."));
+        : inline() ? "That's all of their posts." : "That's as far back as this feed goes."));
     }
   }
 

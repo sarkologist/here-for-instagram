@@ -5,8 +5,8 @@
   //   Algo        Instagram's home feed, keeping only its suggested posts
   //   Following   Instagram's chronological feed, minus favourites
   //   Favourites  the same, for accounts you starred
-  // Ads are hidden everywhere. Reels is a fourth tab beside them. feed.js
-  // draws these views itself, and Explore's grid; what's here filters
+  // Ads are hidden everywhere. Explore and Reels are tabs beside them.
+  // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
   const { api, go, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
@@ -17,6 +17,10 @@
       id: 'algo',
       label: 'Algo',
       href: '/',
+      // Algo and Explore are both Instagram's picks from accounts you don't
+      // follow, by separate systems: no post in common (measured), and only
+      // Explore keeps going. Each tab says why you might go to the other.
+      why: "Suggestions from Instagram's home feed: posts from accounts you don't follow. They run out; Explore has more.",
       icon: [
         'M10 3.5l1.9 5.1 5.1 1.9-5.1 1.9L10 17.5l-1.9-5.1L3 10.5l5.1-1.9z',
         'M18 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z',
@@ -37,6 +41,13 @@
       label: 'Favourites',
       href: '/?variant=favorites',
       icon: ['M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z'],
+    },
+    {
+      id: 'explore',
+      label: 'Explore',
+      href: '/explore/',
+      why: "Instagram's Explore grid: posts from accounts you don't follow, picked separately from Algo's suggestions, and it keeps going.",
+      icon: ['M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17z', 'M15.5 8.5l-2 5-5 2 2-5z'],
     },
     {
       id: 'reels',
@@ -632,15 +643,15 @@
   // ---- Switcher and stories bar -------------------------------------------
 
   // The tabs come in two groups: accounts you chose (Following, Favourites,
-  // with Hide seen beside them), and Instagram's picks (Algo, Reels). The
-  // slot holds feed.js's List / Grid switch and column count.
+  // with Hide seen beside them), and Instagram's picks (Algo, Explore,
+  // Reels). The slot holds feed.js's List / Grid switch and column count.
   const tab = (v) => {
-    const a = el('a', { className: 'sinsta-tab', href: v.href }, icon(v.icon), v.label);
+    const a = el('a', { className: 'sinsta-tab', href: v.href, ...(v.why ? { title: v.why } : {}) }, icon(v.icon), v.label);
     a.dataset.view = v.id;
     return a;
   };
   const tabs = el('nav', { className: 'sinsta-tabs' }, tab(viewById('following')), tab(viewById('favorites')));
-  const picks = el('nav', { className: 'sinsta-tabs sinsta-picks' }, tab(viewById('algo')), tab(viewById('reels')));
+  const picks = el('nav', { className: 'sinsta-tabs sinsta-picks' }, tab(viewById('algo')), tab(viewById('explore')), tab(viewById('reels')));
   const seenCount = el('span', { className: 'sinsta-count' });
   const seenToggle = el('button', { className: 'sinsta-toggle', type: 'button' }, icon(EYE_OFF), 'Hide seen', seenCount);
   const slot = el('div', { className: 'sinsta-slot' });
@@ -791,7 +802,7 @@
 
   // The bar goes atop feed.js's surface, over Instagram's Reels player, or
   // (where Instagram's page shows) atop its feed. On Explore it only goes
-  // atop the surface, without the tabs.
+  // atop the surface.
   function mountBar(view) {
     const host = (Sinsta.surface && Sinsta.surface.barHost(view)) || (HOME_VIEWS.has(view) ? feedColumn() : null);
     if (!host) return;

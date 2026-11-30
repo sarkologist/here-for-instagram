@@ -164,11 +164,6 @@ main a[href*="variant=home"] {
   visibility: hidden;
 }
 
-/* Explore isn't one of Home's tabs: just Hide seen and the layout. */
-#sinsta-bar[data-view="explore"] .sinsta-tabs {
-  display: none;
-}
-
 /* On a profile, Hide seen and the layout. */
 #sinsta-bar[data-view="profile"] .sinsta-tabs {
   display: none;
