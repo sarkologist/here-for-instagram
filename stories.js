@@ -2162,11 +2162,26 @@ const Sinsta = (() => {
     const item = items && items.length ? (scrubbed ? items[Math.min(scrubJ, items.length - 1)] : storyAt(reel, items, off)) : null;
     const { img, dots } = card.parts;
     const src = (item && item.thumb) || reel.pic;
-    if (img.getAttribute('src') !== src) {
+    const pic = !item || !item.thumb;
+    const put = () => {
+      if (card.want !== src) return;
       img.src = src;
       card.classList.toggle('sv-peek-wait', !img.complete);
+      card.classList.toggle('sv-peek-pic', pic);
+    };
+    if (card.want !== src) {
+      card.want = src;
+      // A card already showing a picture keeps it until the next one is in
+      // (or fails), as scrubbing would otherwise flash the black of
+      // .sv-peek-wait between stories.
+      if (!img.getAttribute('src') || card.classList.contains('sv-peek-wait')) put();
+      else {
+        const next = new Image();
+        next.src = src;
+        if (next.complete) put();
+        else next.decode().catch(() => {}).then(put);
+      }
     }
-    card.classList.toggle('sv-peek-pic', !item || !item.thumb);
     // A dot per story: the one it shows white, the rest pink while unwatched
     // and grey once watched. How old it is shows only on the stage.
     const j = item ? items.indexOf(item) : -1;

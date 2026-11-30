@@ -286,6 +286,37 @@ test('Grid: a seen post\'s tile shows the mark; clicking it doesn\'t open the po
   assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-reel-player').length), 0);
 });
 
+test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing until it is', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  // Carol's last photo is held back until let go.
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/test/pic/Ccarol1-2.jpg', async (route) => {
+    await held;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const tile = '.sf-tile[href="/p/Ccarol1/"]';
+  await page.waitForSelector(tile);
+  const box = await page.locator(tile).boundingBox();
+  const shown = () => page.evaluate((s) => {
+    const t = document.querySelector(`${s} .sf-track`);
+    return Math.round(t.scrollLeft / t.clientWidth);
+  }, tile);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y); // the second photo
+  await page.waitForFunction((s) => document.querySelector(`${s} .sf-track`).scrollLeft > 0, tile);
+  assert.equal(await shown(), 1);
+  await page.mouse.move(box.x + box.width - 2, y); // the third, not in yet
+  await page.waitForTimeout(300);
+  assert.equal(await shown(), 1);
+  letGo();
+  await page.waitForFunction((s) => { const t = document.querySelector(`${s} .sf-track`); return Math.round(t.scrollLeft / t.clientWidth) === 2; }, tile);
+});
+
 test('Grid: a hovered video tile plays its video at once', async () => {
   await open('following', GRID);
   await settled(() => page.evaluate(() => document.querySelectorAll('.sf-tile').length));
@@ -686,6 +717,46 @@ test('Grid: tiles in columns; clicking one opens the player with the caption bes
   assert.ok(stored.Calice1 && stored.Ccarol1);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+});
+
+test('Player: the next post\'s photo not in yet, the last one\'s stays over it until it is', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  accounts['111'].feeds.following = ['Ca', 'Cb', 'Cc'].map((c, i) => media(c, `u${i}`, { ago: 100 * (i + 1) }));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  // Every picture a real one; the posts' photos held back until let go,
+  // but the one opened on.
+  const gates = {};
+  const gate = (f) => gates[f] || (gates[f] = (() => { let go; const p = new Promise((r) => { go = r; }); p.go = go; return p; })());
+  const first = 'Ca-0.jpg';
+  await page.route('**/test/pic/**', async (route) => {
+    const f = route.request().url().split('/').pop();
+    if (f !== first && /^C/.test(f)) await gate(f);
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('.sf-tile');
+  const tracks = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-track')]
+    .map((t) => (t.classList.contains('sr-leaving') ? 'leaving ' : '') + t.querySelector('img').getAttribute('src').split('/').pop()));
+  await page.click('.sf-tile[href="/p/Ca/"]');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-photo')?.complete);
+  assert.deepEqual(await tracks(), [first]);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-reel-player .sr-track').length === 2);
+  const [b] = await tracks();
+  await page.waitForTimeout(300);
+  assert.deepEqual(await tracks(), [b, `leaving ${first}`]);
+  // On again before it's in: the first photo still shows, until the third's is in.
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction((b) => document.querySelector('#sinsta-reel-player .sr-track img').getAttribute('src').split('/').pop() !== b, b);
+  const [c] = await tracks();
+  assert.deepEqual(await tracks(), [c, `leaving ${first}`]);
+  gate(b).go();
+  await page.waitForTimeout(300);
+  assert.deepEqual(await tracks(), [c, `leaving ${first}`]);
+  gate(c).go();
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-reel-player .sr-track').length === 1);
+  assert.deepEqual(await tracks(), [c]);
 });
 
 test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid', async () => {
@@ -1356,6 +1427,40 @@ test('A link to a post opens it in the player, in place of its page; closing goe
   await page.evaluate(() => history.back());
   await playing('alice');
   assert.equal(await where(), '/reel/Calice2/');
+});
+
+test('Closing a post onto its author: Instagram\'s page doesn\'t show while the profile comes, then ours does', async () => {
+  await openPost('/p/Calice1/', GRID);
+  accounts['111'].posts = { alice: [media('Pa1', 'alice'), media('Pa2', 'alice')] };
+  await playing('alice');
+  // Instagram's router, as on a profile it hasn't cached: the page it was
+  // on stays a moment, then a blank, then the profile with its grid.
+  await page.evaluate(async () => {
+    const profile = (await (await fetch('/alice/')).text()).match(/<main>[\s\S]*<\/main>/)[0];
+    addEventListener('popstate', () => {
+      if (location.pathname !== '/alice/') return;
+      setTimeout(() => { document.querySelector('main').outerHTML = '<main><div></div></main>'; }, 300);
+      setTimeout(() => { document.querySelector('main').outerHTML = profile; }, 600);
+    });
+    // Every frame: is Instagram's page in sight, is our grid in it?
+    window.__frames = [];
+    const loop = () => {
+      const main = document.querySelector('main');
+      window.__frames.push({ theirs: !!main && getComputedStyle(main).visibility !== 'hidden', ours: !!document.querySelector('main #sinsta-surface') });
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+  await page.keyboard.press('Escape');
+  await closed();
+  await page.waitForFunction(() => location.pathname === '/alice/');
+  await page.waitForSelector('main #sinsta-surface .sf-tile');
+  await page.waitForTimeout(100);
+  const frames = await page.evaluate(() => window.__frames);
+  const first = frames.findIndex((f) => f.ours);
+  assert.ok(first > 0);
+  assert.deepEqual(frames.slice(0, first).filter((f) => f.theirs), []);
+  assert.ok(frames.slice(first).every((f) => f.theirs && f.ours));
 });
 
 test('A post linked from another page: closing the player, or Back, goes back there', async () => {

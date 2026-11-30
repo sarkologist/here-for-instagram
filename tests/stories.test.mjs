@@ -312,6 +312,46 @@ test('A link to stories there are none of is left to Instagram', async () => {
   assert.equal(await where(), '/stories/nostory/');
 });
 
+test('Scrubbing a side card to a story whose picture isn\'t in yet keeps the one showing until it is', async () => {
+  await freshContext();
+  await logIn('111');
+  const dan = reel('6', 'dan', { ago: 900 });
+  for (const n of ['002', '003']) {
+    dan.items.push({ ...dan.items[0], pk: `6${n}`, id: `6${n}`, image_versions2: { candidates: [{ width: 1080, height: 1920, url: `${ORIGIN}/test/pic/6${n}.jpg` }] } });
+  }
+  accounts['111'].tray = [reel('2', 'carol', { ago: 600 }), dan];
+  accounts['111'].favourites = [];
+  // Every picture a real one; dan's last held back until let go.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/test/pic/**', async (route) => {
+    if (route.request().url().endsWith('/6003.jpg')) await held;
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  assert.deepEqual(await row('following'), ['carol', 'dan']);
+  await page.click('.sinsta-story');
+  const card = '#sinsta-viewer .sv-peek:not(.sv-peek-off):not(.sv-peek-centre)';
+  await page.waitForSelector(card);
+  const src = (s) => document.querySelector(`${s} .sv-peek-img`).getAttribute('src');
+  const stage = await page.locator('#sinsta-viewer .sv-stage').boundingBox();
+  const box = await page.locator(card).boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(Math.max(box.x, stage.x + stage.width) + 2, y);
+  await page.waitForSelector('#sinsta-viewer .sv-peek-open-r');
+  await page.waitForTimeout(600); // fanned out
+  const open = await page.locator(card).boundingBox();
+  const a = Math.max(open.x, stage.x + stage.width);
+  const b = open.x + open.width;
+  await page.mouse.move(a + (b - a) * 0.5, y); // the second story
+  await page.waitForFunction((s) => document.querySelector(`${s} .sv-peek-img`).getAttribute('src').endsWith('6002.jpg'), card);
+  await page.mouse.move(b - 2, y); // the third, not in yet
+  await page.waitForTimeout(300);
+  assert.match(await page.evaluate(src, card), /6002\.jpg$/);
+  letGo();
+  await page.waitForFunction((s) => document.querySelector(`${s} .sv-peek-img`).getAttribute('src').endsWith('6003.jpg'), card);
+});
+
 // ---- Highlights ---------------------------------------------------------------
 
 const withHighlights = () => {
