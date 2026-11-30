@@ -1416,7 +1416,8 @@ html[data-sinsta-surface] main video {
 /* ---- Home and Reels, drawn by feed.js ------------------------------------ */
 
 /* Instagram's own page stays mounted under the surface, hidden. */
-html[data-sinsta-surface] main {
+html[data-sinsta-surface] main,
+html[data-sinsta-wait] main {
   visibility: hidden !important;
 }
 

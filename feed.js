@@ -81,6 +81,17 @@
   // such addresses too). A profile's Posts tab is 'profile:<username>', its
   // others 'profile:<username>/<tab>' (reels, reposts, tagged); search
   // results' 'search:<query>'; a post's own page 'post:<code>'.
+  const PROFILE_PATH = /^\/([\w.]+)(?:\/(reels|reposts|tagged))?\/?$/;
+  // Instagram's pages at a single name that aren't profiles.
+  const NOT_PROFILES = new Set(['about', 'accounts', 'challenge', 'developer', 'direct', 'emails', 'explore', 'legal', 'notifications', 'reels', 'stories', 'web']);
+
+  // The profile an address is, before Instagram's page shows it is one (by
+  // its tab; see viewOf).
+  function comingProfile() {
+    const [, user, tab] = nav.here().pathname.match(PROFILE_PATH) || [];
+    return user && !NOT_PROFILES.has(user) ? `profile:${user}${tab ? `/${tab}` : ''}` : null;
+  }
+
   function viewOf() {
     const { pathname, search } = nav.here(); // under the player's or viewer's own address
     if (/^\/reels(\/|$)/.test(pathname)) return 'reels';
@@ -91,7 +102,7 @@
       const q = (new URLSearchParams(search).get('q') || '').trim();
       return q ? `search:${q}` : null;
     }
-    const [, user, tab] = pathname.match(/^\/([\w.]+)(?:\/(reels|reposts|tagged))?\/?$/) || [];
+    const [, user, tab] = pathname.match(PROFILE_PATH) || [];
     if (user && document.querySelector(`main a[href="/${user}/${tab ? `${tab}/` : ''}"][aria-selected="true"]`)) return `profile:${user}${tab ? `/${tab}` : ''}`;
     if (pathname !== '/') return null;
     const variant = new URLSearchParams(search).get('variant');
@@ -2698,6 +2709,32 @@
     } else root.style.removeProperty('--sr-top');
   }
 
+  // Until Instagram's page has the grid ours takes the place of (see
+  // gridBlock), a profile or search shows neither page: not Instagram's as
+  // it was (the post just closed, the last profile), nor its own loading.
+  // Instagram's shows if it settles without a grid (a private profile), or
+  // after WAIT_MS.
+  const WAIT_MS = 2000;
+  let waitFor = null; // { view, since }
+  function syncWait(shown, want) {
+    const view = shown || comingProfile();
+    if (want || !isInline(view) || feed(view).unavailable) waitFor = null;
+    else if (!waitFor || waitFor.view !== view) {
+      waitFor = { view, since: performance.now() };
+      setTimeout(schedule, WAIT_MS);
+    }
+    const hold = !!waitFor && performance.now() - waitFor.since < WAIT_MS && !settledWithout(view);
+    document.documentElement.toggleAttribute('data-sinsta-wait', hold);
+  }
+
+  // Instagram's profile is up, with nothing still loading, and no grid.
+  function settledWithout(view) {
+    if (!isProfile(view)) return false;
+    const header = document.querySelector('main header');
+    return !!header && header.textContent.includes(profileOf(view).user)
+      && !document.querySelector('main article, main svg[aria-label^="Load"], main [role="progressbar"], main [data-visualcompletion="loading-state"]');
+  }
+
   function sync() {
     queued = false;
     const view = viewOf();
@@ -2727,6 +2764,7 @@
     }
     syncSearch(view);
     const want = wants(view);
+    syncWait(view, want);
     const inl = want && inline();
     const html = document.documentElement;
     html.toggleAttribute('data-sinsta-surface', want && !inl);

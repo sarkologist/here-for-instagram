@@ -1429,6 +1429,40 @@ test('A link to a post opens it in the player, in place of its page; closing goe
   assert.equal(await where(), '/reel/Calice2/');
 });
 
+test('Closing a post onto its author: Instagram\'s page doesn\'t show while the profile comes, then ours does', async () => {
+  await openPost('/p/Calice1/', GRID);
+  accounts['111'].posts = { alice: [media('Pa1', 'alice'), media('Pa2', 'alice')] };
+  await playing('alice');
+  // Instagram's router, as on a profile it hasn't cached: the page it was
+  // on stays a moment, then a blank, then the profile with its grid.
+  await page.evaluate(async () => {
+    const profile = (await (await fetch('/alice/')).text()).match(/<main>[\s\S]*<\/main>/)[0];
+    addEventListener('popstate', () => {
+      if (location.pathname !== '/alice/') return;
+      setTimeout(() => { document.querySelector('main').outerHTML = '<main><div></div></main>'; }, 300);
+      setTimeout(() => { document.querySelector('main').outerHTML = profile; }, 600);
+    });
+    // Every frame: is Instagram's page in sight, is our grid in it?
+    window.__frames = [];
+    const loop = () => {
+      const main = document.querySelector('main');
+      window.__frames.push({ theirs: !!main && getComputedStyle(main).visibility !== 'hidden', ours: !!document.querySelector('main #sinsta-surface') });
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+  await page.keyboard.press('Escape');
+  await closed();
+  await page.waitForFunction(() => location.pathname === '/alice/');
+  await page.waitForSelector('main #sinsta-surface .sf-tile');
+  await page.waitForTimeout(100);
+  const frames = await page.evaluate(() => window.__frames);
+  const first = frames.findIndex((f) => f.ours);
+  assert.ok(first > 0);
+  assert.deepEqual(frames.slice(0, first).filter((f) => f.theirs), []);
+  assert.ok(frames.slice(first).every((f) => f.theirs && f.ours));
+});
+
 test('A post linked from another page: closing the player, or Back, goes back there', async () => {
   await open('following', LIST);
   await posts();
