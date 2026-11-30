@@ -15,7 +15,7 @@
   'use strict';
 
   const {
-    go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, feedPage, songFor, ago,
+    go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor, ago,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -72,15 +72,21 @@
     comments: true,
   };
 
-  // The view Home, Reels, Explore, search results or a profile's tab is on,
-  // from the address (and, for a profile, its tabs: other pages have such
-  // addresses too). A profile's Posts tab is 'profile:<username>', its
+  // A post's or reel's own page (/p/<code>/, /reel/<code>/, /tv/<code>/,
+  // also under its author's name): its code.
+  const postCode = (pathname) => (pathname.match(/^\/(?:[\w.]+\/)?(?:p|reel|tv)\/([\w-]+)\/?$/) || [])[1] || null;
+
+  // The view Home, Reels, Explore, search results, a profile's tab or a post
+  // is on, from the address (and, for a profile, its tabs: other pages have
+  // such addresses too). A profile's Posts tab is 'profile:<username>', its
   // others 'profile:<username>/<tab>' (reels, reposts, tagged); search
-  // results' 'search:<query>'.
+  // results' 'search:<query>'; a post's own page 'post:<code>'.
   function viewOf() {
     const { pathname, search } = nav.here(); // under the player's or viewer's own address
     if (/^\/reels(\/|$)/.test(pathname)) return 'reels';
     if (/^\/explore\/?$/.test(pathname)) return 'explore';
+    const code = postCode(pathname);
+    if (code) return `post:${code}`;
     if (/^\/explore\/search\/keyword\/?$/.test(pathname)) {
       const q = (new URLSearchParams(search).get('q') || '').trim();
       return q ? `search:${q}` : null;
@@ -110,6 +116,7 @@
   let queued = false;
   let measuredAt = 0;
   let lastPath = null;
+  let popped = false; // Back or Forward since the last sync (not a link followed)
   let visitAt = null; // content.js's visit start, as last seen
 
   // ---- DOM ----------------------------------------------------------------
@@ -152,16 +159,18 @@
   // A profile's grid, and search results', sit in Instagram's page, which
   // scrolls, rather than over it.
   const isInline = (view) => isProfile(view) || isSearch(view);
+  // A post's own page: that post alone, as a list, opened in the player.
+  const isPost = (view) => !!view && view.startsWith('post:');
   const inline = () => isInline(cur);
   // Profiles share one column count, but for their Reels tabs, which share
   // another; searches share one too.
   const colsKey = (view) => (isProfile(view) ? (profileOf(view).tab === 'reels' ? 'profile-reels' : 'profile')
     : isSearch(view) ? 'search' : view);
   const cols = () => prefs.cols[colsKey(cur)] || 3;
-  const isGrid = () => prefs.layout === 'grid';
+  const isGrid = () => prefs.layout === 'grid' && !isPost(cur);
 
   function setLayout(layout) {
-    if (prefs.layout === layout) return;
+    if (prefs.layout === layout || isPost(cur)) return;
     if (cur && cur !== 'reels' && feed(cur).unavailable) return;
     const anchor = active ? topItem() : null;
     prefs.layout = layout;
@@ -1155,6 +1164,7 @@
     if (a && !a.classList.contains('sf-tile')) {
       if (!plainClick(e)) return;
       e.preventDefault();
+      if (a.classList.contains('sf-act')) toInstagram(a.getAttribute('href'));
       go(a.getAttribute('href'));
       return;
     }
@@ -1244,6 +1254,7 @@
       return tab ? profileTabPage(user, tab, after) : profilePage(user, after);
     }
     if (isSearch(view)) return searchPage(view.slice('search:'.length), after);
+    if (isPost(view)) return postPage(view.slice('post:'.length));
     return feedPage(view === 'algo' ? 'home' : view, after);
   }
 
@@ -1330,6 +1341,7 @@
     f.after = page.after;
     f.ended = !f.after;
     if (view === cur && active) render();
+    openLinkedPost();
     if (view === cur) syncStatus();
     fill();
     if (playerOpen && view === cur) grow();
@@ -1352,6 +1364,25 @@
       }
     }
     if (cur === 'reels' && active) openPlayer(shown.indexOf(it));
+  }
+
+  // Arriving at a post's own page opens it in the player, once it's loaded
+  // (see sync). The player takes over Instagram's entry for the page, so
+  // Back leaves both. `back`: the link was followed from another of
+  // Instagram's pages, which closing the player goes back to.
+  let linkedPost = null; // { view, back }
+  function openLinkedPost() {
+    if (!linkedPost || linkedPost.view !== cur || !active || playerOpen || !shown.length) return;
+    const { back } = linkedPost;
+    linkedPost = null;
+    openPlayer(0, { replace: true, back });
+  }
+
+  // "Open post" means Instagram's own page for it: its address stops
+  // opening the player (until the page reloads).
+  function toInstagram(href) {
+    const code = postCode(new URL(href, location.href).pathname);
+    if (code) feed(`post:${code}`).unavailable = 'asked';
   }
 
   // At the end of the feed (which the query reports for sure) there is no
@@ -1422,7 +1453,7 @@
           : inline() ? "You're caught up: you've seen the rest of their posts."
             : "You're caught up: that's as far back as this feed goes."), caughtUpButtons(f));
       }
-      else status.append(el('p', {}, cur === 'reels' || cur === 'explore' || isSearch(cur) ? "That's all Instagram has for now."
+      else if (!isPost(cur)) status.append(el('p', {}, cur === 'reels' || cur === 'explore' || isSearch(cur) ? "That's all Instagram has for now."
         : inline() ? "That's all of their posts." : "That's as far back as this feed goes."));
     }
   }
@@ -1471,6 +1502,8 @@
   // ---- Player -------------------------------------------------------------
 
   let playerOpen = false;
+  let replaceEntry = false; // the player's first entry takes over Instagram's (openLinkedPost)
+  let backOnClose = false; // closing goes Back, to the page the post was linked from
   let pendingPlayer = null; // an entry of the player's to show (restorePlayer)
   let pi = 0; // index into list()
   let si = 0; // slide of the post on screen
@@ -1553,6 +1586,7 @@
       if (!plainClick(e)) return;
       e.preventDefault();
       const href = a.getAttribute('href');
+      if (a === linkBtn) toInstagram(href);
       closePlayer();
       go(href);
     });
@@ -2055,7 +2089,8 @@
     thread = null;
     if (!panel.hidden) loadComments();
     syncPlayerArrows();
-    nav.at('player', link(it), { view: cur, pk: it.pk });
+    nav.at('player', link(it), { view: cur, pk: it.pk, back: backOnClose }, replaceEntry ? 'replace' : undefined);
+    replaceEntry = false;
     // Opening a post counts as seeing it.
     const h = home();
     if (h && cur !== 'reels') {
@@ -2129,10 +2164,13 @@
   }
 
   // `comments`: open with the panel showing, whatever it was last time.
+  // `replace`, `back`: see openLinkedPost.
   function openPlayer(index, opts = {}) {
     const it = shown[index];
     if (!it) return;
     pendingPlayer = null;
+    replaceEntry = !!opts.replace;
+    backOnClose = !!opts.back;
     // It opens on the photo the tile or post shows, carrying on with the
     // video playing there.
     const tileNode = nodeOf(it.pk);
@@ -2168,9 +2206,11 @@
   function closePlayer(step = false) {
     if (!playerOpen) return;
     playerOpen = false;
+    const back = step && backOnClose && !!nav.data('player');
+    backOnClose = false;
     closeSaveTo();
     closeNewCollection();
-    nav.done('player', step);
+    nav.done('player', step && !back);
     if (video) unload(video);
     if (preload) unload(preload.video);
     video = null;
@@ -2199,6 +2239,7 @@
       gridWatch.unobserve(a);
       gridWatch.observe(a);
     }
+    if (back) history.back();
   }
 
   // Back or Forward to one of the player's entries: the post it showed,
@@ -2213,12 +2254,17 @@
     pendingPlayer = null;
     const n = (playerOpen ? playing : shown).findIndex((it) => it.pk === d.pk);
     if (n < 0) return;
-    if (!playerOpen) openPlayer(n);
+    if (!playerOpen) openPlayer(n, { back: d.back });
     else if (n !== pi) {
       pi = n;
       show();
     }
   }
+  // (Not the ones go() sends, which follow links.)
+  window.addEventListener('popstate', (e) => {
+    if (e.isTrusted) popped = true;
+  }, true);
+
   nav.own('player', {
     restore: restorePlayer,
     leave() {
@@ -2597,6 +2643,13 @@
     const path = nav.here().pathname;
     const wasOn = lastPath !== null && /^\/reels(\/|$)/.test(lastPath);
     const linked = path !== lastPath && !wasOn && path.match(/^\/reels\/([\w-]+)\/?$/);
+    // Arriving at a post's own page means a link to it (unless it's the
+    // player's own entry, as on Back). Followed from another page here, not
+    // come back to with Back or Forward, closing the player goes back there.
+    if (path !== lastPath) {
+      linkedPost = isPost(view) && !nav.data('player') ? { view, back: lastPath !== null && !popped } : null;
+    }
+    popped = false;
     lastPath = path;
 
     let restore = false;
@@ -2687,6 +2740,7 @@
       float.remove();
     }
     if (linked && want) openLinked(linked[1]);
+    openLinkedPost();
     if (pendingPlayer && !nav.data('player')) pendingPlayer = null;
     if (pendingPlayer) restorePlayer(pendingPlayer, false);
     syncControls();

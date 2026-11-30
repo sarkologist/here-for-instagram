@@ -1115,7 +1115,7 @@ test('Profile and back to Home, within the page: the grid moves between the page
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), false);
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'visible');
   // Instagram's next page takes the grid away with the profile's.
-  await nav('/p/Pa1/', '<main><div>a post</div></main>');
+  await nav('/direct/inbox/', '<main><div>messages</div></main>');
   await page.waitForFunction(() => !Sinsta.surface.active());
   await nav('/alice/', profileMain);
   await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-post'));
@@ -1200,6 +1200,77 @@ test('Player: Back from a profile opened from it reopens the post over the feed'
   await page.keyboard.press('Escape');
   await closed();
   await page.waitForFunction(() => location.pathname + location.search === '/?variant=following');
+});
+
+// ---- A post's own page -----------------------------------------------------
+
+async function openPost(path, storage = LIST) {
+  await freshContext(storage);
+  await logIn('111');
+  feeds111();
+  await page.goto(`${ORIGIN}${path}`);
+}
+
+test('A link to a post opens it in the player, in place of its page; closing leaves the post', async () => {
+  // (The player's address is the post's own, without its author's name.)
+  for (const [path, user, at = path] of [['/p/Calice1/', 'alice'], ['/carol/p/Ccarol1/', 'carol', '/p/Ccarol1/'], ['/reel/Calice2/', 'alice']]) {
+    await openPost(path, GRID);
+    await playing(user);
+    assert.equal(await where(), at, path);
+    // The player took over Instagram's entry: none was added.
+    assert.equal(await page.evaluate(() => history.length), 1, path);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'hidden', path);
+  }
+  // Closed, it's the one post, as a list (whatever the layout), and Back
+  // reopens it.
+  await page.keyboard.press('Escape');
+  await closed();
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-list .sf-post').length), 1);
+  assert.equal(await page.evaluate(() => document.querySelector('#sinsta-surface .sr-status').textContent), '');
+  await page.evaluate(() => history.back());
+  await playing('alice');
+});
+
+test('A post linked from another page: closing the player, or Back, goes back there', async () => {
+  await open('following', LIST);
+  await posts();
+  await router(['/p/Ccarol1/']);
+  const follow = () => page.evaluate(() => {
+    history.pushState({}, '', '/p/Ccarol1/');
+    document.querySelector('main').outerHTML = '<main><div class="ig-post"></div></main>';
+  });
+  await follow();
+  await playing('carol');
+  assert.equal(await where(), '/p/Ccarol1/');
+  await page.keyboard.press('Escape');
+  await closed();
+  await page.waitForFunction(() => location.pathname + location.search === '/?variant=following');
+  assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
+  await follow();
+  await playing('carol');
+  await page.evaluate(() => history.back());
+  await closed();
+  assert.equal(await where(), '/?variant=following');
+  assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
+});
+
+test('"Open post" in the player goes to Instagram\'s own page for it', async () => {
+  await openPost('/p/Calice1/');
+  await playing('alice');
+  await page.click('#sinsta-reel-player a.sr-act');
+  await closed();
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-sinsta-surface'));
+  assert.equal(await where(), '/p/Calice1/');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'visible');
+});
+
+test('A link to a post that can\'t be loaded leaves Instagram\'s page', async () => {
+  await openPost('/p/Cgone/');
+  // (Asked three times, as any first page is.)
+  while (songLookups.length < 3) await page.waitForTimeout(100);
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-sinsta-surface'));
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), false);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-reel-player')), false);
 });
 
 // ---- Search results ---------------------------------------------------------
