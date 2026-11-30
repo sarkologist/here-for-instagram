@@ -940,6 +940,10 @@ const Sinsta = (() => {
 
   // The logged-in account's id.
   const me = () => (document.cookie.match(/(?:^|; )ds_user_id=(\d+)/) || [])[1] || '';
+  // The account a reel is by: its id, unless it is a highlight, whose
+  // owner comes with its stories.
+  const highlightOwners = new Map(); // highlight reel id -> user id
+  const ownerOf = (reel) => (reel.highlight ? highlightOwners.get(reel.id) || '' : reel.id);
 
   // Reply to a story in the author's DMs, with text or a reaction emoji,
   // as Instagram's own viewer does. Resolves to whether it was sent.
@@ -1572,7 +1576,7 @@ const Sinsta = (() => {
     replyInput.readOnly = true;
     replyInput.toggleAttribute('data-sending', true);
     syncPause();
-    const ok = await replyToStory(cur.item.pk, cur.reel.id, cur.reel.id, text, emoji);
+    const ok = await replyToStory(cur.item.pk, cur.reel.id, ownerOf(cur.reel), text, emoji);
     sending = false;
     replyInput.readOnly = false;
     replyInput.toggleAttribute('data-sending', false);
@@ -1602,7 +1606,7 @@ const Sinsta = (() => {
 
   async function toggleLike() {
     const cur = currentItem();
-    if (!cur || liking.has(cur.item) || cur.reel.id === me()) return;
+    if (!cur || liking.has(cur.item) || ownerOf(cur.reel) === me()) return;
     const { item } = cur;
     const flip = (v) => {
       item.liked = v;
@@ -1632,10 +1636,11 @@ const Sinsta = (() => {
       replyInput.value = '';
     }
     replyInput.placeholder = `Reply to ${reel.username}…`;
-    const own = reel.id === me();
-    replyInput.hidden = own || !item.canReply;
+    const mine = ownerOf(reel) === me();
+    const own = mine && !reel.highlight; // your story, whose viewers can be listed
+    replyInput.hidden = mine || !item.canReply;
     if (replyInput.hidden && typing) replyInput.blur();
-    likeBtn.hidden = own;
+    likeBtn.hidden = mine;
     seenBtn.hidden = !own;
     foot.hidden = false;
     syncLike();
@@ -1871,6 +1876,7 @@ const Sinsta = (() => {
         media.set(id, reel ? reel.items.map(toItem).filter(Boolean) : []);
         const mine = list.find((r) => r.id === id);
         if (mine && reel) mine.seenAt = Math.max(mine.seenAt, reel.seen || 0);
+        if (reel && reel.user && isHighlight(id)) highlightOwners.set(id, String(reel.user.pk || reel.user.id || ''));
       }
       // While the story on stage loads, the rest waits for it (see show).
       if (open && storyIn) {
@@ -1894,9 +1900,14 @@ const Sinsta = (() => {
     const results = await Promise.all(batches);
     if (results.some((r) => r === null)) return null;
     return results.flat().map((r) => {
+      const id = String(r.id);
+      if (isHighlight(id)) return highlightReel(id.slice(HIGHLIGHT.length), r.user.username, {
+        title: r.title || '',
+        pic: (r.cover_media && r.cover_media.cropped_image_version && r.cover_media.cropped_image_version.url) || r.user.profile_pic_url,
+      });
       const seenAt = r.seen || 0;
       return {
-        id: String(r.id),
+        id,
         username: r.user.username,
         pic: r.user.profile_pic_url,
         seenAt,
@@ -1904,6 +1915,16 @@ const Sinsta = (() => {
         unseen: r.items.some((it) => it.taken_at > seenAt),
       };
     });
+  }
+
+  // A profile's highlight, as the viewer goes through it: from its first
+  // story, none of them unwatched (Instagram doesn't keep track of those).
+  // Its stories load with the same query as an account's, by the id
+  // "highlight:<id>".
+  const HIGHLIGHT = 'highlight:';
+  const isHighlight = (id) => id.startsWith(HIGHLIGHT);
+  function highlightReel(id, username, { title = '', pic = '' } = {}) {
+    return { id: HIGHLIGHT + id, highlight: true, username, title, pic, seenAt: Infinity, latest: 0, unseen: false };
   }
 
   // Fetch in batches: only when one of the next two accounts is still unknown.
@@ -2682,7 +2703,8 @@ const Sinsta = (() => {
     shown = false;
     const reel = list[ri];
     avatar.src = reel.pic;
-    userLink.textContent = reel.username;
+    userLink.textContent = (reel.highlight && reel.title) || reel.username;
+    userLink.title = reel.highlight ? reel.username : '';
     userLink.href = `/${reel.username}/`;
     timeText.textContent = '';
     renderStickers({ ratio: 9 / 16, stickers: [] });
@@ -2713,10 +2735,11 @@ const Sinsta = (() => {
     }
     if (my !== token || !open) return;
     const items = media.get(reel.id);
-    if (!items) {
+    // (A highlight with no stories hasn't expired: the query didn't take it.)
+    if (!items || (!items.length && reel.highlight)) {
       // Instagram no longer answers our query: hand over to its own viewer.
       close(false);
-      toInstagramStories(reel.username);
+      toInstagramStories(storiesName(reel));
       return;
     }
     if (!items.length) {
@@ -2744,7 +2767,7 @@ const Sinsta = (() => {
     syncFoot(reel, item);
     if (wantListing) setListing(true);
     wantListing = false;
-    nav.at('story', `/stories/${reel.username}/${item.pk}/`, { sid, ri, ii, listing });
+    nav.at('story', reel.highlight ? `/stories/${storiesName(reel)}/` : `/stories/${reel.username}/${item.pk}/`, { sid, ri, ii, listing });
     muteBtn.hidden = speedBtn.hidden = seek.row.hidden = item.type !== 'video';
     renderStickers(item);
 
@@ -2872,13 +2895,15 @@ const Sinsta = (() => {
   // Going back to an account lands where you left it, else on its last story.
   const landing = (reel) => (reel.leftAt != null ? reel.leftAt : LAST);
 
-  // Instagram's own viewer for an account's stories, whose address then
-  // stays Instagram's (content.js opens links to it here otherwise).
-  const instagramStories = new Set(); // usernames
-  function toInstagramStories(username) {
-    instagramStories.add(username);
-    go(`/stories/${username}/`);
+  // Instagram's own viewer for an account's stories or a highlight (`name`
+  // as in its address, /stories/<name>/), whose address then stays
+  // Instagram's (content.js opens links to it here otherwise).
+  const instagramStories = new Set(); // names
+  function toInstagramStories(name) {
+    instagramStories.add(name);
+    go(`/stories/${name}/`);
   }
+  const storiesName = (reel) => (reel.highlight ? `highlights/${reel.id.slice(HIGHLIGHT.length)}` : reel.username);
 
   // `hooks`: { onClose, at: the pk of the story to open on (a link's) }.
   let startAt = null;
@@ -2975,7 +3000,7 @@ const Sinsta = (() => {
   });
 
   return {
-    api, go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     mark, userIds, lookUpId, userCard, ago, allowBackground, heldBack,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
