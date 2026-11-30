@@ -791,6 +791,36 @@ test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then 
   await page.waitForSelector('#sinsta-surface .sf-tile');
 });
 
+test('The tab bar stays on one line, giving up spacing, then labels, as the window narrows', async () => {
+  await open('following', GRID);
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  const steps = [];
+  for (const width of [1400, 1100, 900, 760]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    const got = await page.evaluate(() => {
+      const bar = document.querySelector('#sinsta-bar');
+      const controls = bar.querySelector('.sinsta-controls');
+      const tops = [...controls.children].filter((c) => c.offsetParent).map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
+      return {
+        oneLine: Math.max(...tops) - Math.min(...tops) <= 2,
+        fits: controls.scrollWidth <= bar.clientWidth,
+        step: ['sinsta-snug', 'sinsta-icons', 'sinsta-bare'].filter((c) => bar.classList.contains(c)).at(-1) || 'full',
+        labels: [...bar.querySelectorAll('.sinsta-tab .sinsta-label')].filter((l) => l.offsetParent).map((l) => l.textContent),
+      };
+    });
+    assert.ok(got.oneLine && got.fits, `${width}px: ${JSON.stringify(got)}`);
+    steps.push(got.step);
+    // The tab you're on keeps its label until there's no room for any.
+    if (got.step === 'sinsta-icons') assert.deepEqual(got.labels, ['Following']);
+  }
+  // Wider windows never give up more than narrower ones.
+  const order = ['full', 'sinsta-snug', 'sinsta-icons', 'sinsta-bare'];
+  assert.deepEqual(steps.map((s) => order.indexOf(s)), [...steps.map((s) => order.indexOf(s))].sort((a, b) => a - b));
+  assert.notEqual(steps[0], steps.at(-1), `steps: ${steps}`);
+  await page.setViewportSize({ width: 1280, height: 900 });
+});
+
 test('Space on a focused button scrolls rather than pressing it', async () => {
   await open('following', GRID);
   await settled(() => page.evaluate(() => document.querySelectorAll('.sf-tile').length));
