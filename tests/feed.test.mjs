@@ -396,6 +396,20 @@ test('A name the extension draws gets a profile card on hover, over the player t
   assert.ok(top);
 });
 
+test('Profile card: a grid tile\'s name and picture, and a list post\'s picture, get it too', async () => {
+  for (const [storage, holder, target] of [[GRID, '.sf-tile', '.sf-tuser'], [GRID, '.sf-tile', '.sf-tpic'], [LIST, '.sf-post', '.sf-pic']]) {
+    await open('following', storage);
+    await page.waitForSelector(`#sinsta-surface ${holder} ${target}`);
+    await page.hover(`#sinsta-surface ${holder}`);
+    await page.hover(`#sinsta-surface ${holder} ${target}`);
+    await page.waitForSelector('.sinsta-card');
+    assert.equal(await page.evaluate(() => document.querySelector('.sinsta-card-user').textContent), 'alice', target);
+    // Off it, it goes.
+    await page.mouse.move(5, 890);
+    await page.waitForSelector('.sinsta-card', { state: 'detached' });
+  }
+});
+
 test('Profile card: nine posts from the profile\'s grid, pinned first, when it can be read', async () => {
   await open('following', LIST);
   accounts['111'].posts = { alice: Array.from({ length: 12 }, (_, i) => media(`Pa${i}`, 'alice', { ago: 1000 + i })) };

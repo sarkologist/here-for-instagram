@@ -1215,9 +1215,12 @@
   let showTimer = 0;
   let hideTimer = 0;
 
+  // A name's link, or a name or picture that says whose it is (a grid
+  // tile's, inside the tile's own link).
+  const CARD_TARGET = '[data-card-user], a[href]';
   function cardUser(a) {
     if (!a || !a.closest(CARD_SCOPE)) return null;
-    const user = ((a.getAttribute('href') || '').match(/^\/([\w.]+)\/$/) || [])[1];
+    const user = a.dataset.cardUser || ((a.getAttribute('href') || '').match(/^\/([\w.]+)\/$/) || [])[1];
     return user && !NOT_USERS.has(user) ? user : null;
   }
 
@@ -1472,7 +1475,7 @@
       clearTimeout(hideTimer);
       return;
     }
-    const a = t.closest ? t.closest('a[href]') : null;
+    const a = t.closest ? t.closest(CARD_TARGET) : null;
     const user = cardUser(a);
     if (user && a === cardLink) {
       clearTimeout(hideTimer);
