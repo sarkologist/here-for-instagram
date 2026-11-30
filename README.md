@@ -2,13 +2,14 @@
 
 Firefox extension that keeps Instagram's streams on separate surfaces.
 
-Home gets a tab bar with three views that never overlap (each post and story appears in exactly one of them), plus Reels. The accounts you chose come first, then Instagram's picks:
+Home gets a tab bar with three views that never overlap (each post and story appears in exactly one of them), plus Explore and Reels. The accounts you chose come first, then Instagram's picks:
 
 | Tab | Posts | Order | Stories |
 | --- | --- | --- | --- |
 | Following | accounts you follow, except favourites | newest first | the same accounts |
 | Favourites | accounts you starred | newest first | starred accounts only |
 | Algo | suggested accounts you don't follow | Instagram's ranking | none |
+| Explore | Instagram's Explore grid, accounts you don't follow | Instagram's ranking | none |
 | Reels | Instagram's Reels feed | Instagram's ranking | none |
 
 Opening instagram.com reopens whichever of the first three you were last on.
@@ -19,7 +20,7 @@ If a feed can't be loaded, that view shows Instagram's own page instead, filtere
 
 ## Explore
 
-Explore (Search in Instagram's menu) gets the same list or grid, player and Hide seen, from the grid Instagram's own Explore page loads, without ads. Instagram's search box stays above it: typing in the box shows Instagram's list of accounts, tags and places as usual, and its Back button brings the grid back. If the grid can't be loaded, Explore is Instagram's own page.
+Explore is a tab beside Algo; both are Instagram's picks from accounts you don't follow, made by separate systems, so they suggest different posts. Algo's suggestions run out and Explore keeps going: their tabs say so, and where Algo runs out it offers More in Explore. Explore (also Search in Instagram's menu) gets the same list or grid, player and Hide seen, from the grid Instagram's own Explore page loads, without ads. Instagram's search box stays above it: typing in the box shows Instagram's list of accounts, tags and places as usual, and its Back button brings the grid back. If the grid can't be loaded, Explore is Instagram's own page.
 
 Search results (the posts for a word or a hashtag, which hashtag links lead to as well) get the same list or grid, player and Hide seen, in place of Instagram's grid, under the query; the page scrolls as usual. All searches share one column count. If the results can't be loaded, they're Instagram's own.
 
