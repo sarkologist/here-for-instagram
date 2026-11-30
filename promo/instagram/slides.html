@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Here for Instagram — Instagram promo</title>
+<style>
+  :root {
+    --bg: #0e0e0e;
+    --ink: #f4f1ea;
+    --muted: #a19d96;
+    --pink: #e8467c;
+    --line: #2a2a2a;
+    --serif: "Charter", "Iowan Old Style", Georgia, serif;
+    --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #444; font-family: var(--sans); color: var(--ink); padding: 40px; display: flex; flex-wrap: wrap; gap: 40px; }
+
+  .slide {
+    position: relative; width: 1080px; height: 1350px; overflow: hidden;
+    background: var(--bg); padding: 96px 88px; display: flex; flex-direction: column;
+  }
+  .slide.story { height: 1920px; padding: 150px 88px 170px; }
+
+  .mark { height: 46px; width: 158px; fill: var(--ink); display: block; }
+  .dot { fill: var(--pink); }
+  .mark.big { height: 120px; width: 413px; }
+
+  h1, h2 { font-family: var(--serif); font-weight: 900; letter-spacing: -0.02em; line-height: 1.02; }
+  h1 { font-size: 104px; }
+  h2 { font-size: 92px; }
+  h1 em, h2 em { font-style: italic; color: var(--pink); }
+  .lede { font-size: 38px; line-height: 1.32; color: var(--muted); margin-top: 28px; max-width: 860px; }
+  .lede b { color: var(--ink); font-weight: 600; }
+
+  .kicker { font-size: 26px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--pink); font-weight: 700; margin-bottom: 26px; }
+
+  .foot {
+    position: absolute; left: 88px; right: 88px; bottom: 56px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 24px; color: var(--muted); letter-spacing: 0.02em;
+  }
+  .foot .page { font-variant-numeric: tabular-nums; }
+
+  /* A crop of a 2560x1600 listing screenshot, set by data-crop="x,y,w,h". */
+  .shot { border-radius: 22px; background-repeat: no-repeat; box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); }
+
+  /* 1 — cover */
+  .cover .shot-wrap { position: absolute; left: 150px; top: 820px; transform: rotate(-6deg); transform-origin: top left; }
+  .cover h1 { margin-top: 70px; }
+  .cover::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 260px; background: linear-gradient(transparent, var(--bg) 70%); }
+  .cover .foot { z-index: 1; color: var(--ink); }
+
+  /* 2 — three feeds */
+  .feeds { margin-top: 60px; display: grid; gap: 22px; }
+  .feed { display: grid; grid-template-columns: 300px 1fr; align-items: center; gap: 28px; padding: 34px 38px; border-radius: 26px; background: #191919; border: 1px solid var(--line); }
+  .feed .name { font-family: var(--serif); font-weight: 900; font-size: 50px; }
+  .feed .what { font-size: 31px; line-height: 1.3; color: var(--muted); }
+  .feed .what b { color: var(--ink); font-weight: 600; }
+  .feed.algo { background: transparent; border-style: dashed; }
+  .feed.algo .name { color: var(--muted); }
+  .bar-shot { margin-top: 40px; }
+
+  /* 3 — hide seen */
+  .mini { margin-top: 44px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .tile { position: relative; aspect-ratio: 3 / 2; border-radius: 14px; background-repeat: no-repeat; overflow: hidden; }
+  .tile.seen { opacity: .28; filter: grayscale(.6); }
+  .tick { position: absolute; top: 14px; right: 14px; width: 54px; height: 54px; border-radius: 50%; background: rgba(0,0,0,.6); border: 3px solid #fff; display: grid; place-items: center; }
+  .tick svg { width: 28px; height: 28px; stroke: #fff; stroke-width: 3.2; fill: none; }
+  .caught { margin-top: 22px; padding: 28px 36px; border-radius: 26px; background: #191919; border: 1px solid var(--line); }
+  .caught p { font-size: 33px; line-height: 1.3; }
+  .caught p b { font-weight: 700; }
+  .btns { display: flex; gap: 16px; margin-top: 20px; }
+  .btn { font-size: 26px; font-weight: 600; padding: 14px 26px; border-radius: 999px; background: #2a2a2a; color: var(--ink); }
+
+  /* 4 — grid */
+  .pill { position: absolute; display: flex; align-items: center; gap: 30px; padding: 16px 30px; border-radius: 999px; background: rgba(20,20,20,.92); border: 1px solid #333; font-size: 40px; font-weight: 600; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  .pill span { color: var(--muted); }
+
+  /* 7 — CTA */
+  .cta { justify-content: center; }
+  .cta h2 { margin-top: 70px; }
+  .facts { margin-top: 60px; display: grid; gap: 26px; font-size: 36px; }
+  .facts div { display: flex; gap: 22px; align-items: baseline; }
+  .facts div::before { content: ""; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--pink); transform: translateY(-4px); }
+  .search { margin-top: 70px; display: inline-flex; align-items: center; gap: 22px; align-self: flex-start; padding: 26px 40px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 38px; font-weight: 700; }
+  .search svg { width: 38px; height: 38px; stroke: var(--bg); stroke-width: 3; fill: none; }
+  .fine { position: absolute; left: 88px; right: 88px; bottom: 56px; font-size: 22px; color: #6d6a65; }
+
+  /* story */
+  .story .stack { position: relative; margin-top: 70px; height: 900px; }
+  .story .stack .shot { position: absolute; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="here" viewBox="0 0 344 100">
+      <path d="M85.8 98.2V87.2L80.9 86.3C75.8 85.3 74.9 83.6 74.9 76V50.2C74.9 32.4 61.7 28.9 53.7 28.9C46.4 28.9 40.4 30.7 32.7 35V0H23.9C15.2 3.7 6.1 5.8 0 5.8V16.8L2.7 17.1C10.3 17.9 10.7 21.4 10.7 28.1V76C10.7 83.6 9.8 85.3 4.7 86.3L0 87.2V98.2H40.4V87.2L38.7 86.6C33 84.4 32.7 83.9 32.7 76V48.8C36 46 42.9 43.6 47.2 43.6C51 43.6 52.9 46.3 52.9 52V76C52.9 83.9 52.6 84.4 46.9 86.6L45.2 87.2V98.2ZM163.6 78.8 152.2 73.3C146.9 81.1 141.4 84.8 134.5 84.8C123.9 84.8 118 77.3 118 63.8H162C162 54.1 161.1 48.6 158.5 44C153.2 34.6 142.2 28.9 129.2 28.9C108.3 28.9 93.5 43.4 93.5 63.9C93.5 84.5 109 99.5 130.4 99.5C150.3 99.5 158.3 87.4 163.6 78.8ZM138 53.3H118.9C119.3 45.9 122.9 41.4 129 41.4C135.1 41.4 137.7 44.8 138 53.3ZM230.7 41.4C230.7 34.3 225.4 28.9 218.5 28.9C212.9 28.9 209.5 30.4 200.5 36.8V30.1H192.1L171 34.1V45L173.4 45.3C179.4 46 180.9 48.2 180.9 56.4V76C180.9 83.7 180.1 85.1 174.9 86.3L171 87.2V98.2H212.8V87.2L208.8 86.3C203.7 85.1 202.8 83.7 202.8 76V49.7C204.7 48 206.1 47.5 208.3 47.5C212.3 47.5 213.3 51.7 219.9 51.7C226.1 51.7 230.7 47.4 230.7 41.4ZM304.7 78.8 293.4 73.3C288.1 81.1 282.5 84.8 275.6 84.8C265 84.8 259.2 77.3 259.2 63.8H303.1C303.1 54.1 302.2 48.6 299.6 44C294.3 34.6 283.3 28.9 270.3 28.9C249.4 28.9 234.6 43.4 234.6 63.9C234.6 84.5 250.1 99.5 271.5 99.5C291.5 99.5 299.5 87.4 304.7 78.8ZM279.1 53.3H260C260.4 45.9 264 41.4 270.1 41.4C276.3 41.4 278.8 44.8 279.1 53.3Z"/>
+      <path class="dot" d="M344 87.7C344 80.9 338.5 75.4 331.8 75.4C325 75.4 319.4 80.9 319.4 87.5C319.4 94.4 324.8 100 331.6 100C338.4 100 344 94.4 344 87.7Z"/>
+    </symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<!-- 1 — cover -->
+<section class="slide cover" id="s1">
+  <svg class="mark"><use href="#here"/></svg>
+  <h1>You came for the people you follow.<br><em>Here's just that.</em></h1>
+  <div class="shot-wrap"><div class="shot" data-src="following" data-crop="506,0,2054,1600" data-w="1080"></div></div>
+  <div class="foot"><span>Here for Instagram · for Firefox</span><span>swipe →</span></div>
+</section>
+
+<!-- 2 — three feeds -->
+<section class="slide" id="s2">
+  <div class="kicker">Home, split three ways</div>
+  <h2>Three feeds.<br>Never the same post twice.</h2>
+  <div class="feeds">
+    <div class="feed"><div class="name">Following</div><div class="what">Accounts you follow, <b>newest first</b>, with their stories on top.</div></div>
+    <div class="feed"><div class="name">Favourites</div><div class="what">Only the accounts you <b>starred</b>, and every one of their stories.</div></div>
+    <div class="feed algo"><div class="name">Algo</div><div class="what">Instagram's suggestions, <b>kept apart</b> for when you want them.</div></div>
+  </div>
+  <div class="bar-shot shot" data-src="following" data-crop="646,23,1754,95" data-w="904"></div>
+  <div class="foot"><span>Ads are left out everywhere.</span><span class="page">2 / 7</span></div>
+</section>
+
+<!-- 3 — hide seen -->
+<section class="slide" id="s3">
+  <div class="kicker">Hide seen</div>
+  <h2>Caught up means <em>caught up.</em></h2>
+  <p class="lede">Posts you saw on an earlier visit <b>disappear</b>. When nothing new is left, it tells you, instead of scrolling on forever.</p>
+  <div class="mini">
+    <div class="tile seen" data-src="following" data-crop="520,316,498,498"><div class="tick"><svg><use href="#check"/></svg></div></div>
+    <div class="tile" data-src="following" data-crop="1024,316,497,352"></div>
+    <div class="tile seen" data-src="following" data-crop="1527,316,497,497"><div class="tick"><svg><use href="#check"/></svg></div></div>
+    <div class="tile seen" data-src="following" data-crop="520,820,498,496"><div class="tick"><svg><use href="#check"/></svg></div></div>
+    <div class="tile seen" data-src="following" data-crop="1024,676,497,497"><div class="tick"><svg><use href="#check"/></svg></div></div>
+    <div class="tile" data-src="following" data-crop="1527,943,497,438"></div>
+  </div>
+  <div class="caught">
+    <p><b>You're caught up:</b> the last 120 posts were ones you've seen.</p>
+    <div class="btns"><span class="btn">Look further back</span><span class="btn">Show posts you've seen</span></div>
+  </div>
+  <div class="foot"><span>Stored in your browser for 60 days. Nothing sent anywhere.</span><span class="page">3 / 7</span></div>
+</section>
+
+<!-- 4 — grid -->
+<section class="slide" id="s4">
+  <div class="kicker">List or grid</div>
+  <h2>A grid, <em>everywhere.</em></h2>
+  <p class="lede">Home, Explore, Reels and profiles, in <b>1 to 8 columns</b>. Hover a tile for its caption and a silent preview.</p>
+  <div class="shot" data-src="reels" data-crop="520,0,2010,1415" data-w="904" style="margin-top:56px"></div>
+  <div class="pill" style="right:120px; top:1080px">− <span>5</span> +</div>
+  <div class="foot"><span>Press G to switch, − and + for columns.</span><span class="page">4 / 7</span></div>
+</section>
+
+<!-- 5 — stories -->
+<section class="slide" id="s5">
+  <div class="kicker">Stories</div>
+  <h2>Stories that <em>wait for you.</em></h2>
+  <p class="lede">Nothing moves on by itself. Start on an unwatched account and it <b>stops after the last unwatched story.</b></p>
+  <div class="shot" data-src="stories" data-crop="600,77,1410,1446" data-w="720" style="margin:52px auto 0"></div>
+  <div class="foot"><span>Swipe to turn through accounts; hover one to peek.</span><span class="page">5 / 7</span></div>
+</section>
+
+<!-- 6 — player -->
+<section class="slide" id="s6">
+  <div class="kicker">Player</div>
+  <h2>Play any feed <em>in order.</em></h2>
+  <p class="lede">Caption and comments beside the post. <b>↓ ↑</b> to move on, a seekbar, and 0.5× to 2× speed.</p>
+  <div class="shot" data-src="player" data-crop="345,25,1870,1550" data-w="904" style="margin-top:56px"></div>
+  <div class="foot"><span>Every post gets its own link, so Back works.</span><span class="page">6 / 7</span></div>
+</section>
+
+<!-- 7 — CTA -->
+<section class="slide cta" id="s7">
+  <svg class="mark big"><use href="#here"/></svg>
+  <h2>Instagram,<br><em>in order.</em></h2>
+  <div class="facts">
+    <div>Free, open source</div>
+    <div>No ads, no suggestions in your feed</div>
+    <div>Talks only to Instagram; nothing leaves your browser</div>
+  </div>
+  <div class="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21" stroke-linecap="round"/></svg>Here for Instagram · Firefox Add-ons</div>
+  <div class="fine">Not affiliated with or endorsed by Instagram or Meta.</div>
+</section>
+
+<!-- Story 9:16 -->
+<section class="slide story" id="story">
+  <svg class="mark" style="height:64px; width:220px"><use href="#here"/></svg>
+  <h1 style="margin-top:70px">Just the people<br>you follow.<br><em>Newest first.</em></h1>
+  <div class="stack">
+    <div class="shot" data-src="following" data-crop="506,0,2054,1600" data-w="860" style="left:-10px; top:0; transform:rotate(-4deg)"></div>
+    <div class="shot" data-src="player" data-crop="345,25,1870,1550" data-w="640" style="right:-30px; top:420px; transform:rotate(3deg)"></div>
+  </div>
+  <div class="search" style="margin-top:auto"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21" stroke-linecap="round"/></svg>Free for Firefox · link in bio</div>
+</section>
+
+<script>
+  const SRC = {
+    following: "../../docs/screenshots/1-following.png",
+    stories: "../../docs/screenshots/2-stories.png",
+    reels: "../../docs/screenshots/3-reels-grid.png",
+    player: "../../docs/screenshots/4-reels-player.png",
+  };
+  // ?pink=<hex> tries another accent colour.
+  const pink = new URLSearchParams(location.search).get("pink");
+  if (pink) document.documentElement.style.setProperty("--pink", pink.startsWith("#") ? pink : "#" + pink);
+  const FULL = [2560, 1600];
+  for (const el of document.querySelectorAll("[data-crop]")) {
+    const [x, y, w, h] = el.dataset.crop.split(",").map(Number);
+    const width = Number(el.dataset.w) || el.getBoundingClientRect().width;
+    const k = width / w;
+    el.style.width = width + "px";
+    if (!el.classList.contains("tile")) el.style.height = h * k + "px";
+    el.style.backgroundImage = `url(${SRC[el.dataset.src]})`;
+    el.style.backgroundSize = `${FULL[0] * k}px ${FULL[1] * k}px`;
+    el.style.backgroundPosition = `${-x * k}px ${-y * k}px`;
+  }
+  // Tiles are 3:2: crop to the centre of their source.
+  for (const el of document.querySelectorAll(".tile")) {
+    const [x, y, w, h] = el.dataset.crop.split(",").map(Number);
+    const box = el.getBoundingClientRect();
+    const cw = Math.min(w, h * 3 / 2), ch = cw * 2 / 3, k = box.width / cw;
+    el.style.width = "";
+    el.style.backgroundSize = `${FULL[0] * k}px ${FULL[1] * k}px`;
+    el.style.backgroundPosition = `${-(x + (w - cw) / 2) * k}px ${-(y + (h - ch) / 2) * k}px`;
+  }
+</script>
+</body>
+</html>
