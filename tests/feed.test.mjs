@@ -1337,7 +1337,7 @@ async function openPost(path, storage = LIST) {
   await page.goto(`${ORIGIN}${path}`);
 }
 
-test('A link to a post opens it in the player, in place of its page; closing leaves the post', async () => {
+test('A link to a post opens it in the player, in place of its page; closing goes to its author', async () => {
   // (The player's address is the post's own, without its author's name.)
   for (const [path, user, at = path] of [['/p/Calice1/', 'alice'], ['/carol/p/Ccarol1/', 'carol', '/p/Ccarol1/'], ['/reel/Calice2/', 'alice']]) {
     await openPost(path, GRID);
@@ -1347,14 +1347,15 @@ test('A link to a post opens it in the player, in place of its page; closing lea
     assert.equal(await page.evaluate(() => history.length), 1, path);
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'hidden', path);
   }
-  // Closed, it's the one post, as a list (whatever the layout), and Back
-  // reopens it.
+  // Closing goes on to the author's profile, not a page with the post
+  // alone; Back from there reopens it.
   await page.keyboard.press('Escape');
   await closed();
-  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-list .sf-post').length), 1);
-  assert.equal(await page.evaluate(() => document.querySelector('#sinsta-surface .sr-status').textContent), '');
+  await page.waitForFunction(() => location.pathname === '/alice/');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-post').length), 0);
   await page.evaluate(() => history.back());
   await playing('alice');
+  assert.equal(await where(), '/reel/Calice2/');
 });
 
 test('A post linked from another page: closing the player, or Back, goes back there', async () => {

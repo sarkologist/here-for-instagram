@@ -159,7 +159,8 @@
   // A profile's grid, and search results', sit in Instagram's page, which
   // scrolls, rather than over it.
   const isInline = (view) => isProfile(view) || isSearch(view);
-  // A post's own page: that post alone, as a list, opened in the player.
+  // A post's own page: that post alone, as a list, opened in the player
+  // (and left when it closes).
   const isPost = (view) => !!view && view.startsWith('post:');
   const inline = () => isInline(cur);
   // Profiles share one column count, but for their Reels tabs, which share
@@ -1376,7 +1377,8 @@
   // Arriving at a post's own page opens it in the player, once it's loaded
   // (see sync). The player takes over Instagram's entry for the page, so
   // Back leaves both. `back`: the link was followed from another of
-  // Instagram's pages, which closing the player goes back to.
+  // Instagram's pages, which closing the player goes back to (else it goes
+  // to the post's author: see closePlayer).
   let linkedPost = null; // { view, back }
   function openLinkedPost() {
     if (!linkedPost || linkedPost.view !== cur || !active || playerOpen || !shown.length) return;
@@ -2214,10 +2216,13 @@
     if (!playerOpen) return;
     playerOpen = false;
     const back = step && backOnClose && !!nav.data('player');
+    // On a post's own page, opened afresh, there's nothing to go back to:
+    // closing goes on to its author's profile (and Back returns to it).
+    const author = step && !back && isPost(cur) && list()[pi] ? list()[pi].username : null;
     backOnClose = false;
     closeSaveTo();
     closeNewCollection();
-    nav.done('player', step && !back);
+    nav.done('player', step && !back && !author);
     if (video) unload(video);
     if (preload) unload(preload.video);
     video = null;
@@ -2247,6 +2252,7 @@
       gridWatch.observe(a);
     }
     if (back) history.back();
+    else if (author) go(`/${author}/`);
   }
 
   // Back or Forward to one of the player's entries: the post it showed,
