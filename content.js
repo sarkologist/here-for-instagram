@@ -646,14 +646,17 @@
   // with Hide seen beside them), and Instagram's picks (Algo, Explore,
   // Reels). The slot holds feed.js's List / Grid switch and column count.
   const tab = (v) => {
-    const a = el('a', { className: 'sinsta-tab', href: v.href, ...(v.why ? { title: v.why } : {}) }, icon(v.icon), v.label);
+    // Its label can give way to the icon alone (see fitBar): the name stays
+    // as its accessible name and, without a why, its tooltip.
+    const a = el('a', { className: 'sinsta-tab', href: v.href, title: v.why || v.label }, icon(v.icon), el('span', { className: 'sinsta-label' }, v.label));
+    a.setAttribute('aria-label', v.label);
     a.dataset.view = v.id;
     return a;
   };
   const tabs = el('nav', { className: 'sinsta-tabs' }, tab(viewById('following')), tab(viewById('favorites')));
   const picks = el('nav', { className: 'sinsta-tabs sinsta-picks' }, tab(viewById('algo')), tab(viewById('explore')), tab(viewById('reels')));
   const seenCount = el('span', { className: 'sinsta-count' });
-  const seenToggle = el('button', { className: 'sinsta-toggle', type: 'button' }, icon(EYE_OFF), 'Hide seen', seenCount);
+  const seenToggle = el('button', { className: 'sinsta-toggle', type: 'button' }, icon(EYE_OFF), el('span', { className: 'sinsta-label' }, 'Hide seen'), seenCount);
   const slot = el('div', { className: 'sinsta-slot' });
   // The extension's wordmark, "here.", at the start of its own bar
   // (Instagram's logo stays as it is). TeX Gyre Bonum Bold, outlined.
@@ -679,9 +682,26 @@
     return svg;
   }
   const stories = el('div', { className: 'sinsta-stories', hidden: true });
-  const bar = el('div', { id: 'sinsta-bar' },
-    el('div', { className: 'sinsta-controls' }, wordmark(), tabs, seenToggle, picks, slot),
-    stories);
+  const controls = el('div', { className: 'sinsta-controls' }, wordmark(), tabs, seenToggle, picks, slot);
+  const bar = el('div', { id: 'sinsta-bar' }, controls, stories);
+
+  // The controls stay on one line. Where they don't fit, they give up room
+  // a step at a time: tighter spacing, then the labels of the tabs you're
+  // not on, then every label (tooltips keep the names).
+  const FIT_STEPS = ['sinsta-snug', 'sinsta-icons', 'sinsta-bare'];
+  function fitBar() {
+    if (!bar.isConnected) return;
+    bar.classList.remove(...FIT_STEPS);
+    for (const step of FIT_STEPS) {
+      if (controls.scrollWidth <= bar.clientWidth) break;
+      bar.classList.add(step);
+    }
+  }
+  // The bar's room changes with the window; the controls' width with the
+  // view, the count and the layout controls.
+  const fitWatch = new ResizeObserver(fitBar);
+  fitWatch.observe(bar);
+  fitWatch.observe(controls);
 
   seenToggle.addEventListener('click', (e) => {
     e.preventDefault();
