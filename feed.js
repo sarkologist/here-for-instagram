@@ -1511,6 +1511,11 @@
       else if (!isPost(cur)) status.append(el('p', {}, cur === 'reels' || cur === 'explore' || isSearch(cur) ? "That's all Instagram has for now."
         : inline() ? "That's all of their posts." : "That's as far back as this feed goes."));
     }
+    // While Algo skips posts to find a suggestion (loading, between pages,
+    // or waiting for a scroll), Explore has more at once.
+    if (cur === 'algo' && run && run < f.runLimit && !f.ended && !f.failed) {
+      status.append(el('p', {}, EXPLORE_WHY), el('div', { className: 'sf-actions-row' }, exploreButton()));
+    }
   }
 
   // Keep a screen and a half of posts below the fold (unless paused after a

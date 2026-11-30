@@ -864,6 +864,9 @@ test('Algo skips past the posts of accounts you follow to Instagram\'s suggestio
     suggested(media('Hs1', 'stranger', { following: false })),
   ];
   await page.goto(ORIGIN + '/');
+  // While it looks, it offers Explore, which has more at once.
+  await page.waitForFunction(() => /Explore is Instagram's other pick/.test(document.querySelector('#sinsta-surface .sr-status').textContent), null, { timeout: 8000 });
+  assert.equal(await page.locator('#sinsta-surface .sr-status button:has-text("More in Explore")').count(), 1);
   // Paced: a page every 2.5 s, three of them before the suggestion.
   await page.waitForFunction(() => [...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].some((a) => a.textContent === 'stranger'), null, { timeout: 15000 });
   assert.deepEqual(await posts(), ['stranger']);
