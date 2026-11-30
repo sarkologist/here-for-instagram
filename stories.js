@@ -579,6 +579,12 @@ const Sinsta = (() => {
     return clipItem(await mediaByCode(code));
   }
 
+  // A post or reel by its shortcode, as a page of its own (null on failure).
+  async function postPage(code) {
+    const it = mediaItem(await mediaByCode(code));
+    return it ? { items: [it], after: null } : null;
+  }
+
   // One page of Instagram's Reels feed (the one its Reels tab plays), as
   // { items, after } where `after` is null at the end, or null on failure.
   // Ads come from a separate query, so there are none here.
@@ -1011,20 +1017,22 @@ const Sinsta = (() => {
 
     // What `owner` shows is now at `url`, described by `data` (for restore).
     // A new entry, unless the current one is already there (as after Back);
-    // `push` makes one even at the same address.
-    function at(owner, url, data, push = false) {
+    // `how`: 'push' makes one even at the same address, 'replace' takes over
+    // Instagram's entry instead (for a page that opens straight into it, so
+    // Back leaves both at once).
+    function at(owner, url, data, how) {
       try {
         const href = new URL(url, location.href).href;
         const cur = entry;
         if (cur && cur.s.owner === owner) {
-          const same = !push && (cur.href === href || cur.routed);
+          const same = how !== 'push' && (cur.href === href || cur.routed);
           write({ ...cur.s, depth: cur.s.depth + (same ? 0 : 1), data }, url, !same);
           return;
         }
         const base = here().href;
         const bid = cur ? cur.s.bid : ++bids;
         if (!cur) bases.set(bid, page().history.state);
-        write({ session: SESSION, owner, base, bid, depth: cur ? cur.s.depth + 1 : 1, data }, url, true);
+        write({ session: SESSION, owner, base, bid, depth: cur ? cur.s.depth + 1 : 1, data }, url, !(how === 'replace' && !cur));
       } catch (e) {
         console.warn('Here for Instagram: history', e);
       }
@@ -1686,7 +1694,7 @@ const Sinsta = (() => {
     setListing(on);
     const d = nav.data('story');
     if (listing === was || !d) return;
-    nav.at('story', location.href, { ...d, listing }, true);
+    nav.at('story', location.href, { ...d, listing }, 'push');
   }
 
   function setListing(on) {
@@ -2693,7 +2701,7 @@ const Sinsta = (() => {
     if (!items) {
       // Instagram no longer answers our query: hand over to its own viewer.
       close(false);
-      go(`/stories/${reel.username}/`);
+      toInstagramStories(reel.username);
       return;
     }
     if (!items.length) {
@@ -2704,7 +2712,10 @@ const Sinsta = (() => {
       ii = dir > 0 ? START : landing(list[n]);
       return show();
     }
-    if (ii === START) ii = firstUnseen(reel, items);
+    const at = startAt ? items.findIndex((it) => it.pk === startAt) : -1;
+    startAt = null;
+    if (at >= 0) ii = at;
+    else if (ii === START) ii = firstUnseen(reel, items);
     else if (ii === LAST) ii = items.length - 1;
     ii = Math.min(Math.max(ii, 0), items.length - 1);
     const item = items[ii];
@@ -2846,8 +2857,19 @@ const Sinsta = (() => {
   // Going back to an account lands where you left it, else on its last story.
   const landing = (reel) => (reel.leftAt != null ? reel.leftAt : LAST);
 
+  // Instagram's own viewer for an account's stories, whose address then
+  // stays Instagram's (content.js opens links to it here otherwise).
+  const instagramStories = new Set(); // usernames
+  function toInstagramStories(username) {
+    instagramStories.add(username);
+    go(`/stories/${username}/`);
+  }
+
+  // `hooks`: { onClose, at: the pk of the story to open on (a link's) }.
+  let startAt = null;
   function openViewer(reels, index, hooks) {
     if (open) return;
+    startAt = (hooks && hooks.at) || null;
     // Opened on an unwatched account: end after the last unwatched one instead
     // of running on into accounts already watched (the row puts those last).
     let end = reels.length;
@@ -2938,7 +2960,7 @@ const Sinsta = (() => {
   });
 
   return {
-    api, go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, feedPage, songFor,
+    api, go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     mark, userIds, lookUpId, userCard, ago, allowBackground, heldBack,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };

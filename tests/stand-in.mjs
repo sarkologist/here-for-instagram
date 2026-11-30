@@ -71,6 +71,13 @@ export const media = (code, username, { following = true, ago = 3600, slides = 1
   };
 };
 const allMedia = {}; // by pk, for the post's own page
+// The pk a code spells (as Instagram's codes are their pks in base 64).
+const codePk = (code) => {
+  const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  let pk = 0n;
+  for (const c of code.slice(0, 11)) pk = pk * 64n + BigInt(ABC.indexOf(c));
+  return String(pk);
+};
 // A post as a profile's Reels, Reposts and Tagged tabs send it: its videos
 // without their files, and (`caption` false, as on Reels) no caption.
 export const lite = (m, { caption = true } = {}) => {
@@ -147,6 +154,12 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
   .map((n) => `<div><span><a href="${{ Home: '/', Reels: '/reels/' }[n] || `/${n.toLowerCase()}/`}"><svg aria-label="${n}"></svg>${n}</a></span></div>`).join('')}
 <div><a href="/me/"><div><img src="/test/pic/me.jpg"></div><div class="label" style="display: none; opacity: 0;"><span>Profile</span></div></a></div></div></nav>
 <main><div><div class="col"><article><a href="/p/Dtest0001/">post</a></article></div></div></main></body></html>`;
+
+// A post's own page, as Instagram renders it.
+const POST = PAGE.replace(/<main>.*<\/main>/, '<main><div class="ig-post"><article><img alt=""></article></div></main>');
+
+// Instagram's own story viewer.
+const STORY = PAGE.replace(/<main>.*<\/main>/, '<section class="ig-stories"><div>a story</div></section>');
 
 // A profile, as Instagram renders it: the header, where the picture is a
 // button, not a link; the tabs (Posts on /<name>/, Reels, Tagged); and the
@@ -231,6 +244,8 @@ export async function freshContext(storage = {}) {
     const acc = accounts[me];
     const json = (body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/' || /^\/reels\//.test(path)) return route.fulfill({ contentType: 'text/html', body: PAGE });
+    if (/^\/(?:[\w.]+\/)?(?:p|reel)\/[\w-]+\/$/.test(path)) return route.fulfill({ contentType: 'text/html', body: POST });
+    if (/^\/stories\//.test(path)) return route.fulfill({ contentType: 'text/html', body: STORY });
     if (path === '/explore/') return route.fulfill({ contentType: 'text/html', body: EXPLORE });
     if (path === '/explore/search/keyword/') return route.fulfill({ contentType: 'text/html', body: SEARCH(new URL(req.url()).searchParams.get('q') || '') });
     const profile = path.match(/^\/([\w.]+)\/((?:reels|reposts|tagged)\/)?$/);
@@ -246,7 +261,10 @@ export async function freshContext(storage = {}) {
     const info = path.match(/^\/api\/v1\/media\/(\d+)\/info\/$/);
     if (info) {
       songLookups.push(info[1]);
-      return json({ items: [{ media_type: 1, ...allMedia[info[1]], pk: info[1], music_metadata: songs[info[1]] || null }] });
+      // By pk, or by the pk its code spells (as a link to it asks).
+      const m = allMedia[info[1]] || Object.values(allMedia).find((x) => codePk(x.code) === info[1]);
+      if (!m) return json({ items: [] });
+      return json({ items: [{ media_type: 1, ...m, pk: info[1], music_metadata: songs[m.pk] || null }] });
     }
     if (path === '/api/v1/feed/reels_tray/') return json({ tray: acc.tray });
     const seenBy = path.match(/^\/api\/v1\/media\/(\d+)\/list_reel_media_viewer\/$/);
