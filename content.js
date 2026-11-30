@@ -9,7 +9,7 @@
   // draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, fetchReels, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
+  const { api, go, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -1073,11 +1073,13 @@
   // ---- Links to stories ----------------------------------------------------
 
   // A link to an account's stories (/stories/<name>/, or to one of them,
-  // /stories/<name>/<pk>/) opens them in the extension's viewer. Instagram's
-  // own viewer would play under it, so the page goes first: back where the
-  // link was followed from, or, opened afresh, to the account's profile.
-  // Then the viewer opens over it, as from the stories row. Without stories
-  // to show (or an answer from Instagram), the link is Instagram's.
+  // /stories/<name>/<pk>/), or to a highlight (/stories/highlights/<id>/),
+  // opens them in the extension's viewer. Instagram's own viewer would play
+  // under it, so the page goes first: back where the link was followed
+  // from, or, opened afresh, to the account's profile (for a highlight, once
+  // Instagram has said whose it is). Then the viewer opens over it, as from
+  // the stories row. Without stories to show (or an answer from Instagram),
+  // the link is Instagram's.
   let storyPath = null; // the address the last sweep saw
   let storyPopped = false; // Back or Forward since (not a link followed)
   window.addEventListener('popstate', (e) => {
@@ -1091,28 +1093,91 @@
     storyPopped = false;
     if (pathname === was || nav.data('story')) return;
     const [, user, pk] = pathname.match(/^\/stories\/([\w.]+)\/(?:(\d+)\/?)?$/) || [];
-    if (!user || user === 'highlights' || instagramStories.has(user)) return;
+    if (!user) return;
+    const highlight = user === 'highlights';
+    if (highlight && !pk) return;
+    const name = highlight ? `highlights/${pk}` : user;
+    if (instagramStories.has(name)) return;
     const back = was !== null && !popped;
-    const job = profileReel(user);
-    const left = new Promise((resolve) => {
+    const job = highlight ? highlightOf(pk) : profileReel(user);
+    const leave = (owner) => new Promise((resolve) => {
       if (back) {
         addEventListener('popstate', () => resolve(location.pathname), { once: true });
         history.back();
       } else {
         const page = window.wrappedJSObject || window;
         const clone = (o) => (typeof cloneInto === 'function' ? cloneInto(o, window) : o);
-        page.history.replaceState(clone({}), '', `/${user}/`);
+        page.history.replaceState(clone({}), '', `/${owner}/`);
         page.dispatchEvent(new page.PopStateEvent('popstate', clone({ state: {} })));
         resolve(location.pathname);
       }
     });
-    Promise.all([job, left]).then(([reel, landed]) => {
+    const opened = (reel, landed) => {
       // (Not if the reader has gone on elsewhere meanwhile.)
       if (location.pathname !== landed || nav.data('story')) return;
-      if (reel) openViewer([reel], 0, { at: pk || null });
-      else toInstagramStories(user);
+      if (reel) openViewer([reel], 0, { at: highlight ? null : pk || null });
+      else toInstagramStories(name);
+    };
+    if (!highlight || back) {
+      Promise.all([job, leave(user)]).then(([reel, landed]) => opened(reel, landed));
+      return;
+    }
+    // Whose highlight it is comes with its stories.
+    job.then((reel) => {
+      if (location.pathname !== pathname || nav.data('story')) return;
+      if (!reel) {
+        instagramStories.add(name); // Instagram's viewer is already on it
+        return;
+      }
+      leave(reel.username).then((landed) => opened(reel, landed));
     });
   }
+
+  // A highlight's summary, or null if Instagram has none by that id, or
+  // undefined if it didn't answer.
+  async function highlightOf(id, opts) {
+    const reels = await fetchReels([`highlight:${id}`], opts);
+    if (!reels) return undefined;
+    return reels.find((r) => r.id === `highlight:${id}`) || null;
+  }
+
+  // ---- Highlights on a profile -------------------------------------------
+
+  // Clicking one of a profile's highlights opens it in the extension's
+  // viewer, which goes on through the profile's other highlights, in the
+  // row's order, as the stories row does through accounts. Hovering one asks
+  // for its stories ahead of the click.
+  const HIGHLIGHT_LINK = 'a[href^="/stories/highlights/"]';
+  const highlightId = (a) => (a.getAttribute('href').match(/^\/stories\/highlights\/(\d+)\/?$/) || [])[1];
+  function profileHighlight(target) {
+    const user = (nav.here().pathname.match(/^\/([\w.]+)\/(?:(?:reels|reposts|tagged)\/)?$/) || [])[1];
+    const a = user && target.closest && target.closest(HIGHLIGHT_LINK);
+    return a && highlightId(a) ? { user, a } : null;
+  }
+  const hoveredHighlights = new Set(); // ids asked for ahead of a click
+  document.addEventListener('pointerover', (e) => {
+    const got = profileHighlight(e.target);
+    const id = got && highlightId(got.a);
+    if (!id || hoveredHighlights.has(id) || !Sinsta.allowBackground(1)) return;
+    hoveredHighlights.add(id);
+    fetchReels([`highlight:${id}`], BACKGROUND).then((r) => {
+      if (!r) hoveredHighlights.delete(id);
+    });
+  }, true);
+  document.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const got = profileHighlight(e.target);
+    if (!got) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const row = got.a.closest('ul') || document;
+    const links = [...row.querySelectorAll(HIGHLIGHT_LINK)].filter(highlightId);
+    const reels = links.map((a) => {
+      const img = a.querySelector('img');
+      return highlightReel(highlightId(a), got.user, { title: a.textContent.trim(), pic: img ? img.currentSrc || img.src : '' });
+    });
+    openViewer(reels, Math.max(links.indexOf(got.a), 0));
+  }, true);
 
   let passClick = false;
   document.addEventListener('pointerover', (e) => {

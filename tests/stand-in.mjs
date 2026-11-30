@@ -30,6 +30,21 @@ export const reel = (id, username, { watched = false, ago = 3600 } = {}) => {
   };
 };
 
+// One of an account's highlights: `n` old stories, the id "highlight:<id>".
+export const highlight = (id, username, title, n = 2) => {
+  const user = Object.values(accounts).flatMap((a) => a.tray).find((r) => r.user.username === username)?.user
+    || { pk: `u-${username}`, id: `u-${username}`, username, profile_pic_url: `${ORIGIN}/test/pic/${username}.jpg` };
+  return {
+    id: `highlight:${id}`, title, seen: null, latest_reel_media: null, user,
+    cover_media: { cropped_image_version: { url: `${ORIGIN}/test/pic/cover-${id}.jpg` } },
+    items: Array.from({ length: n }, (_, i) => ({
+      pk: `${id}0${i + 1}`, id: `${id}0${i + 1}`, taken_at: NOW - 86400 * 30 + i * 60, media_type: 1, original_width: 1080, original_height: 1920,
+      can_reply: true,
+      image_versions2: { candidates: [{ width: 1080, height: 1920, url: `${ORIGIN}/test/pic/${id}0${i + 1}.jpg` }] },
+    })),
+  };
+};
+
 // An account whose one story is a 4-second video.
 export const videoReel = (id, username) => {
   const r = reel(id, username, { ago: 300 });
@@ -163,12 +178,15 @@ const STORY = PAGE.replace(/<main>.*<\/main>/, '<section class="ig-stories"><div
 
 // A profile, as Instagram renders it: the header, where the picture is a
 // button, not a link; the tabs (Posts on /<name>/, Reels, Tagged); and the
-// Posts grid. Clicks that reach the page are counted, as Instagram's own
-// handler.
-const PROFILE = (id, username, tab = '') => PAGE.replace(/<main>.*<\/main>/, `<script>window.__igClicks = 0; // "profile_id":"${id}"
+// Posts grid; between the header and the tabs, the account's highlights
+// (`highlights[username]`). Clicks that reach the page are counted, as
+// Instagram's own handler.
+const PROFILE = (id, username, tab = '', highlights = []) => PAGE.replace(/<main>.*<\/main>/, `<script>window.__igClicks = 0; // "profile_id":"${id}"
 document.addEventListener('click', (e) => { if (e.target.closest('[role=button]')) window.__igClicks++; });</script>
 <main><div class="profile"><header><section><div role="button" tabindex="0"><span role="link" tabindex="-1">
 <img alt="${username}'s profile picture" src="/test/pic/${id}.jpg"></span></div></section></header>
+<ul class="highlights">${highlights.map((h) => `<li><div><a aria-label="View ${h.title} highlight" href="/stories/${h.id.replace(':', 's/')}/" role="link">
+<div role="button"><img alt="${username}'s highlight story picture" src="/test/pic/cover-${h.id.slice(10)}.jpg"></div><span>${h.title}</span></a></div></li>`).join('')}</ul>
 <div class="tabs">${['', 'reels/', 'reposts/', 'tagged/'].map((t) => `<a role="link" aria-selected="${t === tab}" href="/${username}/${t}">${t || 'posts'}</a>`).join('')}</div>
 <div class="grid"><div><a href="/p/Pnative${tab ? '-' + tab.slice(0, -1) : ''}/"><img alt=""></a></div></div></div></main>`);
 // Explore, as Instagram renders it: a search box above its grid. Focusing
@@ -249,7 +267,7 @@ export async function freshContext(storage = {}) {
     if (path === '/explore/') return route.fulfill({ contentType: 'text/html', body: EXPLORE });
     if (path === '/explore/search/keyword/') return route.fulfill({ contentType: 'text/html', body: SEARCH(new URL(req.url()).searchParams.get('q') || '') });
     const profile = path.match(/^\/([\w.]+)\/((?:reels|reposts|tagged)\/)?$/);
-    if (profile && PROFILES[profile[1]]) return route.fulfill({ contentType: 'text/html', body: PROFILE(PROFILES[profile[1]], profile[1], profile[2] || '') });
+    if (profile && PROFILES[profile[1]]) return route.fulfill({ contentType: 'text/html', body: PROFILE(PROFILES[profile[1]], profile[1], profile[2] || '', (acc && acc.highlights && acc.highlights[profile[1]]) || []) });
     const ext = path.match(/^\/test\/ext\/([\w.]+)$/);
     if (ext) return route.fulfill({ contentType: ext[1].endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(join(ROOT, ext[1])) });
     // Every video is the same 4 seconds (VP9: Playwright's Firefox has no H.264).
@@ -341,7 +359,8 @@ export async function freshContext(storage = {}) {
         });
       }
       if (vars.reel_ids_arr) {
-        const reels = vars.reel_ids_arr.map((id) => acc.tray.find((r) => r.id === id)).filter(Boolean);
+        const all = [...acc.tray, ...Object.values(acc.highlights || {}).flat()];
+        const reels = vars.reel_ids_arr.map((id) => all.find((r) => r.id === id)).filter(Boolean);
         return json({ data: { xdt_api__v1__feed__reels_media: { reels_media: reels } } });
       }
       if (vars.userID) {

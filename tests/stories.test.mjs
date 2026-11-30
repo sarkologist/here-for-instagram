@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, reel, videoReel, storyViewers, page, freshContext, logIn, settled } from './stand-in.mjs';
+import { ORIGIN, accounts, reel, videoReel, highlight, storyViewers, page, freshContext, logIn, settled } from './stand-in.mjs';
 
 // The usernames in the stories row once it has settled, watched ones marked.
 async function row(view) {
@@ -310,4 +310,69 @@ test('A link to stories there are none of is left to Instagram', async () => {
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-viewer')), false);
   assert.equal(await where(), '/stories/nostory/');
+});
+
+// ---- Highlights ---------------------------------------------------------------
+
+const withHighlights = () => {
+  accounts['111'].highlights = { carol: [highlight('71', 'carol', 'Trips'), highlight('72', 'carol', 'Food', 1)] };
+};
+const onStage = () => page.evaluate(() => ({
+  title: document.querySelector('#sinsta-viewer .sv-user').textContent,
+  path: location.pathname,
+  bars: document.querySelectorAll('#sinsta-viewer .sv-bars > span').length,
+}));
+
+test('A highlight on a profile opens in the extension viewer, then the next one', async () => {
+  await freshContext();
+  await logIn('111');
+  withHighlights();
+  await page.goto(`${ORIGIN}/carol/`);
+  await page.click('a[aria-label="View Trips highlight"]');
+  await viewing('Trips');
+  // From its first story, under the highlight's own address.
+  assert.deepEqual(await onStage(), { title: 'Trips', path: '/stories/highlights/71/', bars: 2 });
+  assert.equal(await page.evaluate(() => window.__igClicks), 0);
+  // The next highlight is a card beside it.
+  assert.equal(await page.locator('#sinsta-viewer .sv-peek').count() > 0, true);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await viewing('Food');
+  assert.deepEqual(await onStage(), { title: 'Food', path: '/stories/highlights/72/', bars: 1 });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  assert.equal(await where(), '/carol/');
+});
+
+test('A link to a highlight opens it in the extension viewer, over its account\'s profile', async () => {
+  await freshContext();
+  await logIn('111');
+  withHighlights();
+  await page.goto(`${ORIGIN}/stories/highlights/72/`);
+  await viewing('Food');
+  assert.equal(await where(), '/stories/highlights/72/');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  assert.equal(await where(), '/carol/');
+});
+
+test('A link to a highlight Instagram doesn\'t have is left to Instagram', async () => {
+  await freshContext();
+  await logIn('111');
+  await page.goto(`${ORIGIN}/stories/highlights/79/`);
+  await page.waitForTimeout(1000);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-viewer')), false);
+  assert.equal(await where(), '/stories/highlights/79/');
+});
+
+test('A highlight the query answers with no stories goes to Instagram\'s viewer', async () => {
+  await freshContext();
+  await logIn('111');
+  accounts['111'].highlights = { carol: [highlight('73', 'carol', 'Empty', 0)] };
+  await page.goto(`${ORIGIN}/carol/`);
+  await page.click('a[aria-label="View Empty highlight"]');
+  await page.waitForFunction(() => location.pathname === '/stories/highlights/73/');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-viewer')), false);
+  assert.equal(await where(), '/stories/highlights/73/');
 });
