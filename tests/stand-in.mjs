@@ -358,7 +358,7 @@ export async function freshContext(storage = {}) {
             xig_user_by_igid_v2: {
               user_dict: {
                 pk: user.pk, username: user.username, full_name: user.username.toUpperCase(), profile_pic_url: user.profile_pic_url,
-                is_verified: false, is_private: false, media_count: theirs.length, follower_count: 65600, following_count: 418,
+                is_verified: false, is_private: false, media_count: ((acc.posts && acc.posts[user.username]) || theirs).length, follower_count: 65600, following_count: 418,
                 friendship_status: { following, followed_by: false, is_feed_favorite: false },
               },
               polaris_ordered_timeline_connection: {
@@ -408,7 +408,9 @@ export async function freshContext(storage = {}) {
         });
       }
       if (vars.username && vars.data) {
-        // A profile's posts (`posts[username]`), in pages of 12.
+        // A profile's posts (`posts[username]`), in pages of 12, once
+        // `postsGate` (a promise, when set) lets them through.
+        if (acc.postsGate) await acc.postsGate;
         const posts = acc.posts && acc.posts[vars.username];
         if (!posts) return json({ data: null });
         const start = Number(vars.after || 0);

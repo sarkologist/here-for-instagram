@@ -1260,9 +1260,12 @@
   let showTimer = 0;
   let hideTimer = 0;
 
+  // A name's link, or a name or picture that says whose it is (a grid
+  // tile's, inside the tile's own link).
+  const CARD_TARGET = '[data-card-user], a[href]';
   function cardUser(a) {
     if (!a || !a.closest(CARD_SCOPE)) return null;
-    const user = ((a.getAttribute('href') || '').match(/^\/([\w.]+)\/$/) || [])[1];
+    const user = a.dataset.cardUser || ((a.getAttribute('href') || '').match(/^\/([\w.]+)\/$/) || [])[1];
     return user && !NOT_USERS.has(user) ? user : null;
   }
 
@@ -1272,20 +1275,41 @@
   function cardData(user) {
     const hit = cards.get(user);
     if (hit && Date.now() - hit.at < CARD_TTL_MS) return hit.job;
-    if (!userIds.has(user) || !Sinsta.allowBackground(2)) return Promise.resolve(null);
     // Instagram's card query has only the latest three posts; the profile's
     // own grid query has its first nine as the profile shows them (pinned
-    // first). Private accounts you don't follow have only the card's.
-    const grid = Sinsta.profilePage(user, null, BACKGROUND).catch(() => null);
+    // first). Private accounts you don't follow have only the card's. A grid
+    // already loaded (the profile visited, or an earlier card) does without
+    // asking again, while the card's latest posts are all in it.
+    const held = Sinsta.heldFirstPage(user);
+    if (!userIds.has(user) || !Sinsta.allowBackground(held ? 1 : 2)) return Promise.resolve(null);
+    const nineOf = (items) => (items && items.length
+      ? items.slice(0, CARD_POSTS).map((it) => ({ code: it.code, thumb: smallThumb(it.thumbs) }))
+      : null);
+    let landed = null; // the grid's answer, once it has one: { items }
+    const fetchGrid = () => Sinsta.profilePage(user, null, BACKGROUND)
+      .then((p) => p && p.items, () => null)
+      .then((items) => (landed = { items }).items);
+    const grid = held ? null : fetchGrid();
     const job = lookUpId(user)
       .then(async (id) => {
         const c = id && await userCard(id);
         if (!c) return null;
-        const page = await grid;
-        const nine = page && page.items.length
-          ? page.items.slice(0, CARD_POSTS).map((it) => ({ code: it.code, thumb: smallThumb(it.thumbs) }))
-          : null;
-        return Object.assign(c, { id, recent: nine || c.recent });
+        c.id = id;
+        if (held && c.recent.every((p) => held.some((it) => it.code === p.code))) {
+          c.recent = nineOf(held) || c.recent;
+          return c;
+        }
+        if (landed) {
+          c.recent = nineOf(landed.items) || c.recent;
+          return c;
+        }
+        // The card shows now, with the card query's three; the grid's nine
+        // take their place when they come.
+        c.more = (grid || fetchGrid()).then((items) => {
+          c.recent = nineOf(items) || c.recent;
+          c.more = null;
+        });
+        return c;
       })
       .catch(() => null);
     cards.set(user, { at: Date.now(), job });
@@ -1322,6 +1346,12 @@
       card.showPopover();
     }
     placeCard(a);
+    if (got.more) {
+      got.more.then(() => {
+        redrawCard(got);
+        if (card && cardLink) placeCard(cardLink);
+      });
+    }
   }
 
   function placeCard(a) {
@@ -1353,9 +1383,13 @@
       stat(c.posts, 'posts'), stat(c.followers, 'followers'), stat(c.following, 'following'));
 
     const kids = [head, stats];
-    if (c.recent.length) {
+    // While the grid's nine are on their way, room for them, so the card
+    // keeps its size when they come.
+    const room = c.more && !(c.private && !c.youFollow) ? Math.min(CARD_POSTS, c.posts == null ? CARD_POSTS : c.posts) : 0;
+    if (c.recent.length || room) {
+      const slots = Array.from({ length: Math.max(0, room - c.recent.length) }, () => el('span', { className: 'sinsta-card-slot' }));
       kids.push(el('div', { className: 'sinsta-card-posts' }, ...c.recent.map((p) =>
-        el('a', { href: `/p/${p.code}/` }, el('img', { src: p.thumb, alt: '', loading: 'lazy' })))));
+        el('a', { href: `/p/${p.code}/` }, el('img', { src: p.thumb, alt: '', loading: 'lazy' }))), ...slots));
     } else if (c.private && !c.youFollow) {
       kids.push(el('div', { className: 'sinsta-card-empty' }, 'This account is private'));
     } else if (c.posts === 0) {
@@ -1399,11 +1433,22 @@
     return node;
   }
 
-  // Redraw the card in place if it's showing this account.
+  // Redraw the card in place if it's showing this account, keeping the
+  // pictures already showing (the account's, and posts still in it) rather
+  // than drawing them again.
   function redrawCard(c) {
     if (!card || card.dataset.user !== c.username) return;
     const old = card;
     card = buildCard(c);
+    const keep = (sel, key) => {
+      const had = new Map([...old.querySelectorAll(sel)].map((n) => [key(n), n]));
+      for (const n of card.querySelectorAll(sel)) {
+        const o = had.get(key(n));
+        if (o) n.replaceWith(o);
+      }
+    };
+    keep('.sinsta-card-pic img', (img) => img.getAttribute('src'));
+    keep('.sinsta-card-posts a', (a) => a.getAttribute('href'));
     card.style.cssText = old.style.cssText;
     old.replaceWith(card);
     if (card.showPopover) {
@@ -1486,7 +1531,7 @@
       clearTimeout(hideTimer);
       return;
     }
-    const a = t.closest ? t.closest('a[href]') : null;
+    const a = t.closest ? t.closest(CARD_TARGET) : null;
     const user = cardUser(a);
     if (user && a === cardLink) {
       clearTimeout(hideTimer);
@@ -1509,8 +1554,13 @@
     clearTimeout(hideTimer);
     hideTimer = setTimeout(hideCard, CARD_HIDE_MS);
   }, true);
+  // A scroll that moves the name leaves the card behind; one that doesn't (a
+  // carousel flipping its photos under a grid tile's name, as the pointer
+  // crosses it on the way to the card) leaves it be.
   window.addEventListener('scroll', (e) => {
-    if (card && !card.contains(e.target)) hideCard();
+    const t = e.target;
+    if (!card || card.contains(t)) return;
+    if (!cardLink || t === document || !t.contains || t.contains(cardLink)) hideCard();
   }, true);
   document.addEventListener('click', (e) => {
     if (cardLink && !(card && card.contains(e.target))) hideCard();
