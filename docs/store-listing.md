@@ -24,6 +24,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - **Following:** the accounts you follow, newest first, with their stories on top.
 - **Favourites:** only the accounts you starred, newest first, with every one of their stories.
 - **Algo:** Instagram's suggestions, kept apart, for when you want them.
+- **Explore** sits beside Algo: older, popular posts where Algo has recent ones from smaller accounts, and it keeps going where Algo runs out.
 - Opening Instagram returns to the view you were last on. Ads are hidden everywhere.
 
 **Caught up means caught up**
@@ -32,9 +33,9 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - When nothing new is left, it says "You're caught up" instead of scrolling on forever.
 
 **A list or a grid, everywhere**
-- Home, Explore, Reels and profiles show as a list of photos and videos, or a grid of 1 to 8 columns. Hover a tile to see its caption and preview its video.
+- Home, Explore, Reels, search results and profiles (Posts, Reels, Reposts and Tagged) show as a list of photos and videos, or a grid of 1 to 8 columns. Hover a tile to see its caption and preview its video.
 - Click a post to open the player, which goes through the view in order, with the caption, likes and comments beside it. Videos get a seekbar and playback speed, and photo posts play their song.
-- Each post you open gets its own address, so Back and Forward work and links can be shared.
+- Each post you open gets its own address, so Back and Forward work and links can be shared. Links to a post, story or highlight open in the extension's player or viewer.
 - Carousels swipe and scroll natively; in the grid, moving the pointer across one flips through it.
 
 **Stories where you want them**
@@ -48,7 +49,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 **Small things**
 - Rest the pointer on a name for its profile card: counts, nine of its posts, Follow (Unfollow asks first) and a star that adds or removes Favourites.
 - Save posts from the list or the player (or press S), straight into one of your collections or a new one; saved posts show a bookmark in the grid.
-- Saved gets its own place in the main menu.
+- Saved gets its own place in the main menu, and Search is just a search box.
 - Gentle on Instagram: feed pages load at a scrolling pace, and if Instagram pushes back, the extension stops asking for a while instead of retrying.
 
 **Private**
@@ -88,6 +89,19 @@ Captions, in order:
 - Paste [reviewer-notes.md](reviewer-notes.md) into "Notes to reviewer". The code isn't minified, so no source zip is needed.
 
 ## Release notes
+
+### 2.1.0
+
+- Explore: a tab beside Algo, in the same list or grid with the player and Hide seen, without ads. Their tooltips say how they differ (Algo: recent posts from smaller accounts, and it runs out; Explore: older, popular posts, and it keeps going), and where Algo runs out it offers More in Explore.
+- Search, in Instagram's menu, is just the search box, without the Explore grid under it. Search results, including hashtags, get the list or grid, player and Hide seen.
+- Profiles: Reels, Reposts and Tagged get the list or grid too, reels in 9:16 tiles.
+- Links to a post, a story or a highlight open in the extension's player or viewer, and a profile's highlights open in its story viewer.
+- Saving: resting on the save button opens your collections, saved or not; the ones a post is in are ticked, and a click takes it out of one.
+- Profile cards come up sooner, and stay up while a carousel flips under the pointer.
+- No flash of empty: a picture stays until the next one has loaded, when scrubbing a carousel or a story card, stepping through the player, and opening a profile.
+- The tab bar stays on one line, dropping labels as room runs out; views have one scrollbar, not two.
+- Hide seen skips long runs of seen posts with fewer requests, and every request to Instagram now goes through one limiter.
+- The wordmark's dot is raspberry.
 
 ### 2.0.1
 

@@ -6,7 +6,7 @@ Paste the section below into "Notes to reviewer" when uploading a version.
 
 **Source.** The XPI is the source: plain JavaScript and CSS, not compiled, bundled or minified, with no build step and no third-party libraries. No source-code submission is needed.
 
-**What it does.** It changes Instagram's web UI on www.instagram.com only. It splits Home into three non-overlapping views (suggested accounts, accounts you follow, and favourites), draws Home, Explore, Reels and profiles' posts as a list or grid with its own post player, can hide posts you've already seen, and has its own story viewer.
+**What it does.** It changes Instagram's web UI on www.instagram.com only. It splits Home into three non-overlapping views (suggested accounts, accounts you follow, and favourites), draws Home, Explore, Reels, search results and profiles' posts as a list or grid with its own post player, can hide posts you've already seen, and has its own story viewer.
 
 **Network.** The content scripts make same-origin requests to www.instagram.com: Instagram's own web API and GraphQL queries, the same ones its web app sends, using the session the user is already signed in with. Images and videos load from the CDN URLs those responses return, as on Instagram itself. Requests are paced: feed pages at a scrolling pace, background requests (profile cards, prefetching) capped per minute, and all of those stop for 30 minutes if Instagram answers with an error page or a rate limit. Nothing is sent to the developer or to any third party. There is no remote code, `eval` or dynamically built HTML.
 
@@ -17,5 +17,5 @@ Paste the section below into "Notes to reviewer" when uploading a version.
 **Testing.** This needs a signed-in Instagram account, ideally one that follows a few accounts. To try it:
 1. Home shows the switcher (Algo / Following / Favourites).
 2. Hide seen is on by default.
-3. Switch between List and Grid in the tab bar, and click a post to open the player. Reels, Explore (Search) and a profile's Posts tab work the same way.
+3. Switch between List and Grid in the tab bar, and click a post to open the player. Explore (a tab beside Algo), Reels, search results and a profile's tabs work the same way.
 4. Click a story in Following to open the extension's viewer.
