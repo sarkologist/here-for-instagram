@@ -1498,8 +1498,13 @@
     clearTimeout(hideTimer);
     hideTimer = setTimeout(hideCard, CARD_HIDE_MS);
   }, true);
+  // A scroll that moves the name leaves the card behind; one that doesn't (a
+  // carousel flipping its photos under a grid tile's name, as the pointer
+  // crosses it on the way to the card) leaves it be.
   window.addEventListener('scroll', (e) => {
-    if (card && !card.contains(e.target)) hideCard();
+    const t = e.target;
+    if (!card || card.contains(t)) return;
+    if (!cardLink || t === document || !t.contains || t.contains(cardLink)) hideCard();
   }, true);
   document.addEventListener('click', (e) => {
     if (cardLink && !(card && card.contains(e.target))) hideCard();

@@ -410,6 +410,30 @@ test('Profile card: a grid tile\'s name and picture, and a list post\'s picture,
   }
 });
 
+test('Profile card: the pointer gets from a grid tile\'s name to the card, across the carousel it flips', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Calice1', 'alice', { slides: 10 }), media('Ccarol1', 'carol'), media('Calice2', 'alice')];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface .sf-tile .sf-tuser');
+  await page.hover('#sinsta-surface .sf-tile');
+  await page.hover('#sinsta-surface .sf-tile .sf-tuser');
+  await page.waitForSelector('.sinsta-card');
+  const [name, box] = await page.evaluate(() => [document.querySelector('#sinsta-surface .sf-tile .sf-tuser'), document.querySelector('.sinsta-card')]
+    .map((n) => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }));
+  // From the name to well into the card, as a hand moves: over the tile's
+  // photos, which flip as the pointer crosses them.
+  const from = { x: name.x + name.w / 2, y: name.y + name.h / 2 };
+  const to = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.waitForTimeout(500);
+  assert.ok(await page.$('.sinsta-card'));
+  // A scroll that moves the name still leaves it behind.
+  await page.evaluate(() => document.querySelector('#sinsta-surface').dispatchEvent(new Event('scroll')));
+  await page.waitForSelector('.sinsta-card', { state: 'detached' });
+});
+
 test('Profile card: nine posts from the profile\'s grid, pinned first, when it can be read', async () => {
   await open('following', LIST);
   accounts['111'].posts = { alice: Array.from({ length: 12 }, (_, i) => media(`Pa${i}`, 'alice', { ago: 1000 + i })) };
