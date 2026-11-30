@@ -1487,10 +1487,13 @@
       if (hidden) {
         status.append(el('p', { className: 'sf-strong' }, isSearch(cur) ? "You're caught up: you've seen the rest of the results."
           : inline() ? "You're caught up: you've seen the rest of their posts."
-            : "You're caught up: that's as far back as this feed goes."), caughtUpButtons(f));
+            // Algo isn't in time order, and asking again from the top brings
+            // the same suggestions: there's no further back, just no more.
+            : cur === 'algo' ? "You're caught up: you've seen the rest of Instagram's suggestions for now."
+              : "You're caught up: that's as far back as this feed goes."), caughtUpButtons(f));
       }
       else if (!isPost(cur)) status.append(el('p', {}, cur === 'reels' || cur === 'explore' || isSearch(cur) ? "That's all Instagram has for now."
-        : inline() ? "That's all of their posts." : "That's as far back as this feed goes."));
+        : inline() ? "That's all of their posts." : cur === 'algo' ? "That's all Instagram suggests for now." : "That's as far back as this feed goes."));
     }
   }
 

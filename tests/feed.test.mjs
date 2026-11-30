@@ -111,15 +111,21 @@ test('Favourites: only favourites', async () => {
   assert.deepEqual(await posts(), ['fav_of_a']);
 });
 
+// What the status line under the feed says, once it settles.
+const statusText = () => settled(() => page.evaluate(() => document.querySelector('#sinsta-surface .sr-status')?.textContent || ''));
+
 test('Algo: only accounts you don\'t follow, no ads', async () => {
   await open('', LIST);
   assert.deepEqual(await posts(), ['stranger', 'other']);
+  // Suggestions have no "further back".
+  assert.equal(await statusText(), "That's all Instagram suggests for now.");
 });
 
 test('Algo: Hide seen leaves out suggestions seen before this visit', async () => {
   const seen = { 'sinsta-seen': { Hstranger: NOW - 86400 } };
   await open('', { ...LIST, ...seen });
   assert.deepEqual(await posts(), ['other']);
+  assert.match(await statusText(), /You're caught up: you've seen the rest of Instagram's suggestions for now\./);
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.sinsta-toggle')).visibility), 'visible');
   await page.waitForFunction(() => document.querySelector('.sinsta-toggle .sinsta-count').textContent === '1');
   // Off, it shows dimmed.
