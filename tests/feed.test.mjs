@@ -1120,24 +1120,19 @@ async function openExplore(storage = GRID) {
 const tiles = () => settled(() => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile')]
   .map((a) => a.getAttribute('href'))));
 
-test('Explore: its grid in the same tiles as Home, under Instagram\'s search box', async () => {
+test('Explore: its grid in the same tiles as Home, without Instagram\'s search box', async () => {
   await openExplore({ ...GRID, 'sinsta-prefs': { lastView: 'following' } });
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length >= 6, null, { timeout: 10000 });
   const got = await tiles();
   assert.ok(got.length >= 6, `tiles: ${got}`);
   assert.ok(got.includes('/p/Ea/') && got.includes('/reel/Eb/') && got.includes('/p/Ec/'));
   assert.ok(!got.includes('/p/Ead/'), 'no ads');
-  // The search box shows, above the surface; Instagram's grid doesn't.
-  const box = await page.evaluate(() => {
-    const input = document.querySelector('main input');
-    const surface = document.querySelector('#sinsta-surface').getBoundingClientRect();
-    return {
-      visible: getComputedStyle(input).visibility,
-      native: getComputedStyle(document.querySelector('main .results')).visibility,
-      above: input.getBoundingClientRect().bottom <= surface.top,
-    };
-  });
-  assert.deepEqual(box, { visible: 'visible', native: 'hidden', above: true });
+  // Neither Instagram's search box (that's Search) nor its grid shows.
+  const box = await page.evaluate(() => ({
+    box: getComputedStyle(document.querySelector('main input')).visibility,
+    native: getComputedStyle(document.querySelector('main .results')).visibility,
+  }));
+  assert.deepEqual(box, { box: 'hidden', native: 'hidden' });
   // The tabs, Explore's current, with Hide seen and the layout controls.
   const bar = await page.evaluate(() => ({
     tabs: [...document.querySelectorAll('#sinsta-surface .sinsta-tab')].filter((t) => t.offsetParent).length,
@@ -1165,18 +1160,48 @@ test('Explore: Hide seen leaves out posts seen before this visit', async () => {
   await page.waitForFunction(() => document.querySelector('.sinsta-toggle .sinsta-count').textContent === '1');
 });
 
-test('Explore: the surface makes way for search results until Back', async () => {
-  await openExplore();
-  await tiles();
-  await page.click('main input');
-  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-sinsta-surface'));
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main .results')).visibility), 'visible');
+test('Search, in Instagram\'s menu, is its search box alone: no Explore grid, ours or Instagram\'s', async () => {
+  await open('following', GRID);
+  await posts();
+  accounts['111'].explore = [media('Ea', 'ann', { following: false })];
+  const exploreCalls = () => requestLog.filter((r) => r.path.includes('explore_grid')).length;
+  await page.evaluate(() => document.querySelector('body > nav a[href="/explore/"]').click());
+  await page.waitForURL(`${ORIGIN}/explore/`);
+  // The box, with the cursor in it: Instagram's recent searches show.
+  await page.waitForFunction(() => document.activeElement === document.querySelector('main input'));
+  await page.waitForFunction(() => /Recent/.test(document.querySelector('main .results').textContent));
+  const state = () => page.evaluate(() => ({
+    surface: document.documentElement.hasAttribute('data-sinsta-surface'),
+    box: getComputedStyle(document.querySelector('main input')).visibility,
+    below: getComputedStyle(document.querySelector('main .results')).visibility,
+  }));
+  assert.deepEqual(await state(), { surface: false, box: 'visible', below: 'visible' });
   await page.keyboard.type('cats');
   assert.equal(await page.inputValue('main input'), 'cats');
+  // Back: Instagram's grid returns under the box, hidden.
   await page.click('main [role="button"]');
   await page.locator('main input').blur();
-  await page.waitForFunction(() => document.documentElement.hasAttribute('data-sinsta-surface'));
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-sinsta-search'));
+  assert.deepEqual(await state(), { surface: false, box: 'visible', below: 'hidden' });
+  assert.equal(exploreCalls(), 0);
+  // A reload stays on Search.
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-sinsta-search'));
+  assert.equal(exploreCalls(), 0);
+});
+
+test('Explore, from the tab bar, is the grid again after Search', async () => {
+  await open('following', GRID);
+  await posts();
+  accounts['111'].explore = Array.from({ length: 8 }, (_, i) => media(`Ex${i}`, `user${i}`, { following: false }));
+  await page.evaluate(() => document.querySelector('body > nav a[href="/explore/"]').click());
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-sinsta-search') || document.activeElement === document.querySelector('main input'));
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await posts();
+  await page.click('#sinsta-bar .sinsta-tab[data-view="explore"]');
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length >= 6, null, { timeout: 10000 });
+  assert.deepEqual(await page.evaluate(() => ({ path: location.pathname, search: document.documentElement.hasAttribute('data-sinsta-search') })),
+    { path: '/explore/', search: false });
 });
 
 test('Explore falls back to Instagram\'s page when its grid can\'t be loaded', async () => {

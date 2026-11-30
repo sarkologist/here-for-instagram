@@ -870,7 +870,8 @@
     syncStoryLink();
     const { pathname } = nav.here(); // under the player's or viewer's own address
     const onReels = /^\/reels(\/|$)/.test(pathname);
-    const onExplore = /^\/explore\/?$/.test(pathname);
+    // On Search, /explore/ is Instagram's box alone: not a view of ours.
+    const onExplore = /^\/explore\/?$/.test(pathname) && !(Sinsta.surface && Sinsta.surface.searchOnly());
     const view = pathname === '/' ? currentView() : onReels ? 'reels' : onExplore ? 'explore' : null;
     document.documentElement.toggleAttribute('data-sinsta-favourites', view === 'favorites');
     document.documentElement.toggleAttribute('data-sinsta-following', view === 'following');

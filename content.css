@@ -1452,10 +1452,18 @@ html[data-sinsta-wait] main {
   visibility: hidden !important;
 }
 
-/* On Explore, but for its search box, which stays above the surface (and
-   in place: the page under it doesn't scroll). */
-html[data-sinsta-surface] main [data-sinsta-keep] {
+/* Search (Instagram's menu): its box alone, the Explore grid under it
+   hidden until the box turns the page into searches (see feed.js). */
+html[data-sinsta-search] main {
+  visibility: hidden !important;
+}
+
+html[data-sinsta-search] main [data-sinsta-keep] {
   visibility: visible !important;
+}
+
+html[data-sinsta-search] {
+  overflow: hidden !important;
 }
 
 /* The surface scrolls, not the page under it: one scrollbar, not two. */
@@ -1478,7 +1486,7 @@ html[data-sinsta-surface] {
 
 #sinsta-surface {
   position: fixed;
-  top: var(--sr-top, 0);
+  top: 0;
   right: 0;
   bottom: var(--sr-bottom, 0);
   left: var(--sr-left, 72px);
