@@ -18,9 +18,12 @@
       label: 'Algo',
       href: '/',
       // Algo and Explore are both Instagram's picks from accounts you don't
-      // follow, by separate systems: no post in common (measured), and only
-      // Explore keeps going. Each tab says why you might go to the other.
-      why: "Suggestions from Instagram's home feed: posts from accounts you don't follow. They run out; Explore has more.",
+      // follow, by separate systems, with no post in common. Measured: Algo's
+      // are recent (median 3 days old) from smaller accounts (median 217
+      // likes, 19% verified); Explore's are older (median 18 days) and
+      // popular (median 14k likes, 59% verified), and only Explore keeps
+      // going. Each tab says why you might go to the other.
+      why: "Suggested posts from accounts you don't follow, mostly recent and from smaller accounts. They run out; Explore has more.",
       icon: [
         'M10 3.5l1.9 5.1 5.1 1.9-5.1 1.9L10 17.5l-1.9-5.1L3 10.5l5.1-1.9z',
         'M18 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z',
@@ -46,7 +49,7 @@
       id: 'explore',
       label: 'Explore',
       href: '/explore/',
-      why: "Instagram's Explore grid: posts from accounts you don't follow, picked separately from Algo's suggestions, and it keeps going.",
+      why: "Popular posts from accounts you don't follow, often weeks old and from big accounts. Different from Algo's, and it keeps going.",
       icon: ['M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17z', 'M15.5 8.5l-2 5-5 2 2-5z'],
     },
     {

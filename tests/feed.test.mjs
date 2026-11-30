@@ -118,7 +118,7 @@ test('Algo: only accounts you don\'t follow, no ads', async () => {
   await open('', LIST);
   assert.deepEqual(await posts(), ['stranger', 'other']);
   // Suggestions have no "further back", and where they stop, Explore goes on.
-  assert.match(await statusText(), /^That's all Instagram suggests for now\.Explore is Instagram's other pick/);
+  assert.match(await statusText(), /^That's all Instagram suggests for now\.Explore has more from accounts you don't follow/);
   await page.click('#sinsta-surface .sr-status button:has-text("More in Explore")');
   await page.waitForFunction(() => location.pathname === '/explore/');
 });
@@ -779,8 +779,8 @@ test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then 
   assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-slot']);
   // Algo and Explore, both Instagram's picks, each say why you might go to the other.
   const why = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#sinsta-bar .sinsta-tab')].map((t) => [t.textContent, t.title])));
-  assert.match(why.Algo, /run out; Explore has more/);
-  assert.match(why.Explore, /picked separately from Algo's suggestions, and it keeps going/);
+  assert.match(why.Algo, /mostly recent and from smaller accounts\. They run out; Explore has more/);
+  assert.match(why.Explore, /Popular posts .* often weeks old and from big accounts\. Different from Algo's, and it keeps going/);
   // Story names are hidden; the ring's tooltip keeps the name.
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.sinsta-name')).display), 'none');
   // Reels has left Instagram's menu; Home stays.
@@ -865,7 +865,7 @@ test('Algo skips past the posts of accounts you follow to Instagram\'s suggestio
   ];
   await page.goto(ORIGIN + '/');
   // While it looks, it offers Explore, which has more at once.
-  await page.waitForFunction(() => /Explore is Instagram's other pick/.test(document.querySelector('#sinsta-surface .sr-status').textContent), null, { timeout: 8000 });
+  await page.waitForFunction(() => /Explore has more from accounts you don't follow/.test(document.querySelector('#sinsta-surface .sr-status').textContent), null, { timeout: 8000 });
   assert.equal(await page.locator('#sinsta-surface .sr-status button:has-text("More in Explore")').count(), 1);
   // Paced: a page every 2.5 s, three of them before the suggestion.
   await page.waitForFunction(() => [...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].some((a) => a.textContent === 'stranger'), null, { timeout: 15000 });

@@ -1471,7 +1471,7 @@
   // further back to look.
   // Where Algo stops, Explore goes on: Instagram picks its posts separately
   // (none in common with Algo's, measured). Say so, and offer it.
-  const EXPLORE_WHY = "Explore is Instagram's other pick from accounts you don't follow: different posts, and it keeps going.";
+  const EXPLORE_WHY = "Explore has more from accounts you don't follow: popular posts, often from big accounts, and it keeps going.";
   function exploreButton() {
     const b = el('button', { type: 'button', className: 'sr-retry' }, 'More in Explore');
     b.addEventListener('click', () => {
