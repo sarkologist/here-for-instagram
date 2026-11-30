@@ -722,26 +722,41 @@ test('Grid: tiles in columns; clicking one opens the player with the caption bes
 test('Player: the next post\'s photo not in yet, the last one\'s stays over it until it is', async () => {
   await freshContext(GRID);
   await logIn('111');
-  feeds111();
+  accounts['111'].feeds.following = ['Ca', 'Cb', 'Cc'].map((c, i) => media(c, `u${i}`, { ago: 100 * (i + 1) }));
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-  let letGo;
-  const held = new Promise((r) => { letGo = r; });
+  // Every picture a real one; the posts' photos held back until let go,
+  // but the one opened on.
+  const gates = {};
+  const gate = (f) => gates[f] || (gates[f] = (() => { let go; const p = new Promise((r) => { go = r; }); p.go = go; return p; })());
+  const first = 'Ca-0.jpg';
   await page.route('**/test/pic/**', async (route) => {
-    if (route.request().url().endsWith('/Ccarol1-0.jpg')) await held;
+    const f = route.request().url().split('/').pop();
+    if (f !== first && /^C/.test(f)) await gate(f);
     route.fulfill({ contentType: 'image/png', body: png });
   });
   await page.goto(`${ORIGIN}/?variant=following`);
-  await page.click('.sf-tile[href="/p/Calice1/"]');
-  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-photo')?.complete);
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'carol');
+  await page.waitForSelector('.sf-tile');
   const tracks = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-track')]
     .map((t) => (t.classList.contains('sr-leaving') ? 'leaving ' : '') + t.querySelector('img').getAttribute('src').split('/').pop()));
+  await page.click('.sf-tile[href="/p/Ca/"]');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-photo')?.complete);
+  assert.deepEqual(await tracks(), [first]);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-reel-player .sr-track').length === 2);
+  const [b] = await tracks();
   await page.waitForTimeout(300);
-  assert.deepEqual(await tracks(), ['Ccarol1-0.jpg', 'leaving Calice1-0.jpg']);
-  letGo();
+  assert.deepEqual(await tracks(), [b, `leaving ${first}`]);
+  // On again before it's in: the first photo still shows, until the third's is in.
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction((b) => document.querySelector('#sinsta-reel-player .sr-track img').getAttribute('src').split('/').pop() !== b, b);
+  const [c] = await tracks();
+  assert.deepEqual(await tracks(), [c, `leaving ${first}`]);
+  gate(b).go();
+  await page.waitForTimeout(300);
+  assert.deepEqual(await tracks(), [c, `leaving ${first}`]);
+  gate(c).go();
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-reel-player .sr-track').length === 1);
-  assert.deepEqual(await tracks(), ['Ccarol1-0.jpg']);
+  assert.deepEqual(await tracks(), [c]);
 });
 
 test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid', async () => {

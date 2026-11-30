@@ -2080,8 +2080,11 @@
   // (see letGo), rather than the stage showing black in between.
   let leaving = null;
   function stageTrack(it, hold) {
-    dropLeaving();
-    const old = strack;
+    // Stepping on again before the last post's photo is in, the one still
+    // held over is what shows, and stays.
+    if (!hold) dropLeaving();
+    const old = leaving ? null : strack;
+    if (leaving && strack) strack.remove();
     strack = trackOf(it, bigPhoto(it.slides[0]));
     strack.classList.add('sr-track');
     stage.prepend(strack);
@@ -2099,9 +2102,10 @@
 
   function letGo() {
     const old = leaving;
+    const mine = strack;
     if (!old) return;
     const go = () => {
-      if (leaving === old) dropLeaving();
+      if (leaving === old && strack === mine) dropLeaving();
     };
     const img = strack.children[si] && strack.children[si].querySelector('img');
     if (!img || img.complete || (video && video.readyState >= 2)) return go();
