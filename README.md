@@ -20,7 +20,9 @@ If a feed can't be loaded, that view shows Instagram's own page instead, filtere
 
 ## Explore
 
-Explore is a tab beside Algo; both are Instagram's picks from accounts you don't follow, made by separate systems, so they suggest different posts. Algo's suggestions run out and Explore keeps going: their tabs say so, and where Algo runs out it offers More in Explore. Explore (also Search in Instagram's menu) gets the same list or grid, player and Hide seen, from the grid Instagram's own Explore page loads, without ads. Instagram's search box stays above it: typing in the box shows Instagram's list of accounts, tags and places as usual, and its Back button brings the grid back. If the grid can't be loaded, Explore is Instagram's own page.
+Explore is a tab beside Algo; both are Instagram's picks from accounts you don't follow, made by separate systems, so they suggest different posts. Algo's suggestions run out and Explore keeps going: their tabs say so, and while Algo is looking, or where it runs out, it offers More in Explore. Explore gets the same list or grid, player and Hide seen, from the grid Instagram's own Explore page loads, without ads. If the grid can't be loaded, Explore is Instagram's own page.
+
+Search, in Instagram's menu, is just search. Instagram's Search page puts its search box over the Explore grid; here the box stands alone, with the cursor in it, and the grid stays hidden. Typing shows Instagram's accounts, tags and places as usual. Each view does one thing: Explore browses, Search searches. Both live at instagram.com/explore/, so which one you get depends on how you came in, and stays that way for the tab's session.
 
 Search results (the posts for a word or a hashtag, which hashtag links lead to as well) get the same list or grid, player and Hide seen, in place of Instagram's grid, under the query; the page scrolls as usual. All searches share one column count. If the results can't be loaded, they're Instagram's own.
 

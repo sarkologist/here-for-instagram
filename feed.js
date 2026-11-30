@@ -1,7 +1,8 @@
 // Home's views, Reels, Explore, search results and profiles, drawn by the extension.
 //
 // Following, Favourites and Algo show Instagram's home feeds, Reels its
-// Reels feed and Explore the grid under its search box, read with the
+// Reels feed and Explore the grid Instagram's Search page has under its box
+// (Search keeps the box alone; see exploreMode), read with the
 // queries Instagram's own pages use, as a list or as a grid (one choice for
 // all five). The list shows just the photos: a post's name, buttons and
 // caption appear over it while the pointer is on it. Clicking a tile, or a post's comments button, opens the player, which
@@ -92,10 +93,55 @@
     return user && !NOT_PROFILES.has(user) ? `profile:${user}${tab ? `/${tab}` : ''}` : null;
   }
 
+  // Instagram's menu has Search lead to /explore/: its search box over its
+  // Explore grid. Here they're two views, one thing each: the Explore tab
+  // ('grid') is the grid alone, drawn by the surface; the menu's Search
+  // ('search') is Instagram's box alone, its grid hidden (see syncSearch).
+  // Which one /explore/ is lasts the tab's session; it starts as the grid.
+  // 'search!' is Search just chosen, the cursor still to go in its box
+  // (kept across a page load, should the menu's link cause one).
+  const MODE_KEY = 'sinsta-explore-mode';
+  const store = (v) => {
+    try {
+      sessionStorage.setItem(MODE_KEY, v);
+    } catch (_) {}
+  };
+  let stored = null;
+  try {
+    stored = sessionStorage.getItem(MODE_KEY);
+  } catch (_) {}
+  let exploreMode = stored === 'search' || stored === 'search!' ? 'search' : 'grid';
+  let focusSearch = stored === 'search!';
+  function setExploreMode(mode) {
+    exploreMode = mode;
+    focusSearch = mode === 'search';
+    store(focusSearch ? 'search!' : mode);
+  }
+  const onExplorePage = () => /^\/explore\/?$/.test(nav.here().pathname);
+  const searchOnly = () => exploreMode === 'search' && onExplorePage();
+  document.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest && e.target.closest('a[href="/explore/"]');
+    if (!a || a.closest('main')) return;
+    // The tab bar's Explore: the grid (the bar itself goes there).
+    if (a.closest('#sinsta-bar')) {
+      setExploreMode('grid');
+      return;
+    }
+    if (a.closest('#sinsta-surface')) return;
+    // Instagram's menu: Search. Already on the page, it only changes.
+    setExploreMode('search');
+    if (onExplorePage()) {
+      e.preventDefault();
+      e.stopPropagation();
+      schedule();
+    }
+  }, true);
+
   function viewOf() {
     const { pathname, search } = nav.here(); // under the player's or viewer's own address
     if (/^\/reels(\/|$)/.test(pathname)) return 'reels';
-    if (/^\/explore\/?$/.test(pathname)) return 'explore';
+    if (/^\/explore\/?$/.test(pathname)) return exploreMode === 'search' ? null : 'explore';
     const code = postCode(pathname);
     if (code) return `post:${code}`;
     if (/^\/explore\/search\/keyword\/?$/.test(pathname)) {
@@ -1428,7 +1474,10 @@
   const EXPLORE_WHY = "Explore is Instagram's other pick from accounts you don't follow: different posts, and it keeps going.";
   function exploreButton() {
     const b = el('button', { type: 'button', className: 'sr-retry' }, 'More in Explore');
-    b.addEventListener('click', () => go('/explore/'));
+    b.addEventListener('click', () => {
+      setExploreMode('grid');
+      go('/explore/');
+    });
     return b;
   }
 
@@ -2623,13 +2672,12 @@
   }
 
   // Whether the surface shows this view: home views, Explore, search results
-  // and profiles unless their feed couldn't be loaded (or, on Explore, while
-  // searching; on a profile or search results, until Instagram's grid is
-  // there to take the place of), Reels in the grid layout.
+  // and profiles unless their feed couldn't be loaded (or, on a profile or
+  // search results, until Instagram's grid is there to take the place of),
+  // Reels in the grid layout.
   function wants(view) {
     if (!view) return false;
     if (view === 'reels') return isGrid();
-    if (view === 'explore' && searching) return false;
     if (isInline(view) && !gridBlock(view)) return false;
     return !feed(view).unavailable;
   }
@@ -2710,27 +2758,26 @@
     root.style.removeProperty('--sr-width');
   }
 
-  // On Explore the surface leaves Instagram's search box in sight above it.
-  // Using the box turns Instagram's page into search results, with a Back
-  // button beside the box: the surface makes way for them until then.
+  // Search (see exploreMode): Instagram's page, its box alone. Using the
+  // box turns the page into recent searches or results, with a Back button
+  // beside it; until then, and after Back, the Explore grid under it hides.
   let keptRow = null; // the box's row, kept visible
-  let searching = false;
-  function syncSearch(view) {
-    const input = view === 'explore' ? document.querySelector('main input') : null;
+  function syncSearch() {
+    const input = searchOnly() ? document.querySelector('main input') : null;
     const main = input && input.closest('main');
     let row = input;
     while (row && row.parentElement && row.parentElement !== main && row.parentElement.getBoundingClientRect().height < 120) row = row.parentElement;
-    searching = !!input && (document.activeElement === input || !!input.value || !!row.querySelector('svg[aria-label="Back"]'));
-    // Kept only where the page's top has it; elsewhere it stays under.
-    const bottom = row ? row.getBoundingClientRect().bottom : 0;
-    const keep = !searching && row && bottom < window.innerHeight / 3 ? row : null;
+    if (input && focusSearch) {
+      focusSearch = false;
+      store('search');
+      input.focus();
+    }
+    const searching = !!input && (document.activeElement === input || !!input.value || !!row.querySelector('svg[aria-label="Back"]'));
+    const keep = input && !searching ? row : null;
     if (keptRow && keptRow !== keep) keptRow.removeAttribute('data-sinsta-keep');
     keptRow = keep;
-    if (keep) {
-      keep.setAttribute('data-sinsta-keep', '');
-      const top = `${Math.round(bottom + 8)}px`;
-      if (root.style.getPropertyValue('--sr-top') !== top) root.style.setProperty('--sr-top', top);
-    } else root.style.removeProperty('--sr-top');
+    if (keep) keep.setAttribute('data-sinsta-keep', '');
+    document.documentElement.toggleAttribute('data-sinsta-search', !!keep);
   }
 
   // Until Instagram's page has the grid ours takes the place of (see
@@ -2786,7 +2833,7 @@
       restore = true;
       setWatchRoot(inline() ? null : root);
     }
-    syncSearch(view);
+    syncSearch();
     const want = wants(view);
     syncWait(view, want);
     const inl = want && inline();
@@ -2800,12 +2847,6 @@
     }
     if (want) root.classList.toggle('sf-inline', inl);
     if (want && !root.isConnected && document.body) {
-      // Explore's search box, above the surface, is where the page's top
-      // has it.
-      if (view === 'explore' && window.scrollY) {
-        window.scrollTo(0, 0);
-        syncSearch(view);
-      }
       if (inl) placeInline(view);
       else {
         unplaceInline();
@@ -2922,6 +2963,8 @@
     active: () => active,
     // Whether the view is inline, in a profile's page.
     inline: () => active && inline(),
+    // Whether /explore/ is Search, Instagram's box alone (see exploreMode).
+    searchOnly: () => searchOnly(),
     toTop() {
       if (active && !inline()) root.scrollTo({ top: 0 });
       else window.scrollTo(0, 0);
@@ -2949,7 +2992,7 @@
   syncControls();
   new MutationObserver(schedule).observe(document, { childList: true, subtree: true });
   window.addEventListener('popstate', schedule);
-  // Explore's search box taking or losing the focus (see syncSearch).
+  // Search's box taking or losing the focus (see syncSearch).
   document.addEventListener('focusin', schedule);
   document.addEventListener('focusout', schedule);
   load();
