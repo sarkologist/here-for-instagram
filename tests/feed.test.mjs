@@ -403,8 +403,40 @@ test('Profile card: nine posts from the profile\'s grid, pinned first, when it c
   await page.hover('.sf-post');
   await page.hover('.sf-post .sf-user');
   await page.waitForSelector('.sinsta-card');
+  await page.waitForFunction(() => document.querySelectorAll('.sinsta-card-posts a').length === 9);
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.sinsta-card-posts a')].map((a) => a.getAttribute('href'))),
     Array.from({ length: 9 }, (_, i) => `/p/Pa${i}/`));
+});
+
+test('Profile card: shows with the card\'s three while the grid is on its way, the rest kept room for, then fills in place', async () => {
+  await open('following', LIST);
+  accounts['111'].posts = { alice: Array.from({ length: 12 }, (_, i) => media(`Pa${i}`, 'alice', { ago: 1000 + i })) };
+  let release;
+  accounts['111'].postsGate = new Promise((r) => { release = r; });
+  await posts();
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.waitForSelector('.sinsta-card');
+  const shape = () => page.evaluate(() => {
+    const c = document.querySelector('.sinsta-card');
+    const r = c.getBoundingClientRect();
+    return {
+      posts: [...c.querySelectorAll('.sinsta-card-posts a')].map((a) => a.getAttribute('href')),
+      slots: c.querySelectorAll('.sinsta-card-slot').length,
+      box: [r.top, r.left, r.height].map(Math.round),
+    };
+  });
+  const early = await shape();
+  // The stand-in's card has alice's three in the feeds; she has twelve.
+  assert.deepEqual(early.posts, ['/p/Calice1/', '/p/Calice2/', '/p/Halice/']);
+  assert.equal(early.slots, 6);
+  delete accounts['111'].postsGate;
+  release();
+  await page.waitForFunction(() => document.querySelectorAll('.sinsta-card-posts a').length === 9);
+  const late = await shape();
+  assert.deepEqual(late.posts, Array.from({ length: 9 }, (_, i) => `/p/Pa${i}/`));
+  assert.equal(late.slots, 0);
+  assert.deepEqual(late.box, early.box); // in place, the same size
 });
 
 test('Profile card: Following asks before unfollowing; Follow follows', async () => {
@@ -1024,6 +1056,7 @@ test('Profile card: a grid already loaded isn\'t asked for again, while the card
     await page.waitForSelector('#sinsta-surface .sf-post .sf-user');
     const grids = count(GRID_DOC);
     await hoverName();
+    await page.waitForFunction(() => document.querySelectorAll('.sinsta-card-posts a').length === 9);
     assert.equal(count(CARD_DOC), 1, latest[0]);
     assert.equal(count(GRID_DOC) - grids, asksAgain ? 1 : 0, latest[0]);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.sinsta-card-posts a')].map((a) => a.getAttribute('href'))),

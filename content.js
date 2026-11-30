@@ -1234,18 +1234,34 @@
     // asking again, while the card's latest posts are all in it.
     const held = Sinsta.heldFirstPage(user);
     if (!userIds.has(user) || !Sinsta.allowBackground(held ? 1 : 2)) return Promise.resolve(null);
-    const fetchGrid = () => Sinsta.profilePage(user, null, BACKGROUND).then((p) => p && p.items, () => null);
+    const nineOf = (items) => (items && items.length
+      ? items.slice(0, CARD_POSTS).map((it) => ({ code: it.code, thumb: smallThumb(it.thumbs) }))
+      : null);
+    let landed = null; // the grid's answer, once it has one: { items }
+    const fetchGrid = () => Sinsta.profilePage(user, null, BACKGROUND)
+      .then((p) => p && p.items, () => null)
+      .then((items) => (landed = { items }).items);
     const grid = held ? null : fetchGrid();
     const job = lookUpId(user)
       .then(async (id) => {
         const c = id && await userCard(id);
         if (!c) return null;
-        const current = held && c.recent.every((p) => held.some((it) => it.code === p.code));
-        const items = current ? held : await (grid || fetchGrid());
-        const nine = items && items.length
-          ? items.slice(0, CARD_POSTS).map((it) => ({ code: it.code, thumb: smallThumb(it.thumbs) }))
-          : null;
-        return Object.assign(c, { id, recent: nine || c.recent });
+        c.id = id;
+        if (held && c.recent.every((p) => held.some((it) => it.code === p.code))) {
+          c.recent = nineOf(held) || c.recent;
+          return c;
+        }
+        if (landed) {
+          c.recent = nineOf(landed.items) || c.recent;
+          return c;
+        }
+        // The card shows now, with the card query's three; the grid's nine
+        // take their place when they come.
+        c.more = (grid || fetchGrid()).then((items) => {
+          c.recent = nineOf(items) || c.recent;
+          c.more = null;
+        });
+        return c;
       })
       .catch(() => null);
     cards.set(user, { at: Date.now(), job });
@@ -1282,6 +1298,12 @@
       card.showPopover();
     }
     placeCard(a);
+    if (got.more) {
+      got.more.then(() => {
+        redrawCard(got);
+        if (card && cardLink) placeCard(cardLink);
+      });
+    }
   }
 
   function placeCard(a) {
@@ -1313,9 +1335,13 @@
       stat(c.posts, 'posts'), stat(c.followers, 'followers'), stat(c.following, 'following'));
 
     const kids = [head, stats];
-    if (c.recent.length) {
+    // While the grid's nine are on their way, room for them, so the card
+    // keeps its size when they come.
+    const room = c.more && !(c.private && !c.youFollow) ? Math.min(CARD_POSTS, c.posts == null ? CARD_POSTS : c.posts) : 0;
+    if (c.recent.length || room) {
+      const slots = Array.from({ length: Math.max(0, room - c.recent.length) }, () => el('span', { className: 'sinsta-card-slot' }));
       kids.push(el('div', { className: 'sinsta-card-posts' }, ...c.recent.map((p) =>
-        el('a', { href: `/p/${p.code}/` }, el('img', { src: p.thumb, alt: '', loading: 'lazy' })))));
+        el('a', { href: `/p/${p.code}/` }, el('img', { src: p.thumb, alt: '', loading: 'lazy' }))), ...slots));
     } else if (c.private && !c.youFollow) {
       kids.push(el('div', { className: 'sinsta-card-empty' }, 'This account is private'));
     } else if (c.posts === 0) {

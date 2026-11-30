@@ -446,7 +446,8 @@ main a[href*="variant=home"] {
   margin: 0 -16px;
 }
 
-.sinsta-card-posts img {
+.sinsta-card-posts img,
+.sinsta-card-slot {
   display: block;
   width: 100%;
   aspect-ratio: 1;
