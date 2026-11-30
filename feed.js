@@ -2768,7 +2768,6 @@
     const inl = want && inline();
     const html = document.documentElement;
     html.toggleAttribute('data-sinsta-surface', want && !inl);
-    html.toggleAttribute('data-sinsta-explore', want && view === 'explore');
     html.toggleAttribute('data-sinsta-inline', inl);
     // Between the surface and a profile, the same box moves.
     if (want && root.isConnected && root.classList.contains('sf-inline') !== inl) {

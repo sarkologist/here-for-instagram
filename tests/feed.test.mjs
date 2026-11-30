@@ -42,6 +42,8 @@ test('Following: newest first, without favourites, over a hidden Instagram page'
   assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), true);
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'hidden');
+  // Only the surface scrolls: the page under it shows no scrollbar of its own.
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
   // The tab bar sits atop the surface, its stories row included.
   assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-surface #sinsta-bar .sinsta-stories')), true);
 });

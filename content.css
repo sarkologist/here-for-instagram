@@ -1427,7 +1427,8 @@ html[data-sinsta-surface] main [data-sinsta-keep] {
   visibility: visible !important;
 }
 
-html[data-sinsta-explore] {
+/* The surface scrolls, not the page under it: one scrollbar, not two. */
+html[data-sinsta-surface] {
   overflow: hidden !important;
 }
 
