@@ -1388,11 +1388,22 @@
     return node;
   }
 
-  // Redraw the card in place if it's showing this account.
+  // Redraw the card in place if it's showing this account, keeping the
+  // pictures already showing (the account's, and posts still in it) rather
+  // than drawing them again.
   function redrawCard(c) {
     if (!card || card.dataset.user !== c.username) return;
     const old = card;
     card = buildCard(c);
+    const keep = (sel, key) => {
+      const had = new Map([...old.querySelectorAll(sel)].map((n) => [key(n), n]));
+      for (const n of card.querySelectorAll(sel)) {
+        const o = had.get(key(n));
+        if (o) n.replaceWith(o);
+      }
+    };
+    keep('.sinsta-card-pic img', (img) => img.getAttribute('src'));
+    keep('.sinsta-card-posts a', (a) => a.getAttribute('href'));
     card.style.cssText = old.style.cssText;
     old.replaceWith(card);
     if (card.showPopover) {
