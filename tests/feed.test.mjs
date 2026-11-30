@@ -410,6 +410,38 @@ test('Profile card: a grid tile\'s name and picture, and a list post\'s picture,
   }
 });
 
+test('Profile card: filling in the grid keeps the pictures already showing', async () => {
+  await open('following', LIST);
+  // The profile has the card's three too, in its own order (one pinned first).
+  accounts['111'].posts = {
+    alice: [media('Calice2', 'alice'), media('Calice1', 'alice'), media('Halice', 'alice'),
+      ...Array.from({ length: 9 }, (_, i) => media(`Pa${i + 3}`, 'alice'))],
+  };
+  let release;
+  accounts['111'].postsGate = new Promise((r) => { release = r; });
+  await posts();
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.waitForSelector('.sinsta-card-slot');
+  await page.evaluate(() => { window.earlyImgs = [...document.querySelectorAll('.sinsta-card img')]; });
+  delete accounts['111'].postsGate;
+  release();
+  await page.waitForFunction(() => document.querySelectorAll('.sinsta-card-posts a').length === 9);
+  assert.deepEqual(await page.evaluate(() => {
+    const c = document.querySelector('.sinsta-card');
+    return {
+      pic: window.earlyImgs.includes(c.querySelector('.sinsta-card-pic img')),
+      kept: [...c.querySelectorAll('.sinsta-card-posts a')].filter((a) => window.earlyImgs.includes(a.querySelector('img')))
+        .map((a) => a.getAttribute('href')),
+      order: [...c.querySelectorAll('.sinsta-card-posts a')].slice(0, 4).map((a) => a.getAttribute('href')),
+    };
+  }), {
+    pic: true,
+    kept: ['/p/Calice2/', '/p/Calice1/', '/p/Halice/'],
+    order: ['/p/Calice2/', '/p/Calice1/', '/p/Halice/', '/p/Pa3/'],
+  });
+});
+
 test('Profile card: the pointer gets from a grid tile\'s name to the card, across the carousel it flips', async () => {
   await freshContext(GRID);
   await logIn('111');
