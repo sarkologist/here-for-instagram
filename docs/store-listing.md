@@ -28,7 +28,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - Opening Instagram returns to the view you were last on. Ads are hidden everywhere.
 
 **Caught up means caught up**
-- "Hide seen" (on by default) removes posts you saw on an earlier visit, in all three views, Explore and profiles.
+- "Hide seen" (on by default) removes posts you saw on an earlier visit, in all three views, Explore, search results and profiles.
 - A tick marks each post as it counts as seen; click it to undo.
 - When nothing new is left, it says "You're caught up" instead of scrolling on forever.
 
