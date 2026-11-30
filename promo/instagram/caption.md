@@ -15,7 +15,7 @@ For the carousel (`out/slide-1.png` … `out/slide-7.png`, 1080×1350). The stor
 >
 > Search "Here for Instagram" on Firefox Add-ons, or tap the link in bio.
 >
-> Not affiliated with Instagram or Meta.
+> Not affiliated with Instagram, Meta or NASA.
 >
 > #firefox #browserextension #chronologicalfeed #digitalwellbeing #opensource
 
