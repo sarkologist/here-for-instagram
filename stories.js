@@ -2695,7 +2695,7 @@ const Sinsta = (() => {
     if (!items) {
       // Instagram no longer answers our query: hand over to its own viewer.
       close(false);
-      go(`/stories/${reel.username}/`);
+      toInstagramStories(reel.username);
       return;
     }
     if (!items.length) {
@@ -2706,7 +2706,10 @@ const Sinsta = (() => {
       ii = dir > 0 ? START : landing(list[n]);
       return show();
     }
-    if (ii === START) ii = firstUnseen(reel, items);
+    const at = startAt ? items.findIndex((it) => it.pk === startAt) : -1;
+    startAt = null;
+    if (at >= 0) ii = at;
+    else if (ii === START) ii = firstUnseen(reel, items);
     else if (ii === LAST) ii = items.length - 1;
     ii = Math.min(Math.max(ii, 0), items.length - 1);
     const item = items[ii];
@@ -2848,8 +2851,19 @@ const Sinsta = (() => {
   // Going back to an account lands where you left it, else on its last story.
   const landing = (reel) => (reel.leftAt != null ? reel.leftAt : LAST);
 
+  // Instagram's own viewer for an account's stories, whose address then
+  // stays Instagram's (content.js opens links to it here otherwise).
+  const instagramStories = new Set(); // usernames
+  function toInstagramStories(username) {
+    instagramStories.add(username);
+    go(`/stories/${username}/`);
+  }
+
+  // `hooks`: { onClose, at: the pk of the story to open on (a link's) }.
+  let startAt = null;
   function openViewer(reels, index, hooks) {
     if (open) return;
+    startAt = (hooks && hooks.at) || null;
     // Opened on an unwatched account: end after the last unwatched one instead
     // of running on into accounts already watched (the row puts those last).
     let end = reels.length;
@@ -2940,7 +2954,7 @@ const Sinsta = (() => {
   });
 
   return {
-    api, go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     mark, userIds, lookUpId, userCard, ago, allowBackground, heldBack,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };

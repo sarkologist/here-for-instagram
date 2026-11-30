@@ -259,3 +259,55 @@ test('Viewer: each story has its own address, and Back and Forward go through th
   assert.equal(await where(), '/?variant=following');
   assert.equal(await page.evaluate(() => window.__igPops), 0);
 });
+
+// ---- Links to stories -------------------------------------------------------
+
+const where = () => page.evaluate(() => location.pathname + location.search);
+const viewing = (u) => page.locator('#sinsta-viewer .sv-user', { hasText: u }).waitFor();
+
+test('A link to stories opens them in the extension viewer, over the profile', async () => {
+  await freshContext();
+  await logIn('111');
+  await page.goto(`${ORIGIN}/stories/carol/`);
+  await viewing('carol');
+  assert.equal(await where(), '/stories/carol/2001/');
+  // Instagram's page went to the profile first; closing leaves it.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  assert.equal(await where(), '/carol/');
+});
+
+test('A link to one story opens on that story', async () => {
+  await freshContext();
+  await logIn('111');
+  const carol = accounts['111'].tray.find((r) => r.user.username === 'carol');
+  carol.items.push({ ...carol.items[0], pk: '2002', id: '2002', taken_at: carol.items[0].taken_at + 60 });
+  await page.goto(`${ORIGIN}/stories/carol/2002/`);
+  await viewing('carol');
+  await page.waitForFunction(() => location.pathname === '/stories/carol/2002/');
+});
+
+test('A link to stories followed from a page: the viewer opens over that page', async () => {
+  await freshContext();
+  await logIn('111');
+  await row('following');
+  await page.evaluate(() => {
+    history.pushState({}, '', '/stories/carol/');
+    document.querySelector('main').outerHTML = '<section class="ig-stories"></section>';
+  });
+  await viewing('carol');
+  assert.equal(await where(), '/stories/carol/2001/');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  assert.equal(await where(), '/?variant=following');
+});
+
+test('A link to stories there are none of is left to Instagram', async () => {
+  await freshContext();
+  await logIn('111');
+  await page.goto(`${ORIGIN}/stories/nostory/`);
+  await page.waitForFunction(() => location.pathname === '/stories/nostory/' && history.length === 2);
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-viewer')), false);
+  assert.equal(await where(), '/stories/nostory/');
+});

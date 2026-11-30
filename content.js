@@ -9,7 +9,7 @@
   // draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, nav, el, mark, icon, openViewer, fetchReels, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
+  const { api, go, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, fetchReels, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -836,6 +836,7 @@
     ensureSavedItem();
     ensureFavButtons();
     syncBadgeTip();
+    syncStoryLink();
     const { pathname } = nav.here(); // under the player's or viewer's own address
     const onReels = /^\/reels(\/|$)/.test(pathname);
     const onExplore = /^\/explore\/?$/.test(pathname);
@@ -1069,6 +1070,50 @@
     return job;
   }
 
+  // ---- Links to stories ----------------------------------------------------
+
+  // A link to an account's stories (/stories/<name>/, or to one of them,
+  // /stories/<name>/<pk>/) opens them in the extension's viewer. Instagram's
+  // own viewer would play under it, so the page goes first: back where the
+  // link was followed from, or, opened afresh, to the account's profile.
+  // Then the viewer opens over it, as from the stories row. Without stories
+  // to show (or an answer from Instagram), the link is Instagram's.
+  let storyPath = null; // the address the last sweep saw
+  let storyPopped = false; // Back or Forward since (not a link followed)
+  window.addEventListener('popstate', (e) => {
+    if (e.isTrusted) storyPopped = true;
+  }, true);
+  function syncStoryLink() {
+    const { pathname } = nav.here();
+    const was = storyPath;
+    const popped = storyPopped;
+    storyPath = pathname;
+    storyPopped = false;
+    if (pathname === was || nav.data('story')) return;
+    const [, user, pk] = pathname.match(/^\/stories\/([\w.]+)\/(?:(\d+)\/?)?$/) || [];
+    if (!user || user === 'highlights' || instagramStories.has(user)) return;
+    const back = was !== null && !popped;
+    const job = profileReel(user);
+    const left = new Promise((resolve) => {
+      if (back) {
+        addEventListener('popstate', () => resolve(location.pathname), { once: true });
+        history.back();
+      } else {
+        const page = window.wrappedJSObject || window;
+        const clone = (o) => (typeof cloneInto === 'function' ? cloneInto(o, window) : o);
+        page.history.replaceState(clone({}), '', `/${user}/`);
+        page.dispatchEvent(new page.PopStateEvent('popstate', clone({ state: {} })));
+        resolve(location.pathname);
+      }
+    });
+    Promise.all([job, left]).then(([reel, landed]) => {
+      // (Not if the reader has gone on elsewhere meanwhile.)
+      if (location.pathname !== landed || nav.data('story')) return;
+      if (reel) openViewer([reel], 0, { at: pk || null });
+      else toInstagramStories(user);
+    });
+  }
+
   let passClick = false;
   document.addEventListener('pointerover', (e) => {
     const user = profileAvatar(e.target);
@@ -1087,7 +1132,7 @@
     if (reel) {
       openViewer([reel], 0);
     } else if (reel === undefined) {
-      go(`/stories/${user}/`); // Instagram's own viewer
+      toInstagramStories(user);
     } else {
       passClick = true;
       try {

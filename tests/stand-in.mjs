@@ -158,6 +158,9 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 // A post's own page, as Instagram renders it.
 const POST = PAGE.replace(/<main>.*<\/main>/, '<main><div class="ig-post"><article><img alt=""></article></div></main>');
 
+// Instagram's own story viewer.
+const STORY = PAGE.replace(/<main>.*<\/main>/, '<section class="ig-stories"><div>a story</div></section>');
+
 // A profile, as Instagram renders it: the header, where the picture is a
 // button, not a link; the tabs (Posts on /<name>/, Reels, Tagged); and the
 // Posts grid. Clicks that reach the page are counted, as Instagram's own
@@ -242,6 +245,7 @@ export async function freshContext(storage = {}) {
     const json = (body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/' || /^\/reels\//.test(path)) return route.fulfill({ contentType: 'text/html', body: PAGE });
     if (/^\/(?:[\w.]+\/)?(?:p|reel)\/[\w-]+\/$/.test(path)) return route.fulfill({ contentType: 'text/html', body: POST });
+    if (/^\/stories\//.test(path)) return route.fulfill({ contentType: 'text/html', body: STORY });
     if (path === '/explore/') return route.fulfill({ contentType: 'text/html', body: EXPLORE });
     if (path === '/explore/search/keyword/') return route.fulfill({ contentType: 'text/html', body: SEARCH(new URL(req.url()).searchParams.get('q') || '') });
     const profile = path.match(/^\/([\w.]+)\/((?:reels|reposts|tagged)\/)?$/);
