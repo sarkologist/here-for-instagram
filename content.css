@@ -1742,6 +1742,35 @@ html[data-sinsta-surface] {
   text-overflow: ellipsis;
 }
 
+/* A collab post's names: "alice and bob", "and" in plain weight. */
+.sf-tuser,
+.sf-names,
+.sr-names {
+  font-weight: 400;
+}
+
+.sf-tuser > span,
+.sf-co {
+  font-weight: 600;
+}
+
+.sf-names {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-names {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.sr-ctitle .sr-names {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+}
+
 .sf-tlikes {
   display: flex;
   align-items: center;

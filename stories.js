@@ -493,6 +493,8 @@ const Sinsta = (() => {
     if (!slides.length) return null;
     const fs = m.user.friendship_status;
     noteId(m.user);
+    const coauthors = coauthorsOf(m);
+    const following = fs && typeof fs.following === 'boolean' ? fs.following : null;
     return {
       pk: idOf(m),
       code: m.code,
@@ -513,13 +515,30 @@ const Sinsta = (() => {
       thumbs: slides[0].thumbs,
       video: slides[0].video,
       song: slides.every((s) => s.video) ? null : songOf(m),
-      // Whether you follow the author, when the feed says (null when not).
-      following: fs && typeof fs.following === 'boolean' ? fs.following : null,
+      // A collab post's other authors (see coauthorsOf).
+      coauthors,
+      // Whether you follow the author, or any of them, when the feed says
+      // (null when not).
+      following: following === true || coauthors.some((u) => u.following) ? true : following,
       ad: false,
       // The response left out a video's files or the caption (a profile's
       // Reels, Reposts and Tagged tabs do): complete() asks for the rest.
       partial: slides.some((sl) => sl.isVideo && !sl.video) || m.caption === undefined,
     };
+  }
+
+  // A collab post's authors besides its owner, as { username, pic,
+  // following } (`following` as for the item). The owner, if listed among
+  // them, is left out.
+  function coauthorsOf(m) {
+    const owner = m.user.username;
+    return (Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])
+      .filter((u) => u && u.username && u.username !== owner)
+      .map((u) => {
+        noteId(u);
+        const fs = u.friendship_status;
+        return { username: u.username, pic: u.profile_pic_url || '', following: fs && typeof fs.following === 'boolean' ? fs.following : null };
+      });
   }
 
   // The rest of a partial item (see mediaItem), from the post itself, filled
@@ -535,6 +554,7 @@ const Sinsta = (() => {
         const full = m && mediaItem({ ...m, code: m.code || it.code, user: m.user || { username: it.username, profile_pic_url: it.pic } });
         if (!full) return false;
         for (const k of ['slides', 'thumbs', 'video', 'caption', 'liked', 'saved', 'likes', 'comments', 'commentsOff', 'token', 'song']) it[k] = full[k];
+        if (full.coauthors.length) it.coauthors = full.coauthors;
         if (it.kind === 'reel') it.thumbs = it.slides[0].thumbs = covers(it.thumbs);
         it.partial = false; // (asked once, whatever came back)
         return true;

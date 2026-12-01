@@ -280,13 +280,27 @@
   // have their own view; Algo keeps only posts from accounts you don't follow
   // (Instagram's suggestions). Ads go nowhere. An account followed or
   // unfollowed from its profile card since the page loaded goes by that.
+  // A collab post is there for any of its authors: Following and Favourites
+  // keep it while one of them still qualifies, Algo drops it once you follow
+  // one. Whether it's a favourite's (for Following to leave it out) goes by
+  // its owner, as Favourites may not have it for a collaborator.
   function belongs(view, it) {
     if (it.ad) return false;
     const h = home();
-    const now = h && h.followed ? h.followed.get(it.username) : undefined;
-    if (view === 'following') return now !== false && !(h && h.favNames.has(it.username));
-    if (view === 'favorites') return now !== false && !(h && h.unfavved.has(it.username));
-    if (view === 'algo') return it.following === false && now !== true;
+    const now = (u) => h && h.followed ? h.followed.get(u) : undefined;
+    // The owner is followed in those feeds unless unfollowed since; a
+    // collaborator, if the feed or a profile card says so.
+    const follows = (u, owner) => now(u.username) === undefined ? owner || u.following === true : now(u.username);
+    const authors = [{ username: it.username }, ...(it.coauthors || [])];
+    // A favourite, unless taken out since. The owner of a post on its own is
+    // taken to be one (Favourites has it); of a collab post, as the list
+    // of favourites says, once known.
+    const favs = h ? h.favNames : new Set();
+    const fav = (u, owner) => !(h && h.unfavved.has(u.username))
+      && (favs.has(u.username) || (owner && (authors.length === 1 || !favs.size)));
+    if (view === 'following') return authors.some((u, i) => follows(u, !i)) && !favs.has(it.username);
+    if (view === 'favorites') return authors.some((u, i) => follows(u, !i) && fav(u, !i));
+    if (view === 'algo') return it.following === false && !authors.some((u) => now(u.username) === true);
     return true;
   }
 
@@ -409,6 +423,22 @@
     return node;
   }
 
+  // After the owner's name, a collab post's other authors as Instagram puts
+  // them: "and bob", or "and 2 others", named in its tooltip; `all` names
+  // each ("alice, bob and carol"). Links, or names that get the profile card
+  // where they sit inside a link already (a tile).
+  function others(it, { links = true, all = false } = {}) {
+    const co = it.coauthors || [];
+    const name = (u) => links
+      ? el('a', { className: 'sf-co', href: `/${u.username}/` }, u.username)
+      : whose(el('span', { className: 'sf-co' }, u.username), u);
+    if (co.length === 1 || (all && co.length)) {
+      return co.flatMap((u, i) => [i === co.length - 1 ? ' and ' : ', ', name(u)]);
+    }
+    if (!co.length) return [];
+    return [' and ', el('span', { className: 'sf-co', title: co.map((u) => u.username).join(', ') }, `${co.length} others`)];
+  }
+
   function avatar(it, cls) {
     return whose(el('img', { className: cls, src: it.pic || '', alt: '', loading: 'lazy' }), it);
   }
@@ -437,7 +467,7 @@
     const kept = el('span', { className: 'sf-tsaved', title: 'Saved', hidden: !it.saved }, icon(BOOKMARK));
     const info = el('div', { className: 'sf-tinfo' },
       el('div', { className: 'sf-tcap' }, it.caption),
-      el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), whose(el('span', { className: 'sf-tuser' }, it.username), it), likes, kept));
+      el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), el('span', { className: 'sf-tuser' }, whose(el('span', {}, it.username), it), ...others(it, { links: false })), likes, kept));
     a.append(info);
     return a;
   }
@@ -471,7 +501,7 @@
     art.append(el('div', { className: 'sf-media' }, trackOf(it, picture(it.slides[0], LIST_SIZES))));
 
     const user = el('a', { className: 'sf-user', href: `/${it.username}/` }, it.username);
-    const head = el('div', { className: 'sf-head' }, avatar(it, 'sf-pic'), user,
+    const head = el('div', { className: 'sf-head' }, avatar(it, 'sf-pic'), el('span', { className: 'sf-names' }, user, ...others(it)),
       el('span', { className: 'sf-time' }, ago(it.takenAt)));
     if (cur === 'algo') head.append(el('span', { className: 'sf-sug' }, 'Suggested for you'));
 
@@ -1678,7 +1708,8 @@
   const slider = el('input', { type: 'range', min: 0, max: 1, step: 0.05, title: 'Volume' });
   const volumeBox = el('div', { className: 'sr-volume' }, muteBtn, slider);
   const speedBtn = el('button', { className: 'sr-btn sinsta-speed', type: 'button', title: 'Speed (< >)' });
-  const head = el('div', { className: 'sr-head' }, stageAvatar, userLink, songLabel, el('span', { className: 'sr-gap' }), speedBtn, volumeBox);
+  const userMore = el('span');
+  const head = el('div', { className: 'sr-head' }, stageAvatar, el('span', { className: 'sr-names' }, userLink, userMore), songLabel, el('span', { className: 'sr-gap' }), speedBtn, volumeBox);
   const caption = el('div', { className: 'sr-caption' });
   const foot = el('div', { className: 'sr-foot' }, caption, seek.row);
   const dots = el('div', { className: 'sr-dots' });
@@ -1702,7 +1733,8 @@
   const cPic = el('img', { className: 'sr-avatar', alt: '' });
   const cUser = el('a', { className: 'sr-cuser' });
   const cTime = el('span', { className: 'sr-ctime' });
-  const cTitle = el('div', { className: 'sr-ctitle' }, cPic, cUser, cTime);
+  const cMore = el('span');
+  const cTitle = el('div', { className: 'sr-ctitle' }, cPic, el('span', { className: 'sr-names' }, cUser, cMore), cTime);
   const replyText = el('span');
   const replyCancel = button('sr-btn', 'Cancel reply', CLOSE);
   const replyBar = el('div', { className: 'sr-replying', hidden: true }, replyText, replyCancel);
@@ -1732,8 +1764,10 @@
   });
   slider.addEventListener('input', () => setVolume(Number(slider.value)));
   slider.addEventListener('click', (e) => e.stopPropagation());
-  for (const a of [userLink, cUser, linkBtn]) {
-    a.addEventListener('click', (e) => {
+  for (const box of [userLink, cUser, linkBtn, userMore, cMore]) {
+    box.addEventListener('click', (e) => {
+      const a = e.target.closest('a');
+      if (!a) return;
       e.stopPropagation();
       if (!plainClick(e)) return;
       e.preventDefault();
@@ -2270,10 +2304,12 @@
     stageAvatar.src = it.pic || '';
     userLink.textContent = it.username;
     userLink.href = `/${it.username}/`;
+    userMore.replaceChildren(...others(it));
     linkBtn.href = link(it);
     cPic.src = it.pic || '';
     cUser.textContent = it.username;
     cUser.href = `/${it.username}/`;
+    cMore.replaceChildren(...others(it, { all: true }));
     cTime.textContent = it.takenAt ? ago(it.takenAt) : '';
     caption.textContent = it.caption;
     syncFoot();

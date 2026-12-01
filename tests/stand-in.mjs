@@ -56,10 +56,16 @@ export const videoReel = (id, username) => {
 // follow its author (null: the feed doesn't say). `song`: the title of the
 // song it plays, which, as on Instagram, the feed query leaves out and the
 // post's own page (`posts`, by pk) has: 1s to 3s of a 4-second file.
+// `coauthors`: a collab post's other authors, { username, following }, listed
+// with the owner listed first among them (which the extension leaves out).
 let pks = 1000;
 export const songs = {};
-export const media = (code, username, { following = true, ago = 3600, slides = 1, video = false, caption = '', song = null, saved = false, inCollections = null } = {}) => {
+export const media = (code, username, { following = true, ago = 3600, slides = 1, video = false, caption = '', song = null, saved = false, inCollections = null, coauthors = [] } = {}) => {
   const pk = String(pks++);
+  const user = (name, follows) => ({
+    pk: `u-${name}`, username: name, profile_pic_url: `${ORIGIN}/test/pic/${name}.jpg`,
+    ...(follows == null ? {} : { friendship_status: { following: follows } }),
+  });
   if (song) {
     songs[pk] = {
       music_info: {
@@ -75,10 +81,8 @@ export const media = (code, username, { following = true, ago = 3600, slides = 1
   });
   return allMedia[pk] = {
     pk, id: `${pk}_1`, code, taken_at: NOW - ago, product_type: video ? 'clips' : slides > 1 ? 'carousel_container' : 'feed',
-    user: {
-      pk: `u-${username}`, username, profile_pic_url: `${ORIGIN}/test/pic/${username}.jpg`,
-      ...(following === null ? {} : { friendship_status: { following } }),
-    },
+    user: user(username, following),
+    ...(coauthors.length ? { coauthor_producers: [user(username, following), ...coauthors.map((u) => user(u.username, u.following))] } : {}),
     like_count: 12, comment_count: 3, caption: caption ? { text: caption } : null, has_viewer_saved: saved,
     ...(inCollections ? { saved_collection_ids: inCollections } : {}),
     ...pic(0),
@@ -364,14 +368,16 @@ export async function freshContext(storage = {}) {
         return json({ data: { xdt_api__v1__feed__reels_media: { reels_media: reels } } });
       }
       if (vars.userID) {
-        // A name's hover card: its posts are those in the account's feeds.
+        // A name's hover card: its posts are those in the account's feeds,
+        // collab posts among them.
         const all = Object.values(acc.feeds).flat().filter(Boolean)
           .map((e) => e.media || (e.explore_story && e.explore_story.media) || e);
-        const theirs = all.filter((m) => m.user && m.user.pk === vars.userID);
-        const user = theirs[0] && theirs[0].user;
+        const authorOf = (m) => [m.user, ...(m.coauthor_producers || [])].find((u) => u && u.pk === vars.userID);
+        const theirs = all.filter(authorOf);
+        const user = theirs[0] && authorOf(theirs[0]);
         if (!user) return json({ data: null });
         const following = acc.follows && vars.userID in acc.follows ? acc.follows[vars.userID]
-          : !theirs.some((m) => m.user.friendship_status && m.user.friendship_status.following === false);
+          : !theirs.map(authorOf).some((u) => u.friendship_status && u.friendship_status.following === false);
         return json({
           data: {
             xig_user_by_igid_v2: {
