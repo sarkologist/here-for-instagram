@@ -1895,7 +1895,7 @@ const Sinsta = (() => {
         const reel = byId.get(id);
         media.set(id, reel ? reel.items.map(toItem).filter(Boolean) : []);
         const mine = list.find((r) => r.id === id);
-        if (mine && reel) mine.seenAt = Math.max(mine.seenAt, reel.seen || 0);
+        if (mine && reel) mine.seenAt = Math.max(mine.seenAt, reel.seen || 0, seenUpTo(id));
         if (reel && reel.user && isHighlight(id)) highlightOwners.set(id, String(reel.user.pk || reel.user.id || ''));
       }
       // While the story on stage loads, the rest waits for it (see show).
@@ -1925,7 +1925,7 @@ const Sinsta = (() => {
         title: r.title || '',
         pic: (r.cover_media && r.cover_media.cropped_image_version && r.cover_media.cropped_image_version.url) || r.user.profile_pic_url,
       });
-      const seenAt = r.seen || 0;
+      const seenAt = Math.max(r.seen || 0, seenUpTo(id));
       return {
         id,
         username: r.user.username,
@@ -1960,9 +1960,16 @@ const Sinsta = (() => {
     return i < 0 ? 0 : i;
   }
 
+  // How far the viewer has watched each account: reel id -> when the last
+  // story marked seen was posted. Lists of stories fetched before the marks
+  // (or before Instagram has taken them in) are brought up to date with it.
+  const watchedTo = new Map();
+  const seenUpTo = (id) => watchedTo.get(id) || 0;
+
   function markSeen(reel, item) {
     if (item.takenAt <= reel.seenAt) return;
     reel.seenAt = item.takenAt;
+    if (!reel.highlight) watchedTo.set(reel.id, Math.max(seenUpTo(reel.id), item.takenAt));
     if (media.get(reel.id).every((it) => it.takenAt <= reel.seenAt)) reel.unseen = false;
     const send = () => gql(DOC_SEEN, {
       reelId: reel.id,
@@ -3051,7 +3058,7 @@ const Sinsta = (() => {
   });
 
   return {
-    api, go, nav, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, go, nav, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     mark, userIds, lookUpId, userCard, ago, allowBackground, heldBack,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
