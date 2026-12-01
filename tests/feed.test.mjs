@@ -464,6 +464,72 @@ test('Profile card: a grid tile\'s name and picture, and a list post\'s picture,
   }
 });
 
+test('Collab posts: "alice and bob", or "and 3 others"; the player names them all', async () => {
+  for (const storage of [LIST, GRID]) {
+    await freshContext(storage);
+    await logIn('111');
+    accounts['111'].feeds.following = [
+      media('Ctwo', 'alice', { ago: 100, coauthors: [{ username: 'bob' }] }),
+      media('Cfour', 'carol', { ago: 200, coauthors: [{ username: 'bob' }, { username: 'dan' }, { username: 'erin' }] }),
+    ];
+    await page.goto(`${ORIGIN}/?variant=following`);
+    const names = storage === LIST ? '.sf-post .sf-names' : '.sf-tile .sf-tuser';
+    await page.waitForFunction((sel) => document.querySelectorAll(`#sinsta-surface ${sel}`).length === 2, names);
+    assert.deepEqual(await page.evaluate((sel) => [...document.querySelectorAll(`#sinsta-surface ${sel}`)].map((n) => n.textContent), names),
+      ['alice and bob', 'carol and 3 others']);
+    assert.equal(await page.getAttribute(`#sinsta-surface ${names} [title]`, 'title'), 'bob, dan, erin');
+  }
+  // A collaborator's name gets the profile card, as the owner's does.
+  await page.hover('#sinsta-surface .sf-tile');
+  await page.hover('#sinsta-surface .sf-tile .sf-co');
+  await page.waitForSelector('.sinsta-card');
+  assert.equal(await page.textContent('.sinsta-card-user'), 'bob');
+  await page.mouse.move(5, 890);
+  await page.waitForSelector('.sinsta-card', { state: 'detached' });
+
+  await page.click('.sf-tile[href="/p/Cfour/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-photo');
+  const player = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-names')].map((n) => n.textContent));
+  assert.deepEqual(await player(), ['carol and 3 others', 'carol, bob, dan and erin']);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-ctitle a')].map((a) => a.getAttribute('href'))),
+    ['/carol/', '/bob/', '/dan/', '/erin/']);
+  await page.keyboard.press('ArrowUp');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'alice');
+  assert.deepEqual(await player(), ['alice and bob', 'alice and bob']);
+  // A collaborator's name goes to their profile.
+  await page.click('#sinsta-reel-player .sr-head .sf-co');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  await page.waitForFunction(() => location.pathname === '/bob/');
+});
+
+test('Collab posts: in a view for any of their authors; Following leaves out a favourite\'s', async () => {
+  await freshContext(LIST);
+  await logIn('111');
+  feeds111();
+  const f = accounts['111'].feeds;
+  f.following.push(
+    media('Cwithfav', 'alice', { ago: 500, coauthors: [{ username: 'fav_of_a', following: true }] }),
+    media('Cfavs', 'fav_of_a', { ago: 600, coauthors: [{ username: 'alice', following: true }] }));
+  f.favorites.push(media('Cwithfav2', 'dan', { ago: 500, following: false, coauthors: [{ username: 'fav_of_a', following: true }] }));
+  // A suggestion's collaborator you follow: Instagram's feed shows it for them.
+  f.home.push(suggested(media('Hwithalice', 'stranger2', { following: false, coauthors: [{ username: 'alice', following: true }] })));
+  await page.goto(`${ORIGIN}/?variant=following`);
+  assert.deepEqual(await posts(), ['alice', 'carol', 'alice', 'alice']);
+  // Unfollowing alice keeps her collab post with someone you still follow.
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.waitForSelector('.sinsta-card .sinsta-card-follow:not(:disabled)');
+  await page.click('.sinsta-card .sinsta-card-follow');
+  await page.click('.sinsta-confirm-yes');
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length === 2);
+  assert.deepEqual(await posts(), ['carol', 'alice']);
+  assert.equal(await page.textContent('#sinsta-surface .sf-post:nth-child(2) .sf-names'), 'alice and fav_of_a');
+  await page.goto(`${ORIGIN}/?variant=favorites`);
+  assert.deepEqual(await posts(), ['fav_of_a', 'dan']);
+  await page.goto(`${ORIGIN}/?variant=`);
+  assert.deepEqual(await posts(), ['stranger', 'other']);
+});
+
 test('Profile card: filling in the grid keeps the pictures already showing', async () => {
   await open('following', LIST);
   // The profile has the card's three too, in its own order (one pinned first).
