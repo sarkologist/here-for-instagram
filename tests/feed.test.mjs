@@ -627,6 +627,37 @@ test('Profile card: unfollowing a favourite takes them out of Favourites', async
   assert.deepEqual(followCalls, [{ kind: 'unfollow', id: '3' }]);
 });
 
+test('Profile card: unfollowing keeps the grid where it was, not back at its top', async () => {
+  for (const layout of ['grid', 'list']) {
+    await freshContext({ 'sinsta-surface': { layout, cols: { following: 3 } } });
+    await logIn('111');
+    const names = ['alice', 'carol', 'dan', 'erin'];
+    accounts['111'].feeds.following = Array.from({ length: 40 }, (_, i) => media(`Cp${i}`, names[i % 4], { ago: 100 + i }));
+    accounts['111'].feeds.favorites = [];
+    await page.goto(`${ORIGIN}/?variant=following`);
+    await page.waitForSelector('#sinsta-surface [data-pk]');
+    await page.evaluate(() => document.querySelector('#sinsta-surface').scrollTo(0, 1500));
+    await page.waitForTimeout(300);
+    // The posts on screen, top first: [pk, top, username].
+    const onScreen = () => page.evaluate((name) => [...document.querySelectorAll('#sinsta-surface [data-pk]')]
+      .map((n) => [n.dataset.pk, Math.round(n.getBoundingClientRect().top), n.querySelector(name)?.textContent, n.getBoundingClientRect().bottom])
+      .filter(([, top, , bottom]) => bottom > 0 && top < innerHeight)
+      .sort((a, b) => a[1] - b[1]), layout === 'grid' ? '.sf-tuser' : '.sf-user');
+    const [pk, , user] = (await onScreen()).find(([, top]) => top > 0 && top < 600);
+    await page.hover(`#sinsta-surface [data-pk="${pk}"]`);
+    await page.hover(`#sinsta-surface [data-pk="${pk}"] ${layout === 'grid' ? '.sf-tuser' : '.sf-user'}`);
+    await page.waitForSelector('.sinsta-card .sinsta-card-follow:not(:disabled)');
+    const before = await onScreen();
+    await page.click('.sinsta-card .sinsta-card-follow');
+    await page.click('.sinsta-confirm-yes');
+    await page.waitForFunction((pk) => !document.querySelector(`#sinsta-surface [data-pk="${pk}"]`), pk);
+    // The first post on screen that's still drawn is where it was.
+    const [kept, top] = before.find(([, , u]) => u !== user);
+    const now = await onScreen();
+    assert.equal(now.find(([p]) => p === kept)?.[1], top, layout);
+  }
+});
+
 test('Save: the button saves a post and opens your collections; one of them or a new one takes it too', async () => {
   await open('following', LIST);
   await posts();
