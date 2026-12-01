@@ -74,6 +74,7 @@ const Sinsta = (() => {
   };
   const AHEAD = 5; // accounts whose story lists are fetched ahead
   const PRELOAD = 3; // media files loaded ahead
+  const EARLY_MS = 500; // a photo still loading after this goes on stage as it loads (see show)
   const START = -1; // item index: first unseen story
   const LAST = -2; // item index: last story
 
@@ -2124,6 +2125,13 @@ const Sinsta = (() => {
     // Opaque until its picture is in (see .sv-peek-wait); one that fails
     // stays black.
     img.addEventListener('load', () => card.classList.remove('sv-peek-wait'));
+    // What it showed before, behind its picture until that is in (fillPeek).
+    const clearBehind = () => {
+      card.behind = null;
+      img.style.backgroundImage = '';
+    };
+    img.addEventListener('load', clearBehind);
+    img.addEventListener('error', clearBehind);
     card.addEventListener('click', () => toReel(list.indexOf(reel), scrubId === reel.id ? scrubJ : null));
     card.addEventListener('pointermove', (e) => scrub(reel, card, e));
     card.addEventListener('pointerenter', (e) => {
@@ -2173,13 +2181,22 @@ const Sinsta = (() => {
       card.want = src;
       // A card already showing a picture keeps it until the next one is in
       // (or fails), as scrubbing would otherwise flash the black of
-      // .sv-peek-wait between stories.
+      // .sv-peek-wait between stories: behind the next, which comes in over
+      // it as it loads, blurry then sharp (Instagram's are progressive
+      // JPEGs). From or to the profile picture, drawn blurred, only once in.
       if (!img.getAttribute('src') || card.classList.contains('sv-peek-wait')) put();
-      else {
+      else if (pic || card.classList.contains('sv-peek-pic')) {
         const next = new Image();
         next.src = src;
         if (next.complete) put();
         else next.decode().catch(() => {}).then(put);
+      } else {
+        const shown = img.complete && img.naturalWidth ? img.currentSrc : card.behind;
+        img.src = src;
+        if (shown && !img.complete) {
+          card.behind = shown;
+          img.style.backgroundImage = `url(${JSON.stringify(shown)})`;
+        }
       }
     }
     // A dot per story: the one it shows white, the rest pink while unwatched
@@ -2834,13 +2851,26 @@ const Sinsta = (() => {
     } else {
       const reveal = () => {
         if (my !== token) return;
+        clearTimeout(early);
         mediaBox.append(node);
         ready();
       };
+      // Still loading after a moment (a slow network), it goes in anyway,
+      // over the story before, which shows until it is drawn: Instagram's
+      // photos are progressive JPEGs, coming in blurry, then sharp. Only
+      // then, so on a fast network it is drawn once, decoded, with the
+      // carousel long since still.
+      const early = setTimeout(() => {
+        if (my === token && !shown && !node.complete) mediaBox.append(node);
+      }, EARLY_MS);
       const painted = () => (node.decode ? node.decode() : Promise.resolve()).then(reveal, reveal);
       node.onload = painted;
-      node.onerror = broken;
-      if (node.complete) (node.naturalWidth ? painted : broken)();
+      node.onerror = () => {
+        clearTimeout(early);
+        if (node.parentNode === mediaBox) node.remove();
+        broken();
+      };
+      if (node.complete) (node.naturalWidth ? painted : node.onerror)();
     }
   }
 

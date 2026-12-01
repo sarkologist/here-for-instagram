@@ -312,7 +312,7 @@ test('A link to stories there are none of is left to Instagram', async () => {
   assert.equal(await where(), '/stories/nostory/');
 });
 
-test('Scrubbing a side card to a story whose picture isn\'t in yet keeps the one showing until it is', async () => {
+test('Scrubbing a side card to a story whose picture isn\'t in yet keeps the one showing behind it until it is', async () => {
   await freshContext();
   await logIn('111');
   const dan = reel('6', 'dan', { ago: 900 });
@@ -346,10 +346,47 @@ test('Scrubbing a side card to a story whose picture isn\'t in yet keeps the one
   await page.mouse.move(a + (b - a) * 0.5, y); // the second story
   await page.waitForFunction((s) => document.querySelector(`${s} .sv-peek-img`).getAttribute('src').endsWith('6002.jpg'), card);
   await page.mouse.move(b - 2, y); // the third, not in yet
-  await page.waitForTimeout(300);
-  assert.match(await page.evaluate(src, card), /6002\.jpg$/);
-  letGo();
+  // It goes in as it loads (blurry first, a progressive JPEG), with the
+  // second behind it until it is in.
+  const behind = (s) => document.querySelector(`${s} .sv-peek-img`).style.backgroundImage;
   await page.waitForFunction((s) => document.querySelector(`${s} .sv-peek-img`).getAttribute('src').endsWith('6003.jpg'), card);
+  assert.match(await page.evaluate(behind, card), /6002\.jpg/);
+  await page.waitForTimeout(300);
+  assert.match(await page.evaluate(behind, card), /6002\.jpg/);
+  letGo();
+  await page.waitForFunction((s) => !document.querySelector(`${s} .sv-peek-img`).style.backgroundImage, card);
+});
+
+test('A story photo slow to load goes on stage as it loads, over the story before, which stays under it until it is in', async () => {
+  await freshContext();
+  await logIn('111');
+  const dan = reel('6', 'dan', { ago: 900 });
+  dan.items.push({ ...dan.items[0], pk: '6002', id: '6002', image_versions2: { candidates: [{ width: 1080, height: 1920, url: `${ORIGIN}/test/pic/6002.jpg` }] } });
+  accounts['111'].tray = [dan];
+  accounts['111'].favourites = [];
+  // Every picture a real one; dan's second held back until let go.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/test/pic/**', async (route) => {
+    if (route.request().url().endsWith('/6002.jpg')) await held;
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  assert.deepEqual(await row('following'), ['dan']);
+  await page.click('.sinsta-story');
+  const onStage = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-viewer .sv-media > img')].map((i) => i.getAttribute('src').split('/').pop()));
+  await page.waitForFunction(() => document.querySelector('#sinsta-viewer .sv-media > img')?.complete);
+  assert.deepEqual(await onStage(), ['6001.jpg']);
+  await page.keyboard.press('ArrowRight');
+  // At first, the story before alone (a fast network's photo goes on once
+  // decoded, drawn once); after a moment, the slow one over it.
+  await page.waitForTimeout(200);
+  assert.deepEqual(await onStage(), ['6001.jpg']);
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-viewer .sv-media > img').length === 2);
+  assert.deepEqual(await onStage(), ['6001.jpg', '6002.jpg']);
+  letGo();
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-viewer .sv-media > img').length === 1);
+  assert.deepEqual(await onStage(), ['6002.jpg']);
 });
 
 // ---- Highlights ---------------------------------------------------------------

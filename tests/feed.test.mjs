@@ -737,7 +737,7 @@ test('Grid: tiles in columns; clicking one opens the player with the caption bes
   await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
 });
 
-test('Player: the next post\'s photo not in yet, the last one\'s stays over it until it is', async () => {
+test('Player: the next post\'s photo not in yet, it comes in over the last one\'s, which stays under it until it is', async () => {
   await freshContext(GRID);
   await logIn('111');
   accounts['111'].feeds.following = ['Ca', 'Cb', 'Cc'].map((c, i) => media(c, `u${i}`, { ago: 100 * (i + 1) }));
@@ -761,17 +761,17 @@ test('Player: the next post\'s photo not in yet, the last one\'s stays over it u
   assert.deepEqual(await tracks(), [first]);
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-reel-player .sr-track').length === 2);
-  const [b] = await tracks();
+  const [, b] = await tracks();
   await page.waitForTimeout(300);
-  assert.deepEqual(await tracks(), [b, `leaving ${first}`]);
+  assert.deepEqual(await tracks(), [`leaving ${first}`, b]);
   // On again before it's in: the first photo still shows, until the third's is in.
   await page.keyboard.press('ArrowDown');
-  await page.waitForFunction((b) => document.querySelector('#sinsta-reel-player .sr-track img').getAttribute('src').split('/').pop() !== b, b);
-  const [c] = await tracks();
-  assert.deepEqual(await tracks(), [c, `leaving ${first}`]);
+  await page.waitForFunction((b) => document.querySelector('#sinsta-reel-player .sr-track:not(.sr-leaving) img').getAttribute('src').split('/').pop() !== b, b);
+  const [, c] = await tracks();
+  assert.deepEqual(await tracks(), [`leaving ${first}`, c]);
   gate(b).go();
   await page.waitForTimeout(300);
-  assert.deepEqual(await tracks(), [c, `leaving ${first}`]);
+  assert.deepEqual(await tracks(), [`leaving ${first}`, c]);
   gate(c).go();
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-reel-player .sr-track').length === 1);
   assert.deepEqual(await tracks(), [c]);
