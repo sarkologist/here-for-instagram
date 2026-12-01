@@ -278,13 +278,15 @@
 
   // Whether a post belongs in the view. Following leaves out favourites, who
   // have their own view; Algo keeps only posts from accounts you don't follow
-  // (Instagram's suggestions). Ads go everywhere.
+  // (Instagram's suggestions). Ads go nowhere. An account followed or
+  // unfollowed from its profile card since the page loaded goes by that.
   function belongs(view, it) {
     if (it.ad) return false;
     const h = home();
-    if (view === 'following') return !(h && h.favNames.has(it.username));
-    if (view === 'favorites') return !(h && h.unfavved.has(it.username));
-    if (view === 'algo') return it.following === false;
+    const now = h && h.followed ? h.followed.get(it.username) : undefined;
+    if (view === 'following') return now !== false && !(h && h.favNames.has(it.username));
+    if (view === 'favorites') return now !== false && !(h && h.unfavved.has(it.username));
+    if (view === 'algo') return it.following === false && now !== true;
     return true;
   }
 

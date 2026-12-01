@@ -558,7 +558,7 @@ test('Profile card: shows with the card\'s three while the grid is on its way, t
   assert.deepEqual(late.box, early.box); // in place, the same size
 });
 
-test('Profile card: Following asks before unfollowing; Follow follows', async () => {
+test('Profile card: Following asks before unfollowing; Follow follows; the grid follows suit', async () => {
   await open('following', LIST);
   await posts();
   const hoverAlice = async () => {
@@ -591,13 +591,40 @@ test('Profile card: Following asks before unfollowing; Follow follows', async ()
   await page.click('.sinsta-confirm-yes');
   for (let i = 0; i < 100 && !followCalls.length; i++) await page.waitForTimeout(50);
   assert.deepEqual(followCalls, [{ kind: 'unfollow', id: 'u-alice' }]);
-  await hoverAlice();
-  assert.deepEqual(await row(), { button: 'Follow', star: false, followers: '65.6K' });
+  // Her posts leave Following at once, without waiting on the feed to reload.
+  await page.waitForFunction(() => ![...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].some((a) => a.textContent === 'alice'));
+  assert.deepEqual(await posts(), ['carol']);
 
+  // In Algo, following a suggested account takes its posts out.
+  await page.click('#sinsta-bar a.sinsta-tab[href="/"]');
+  await page.waitForFunction(() => [...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].map((a) => a.textContent).join() === 'stranger,other');
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.waitForSelector('.sinsta-card .sinsta-card-follow:not(:disabled)');
+  assert.deepEqual(await row(), { button: 'Follow', star: false, followers: '65.6K' });
   await page.click('.sinsta-card .sinsta-card-follow');
   await page.waitForFunction(() => document.querySelector('.sinsta-card .sinsta-card-follow')?.textContent === 'Following');
-  assert.deepEqual(followCalls.at(-1), { kind: 'follow', id: 'u-alice' });
+  assert.deepEqual(followCalls.at(-1), { kind: 'follow', id: 'u-stranger' });
   assert.ok(await page.$('.sinsta-card .sinsta-fav'));
+  await page.mouse.move(5, 890);
+  await page.waitForFunction(() => [...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].map((a) => a.textContent).join() === 'other');
+});
+
+test('Profile card: unfollowing a favourite takes them out of Favourites', async () => {
+  await freshContext(LIST);
+  await logIn('111');
+  feeds111();
+  // Her posts under the id the favourites list knows her by.
+  for (const m of accounts['111'].feeds.favorites) m.user.pk = '3';
+  await page.goto(`${ORIGIN}/?variant=favorites`);
+  assert.deepEqual(await posts(), ['fav_of_a']);
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.waitForSelector('.sinsta-card .sinsta-card-follow:not(:disabled)');
+  await page.click('.sinsta-card .sinsta-card-follow');
+  await page.click('.sinsta-confirm-yes');
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-post'));
+  assert.deepEqual(followCalls, [{ kind: 'unfollow', id: '3' }]);
 });
 
 test('Save: the button saves a post and opens your collections; one of them or a new one takes it too', async () => {

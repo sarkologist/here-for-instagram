@@ -134,8 +134,9 @@
   // Whether a post belongs in another view (or nowhere, for ads).
   function excluded(article, view) {
     const kind = postKind(article);
-    if (view === 'algo') return kind !== 'suggested';
-    if (kind !== 'followed') return true;
+    const now = followed.get(author(article));
+    if (view === 'algo') return kind !== 'suggested' || now === true;
+    if (kind !== 'followed' || now === false) return true;
     if (view === 'following') return favNames.has(author(article));
     return unfavved.size > 0 && unfavved.has(author(article));
   }
@@ -383,9 +384,16 @@
       .map((u) => `[href="/${u}/"]`));
   }
 
+  // Accounts followed (true) or unfollowed (false) from a profile card since
+  // the page loaded. Instagram's feeds keep their posts as they were until
+  // they reload: Following and Favourites drop the unfollowed, Algo the
+  // followed.
+  const followed = new Map();
+  const unfollowed = () => [...followed].filter(([, on]) => !on).map(([u]) => u);
+
   // Following leaves out favourites, who have their own view.
   const favStyle = el('style', {});
-  const buildFavCss = () => setAuthorCss(favStyle, 'data-sinsta-following', favNames);
+  const buildFavCss = () => setAuthorCss(favStyle, 'data-sinsta-following', [...favNames, ...unfollowed()]);
 
   // Accounts removed from Favourites since the page loaded. Instagram's
   // Favourites feed keeps their posts until it reloads, so hide them here.
@@ -1567,6 +1575,17 @@
       if (c.youFollow !== now.following && c.followers != null) c.followers += now.following ? 1 : -1;
       c.youFollow = now.following;
       c.requested = now.requested;
+      followed.set(c.username, now.following);
+      // Only accounts you follow can be favourites.
+      if (!now.following && favNames.has(c.username)) {
+        if (favIds) favIds.delete(String(c.id));
+        favNames.delete(c.username);
+        unfavved.add(c.username);
+        buildUnfavCss();
+        favReelsAt = 0;
+      }
+      buildFavCss();
+      changed();
     }
     redrawCard(c);
     if (!now) cardNote(c, on ? "Couldn't follow. Try again." : "Couldn't unfollow. Try again.");
@@ -1831,6 +1850,7 @@
     slot,
     favNames,
     unfavved,
+    followed,
     hideSeen: () => !!(prefs.hideSeen && seen),
     // Seen before this visit started.
     seenBefore(code) {
