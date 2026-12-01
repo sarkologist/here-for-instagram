@@ -322,7 +322,7 @@ test('Scrubbing a side card to a story whose picture isn\'t in yet keeps the one
   accounts['111'].tray = [reel('2', 'carol', { ago: 600 }), dan];
   accounts['111'].favourites = [];
   // Every picture a real one; dan's last held back until let go.
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=' /* 16px grey */, 'base64');
   let letGo;
   const held = new Promise((r) => { letGo = r; });
   await page.route('**/test/pic/**', async (route) => {
@@ -348,13 +348,17 @@ test('Scrubbing a side card to a story whose picture isn\'t in yet keeps the one
   await page.mouse.move(b - 2, y); // the third, not in yet
   // It goes in as it loads (blurry first, a progressive JPEG), with the
   // second behind it until it is in.
-  const behind = (s) => document.querySelector(`${s} .sv-peek-img`).style.backgroundImage;
+  // A copy drawn from it, not loaded again: what is behind is painted.
+  const behind = (s) => {
+    const c = document.querySelector(`${s} canvas.sr-still`);
+    return c && c.nextElementSibling?.classList.contains('sv-peek-img') && [...c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data].join();
+  };
   await page.waitForFunction((s) => document.querySelector(`${s} .sv-peek-img`).getAttribute('src').endsWith('6003.jpg'), card);
-  assert.match(await page.evaluate(behind, card), /6002\.jpg/);
+  assert.equal(await page.evaluate(behind, card), '128,128,128,255');
   await page.waitForTimeout(300);
-  assert.match(await page.evaluate(behind, card), /6002\.jpg/);
+  assert.equal(await page.evaluate(behind, card), '128,128,128,255');
   letGo();
-  await page.waitForFunction((s) => !document.querySelector(`${s} .sv-peek-img`).style.backgroundImage, card);
+  await page.waitForFunction((s) => !document.querySelector(`${s} canvas`), card);
 });
 
 test('A story photo slow to load goes on stage as it loads, over the story before, which stays under it until it is in', async () => {

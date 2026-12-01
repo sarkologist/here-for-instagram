@@ -326,13 +326,18 @@ test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing beh
   await page.mouse.move(box.x + box.width - 2, y); // the third, not in yet
   // It goes in at once, as it loads (a progressive JPEG shows blurry
   // first), with the second photo behind it until it is in.
-  const behind = () => page.evaluate((s) => document.querySelector(`${s} .sf-track`).children[2].style.backgroundImage, tile);
+  // A copy drawn from the one showing, not loaded again: what is behind is
+  // painted (the stand-in photos are grey).
+  const behind = () => page.evaluate((s) => {
+    const c = document.querySelector(`${s} .sf-track`).children[2].querySelector('canvas.sr-still');
+    return c && c.nextElementSibling?.tagName === 'IMG' && [...c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data].join();
+  }, tile);
   await page.waitForFunction((s) => { const t = document.querySelector(`${s} .sf-track`); return Math.round(t.scrollLeft / t.clientWidth) === 2; }, tile);
-  assert.match(await behind(), /Ccarol1-1\.jpg/);
+  assert.equal(await behind(), '128,128,128,255');
   await page.waitForTimeout(300);
-  assert.match(await behind(), /Ccarol1-1\.jpg/);
+  assert.equal(await behind(), '128,128,128,255');
   letGo();
-  await page.waitForFunction((s) => !document.querySelector(`${s} .sf-track`).children[2].style.backgroundImage, tile);
+  await page.waitForFunction((s) => !document.querySelector(`${s} .sf-track canvas`), tile);
 });
 
 test('Grid: a hovered video tile plays its video at once', async () => {

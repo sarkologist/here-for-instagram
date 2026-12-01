@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor, ago,
+    go, nav, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor, ago,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -635,28 +635,32 @@
     t.scrollLeft = j * t.clientWidth;
   });
 
-  const behind = new WeakMap(); // cell -> the picture put behind its photo
+  const behind = new WeakMap(); // cell -> a still of the picture put behind its photo
 
-  // The picture cell `c` shows: its photo once in, else what is behind it.
-  function drawn(c) {
+  // What cell `c` shows: its photo once in, else what is behind it.
+  function shownIn(c) {
     const img = c.querySelector('img');
-    return img && img.complete && img.naturalWidth ? img.currentSrc : behind.get(c);
+    return img && img.complete && img.naturalWidth ? img : behind.get(c);
   }
 
   // Puts what cell `from` shows behind cell `c`, until its photo `img` is in.
   function putBehind(c, img, from) {
-    const src = drawn(from);
-    if (!src || src === behind.get(c)) return;
-    if (!behind.has(c)) {
+    const src = shownIn(from);
+    if (!src) return;
+    const still = stillOf(src, c);
+    const was = behind.get(c);
+    if (was) was.replaceWith(still);
+    else {
+      c.prepend(still);
       const clear = () => {
+        const s = behind.get(c);
+        if (s) s.remove();
         behind.delete(c);
-        c.style.backgroundImage = '';
       };
       img.addEventListener('load', clear, { once: true });
       img.addEventListener('error', clear, { once: true });
     }
-    behind.set(c, src);
-    c.style.backgroundImage = `url(${JSON.stringify(src)})`;
+    behind.set(c, still);
   }
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
