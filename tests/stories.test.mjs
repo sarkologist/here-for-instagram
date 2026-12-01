@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, reel, videoReel, highlight, storyViewers, page, freshContext, logIn, settled } from './stand-in.mjs';
+import { ORIGIN, accounts, reel, videoReel, highlight, storyViewers, page, freshContext, logIn, settled, requestLog } from './stand-in.mjs';
 
 // The usernames in the stories row once it has settled, watched ones marked.
 async function row(view) {
@@ -456,4 +456,33 @@ test('A highlight the query answers with no stories goes to Instagram\'s viewer'
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-viewer')), false);
   assert.equal(await where(), '/stories/highlights/73/');
+});
+
+// The row's stories reload every minute or so, also while the viewer is
+// open; what comes back may not know yet about the stories just watched.
+test('Watched accounts show as watched on closing the viewer, though the row reloaded meanwhile', async () => {
+  await freshContext();
+  await logIn('111');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=' /* 16px grey */, 'base64');
+  await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png }));
+  assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
+  await page.click('.sinsta-story');
+  await page.locator('#sinsta-viewer .sv-user', { hasText: 'carol' }).waitFor();
+  await page.waitForSelector('#sinsta-viewer:not(.sv-loading)');
+  // Ten minutes on: the tray reloads, from before carol's story was marked
+  // (the stand-in never takes the marks in).
+  const trays = () => requestLog.filter((r) => r.path === '/api/v1/feed/reels_tray/').length;
+  const before = trays();
+  await page.evaluate(() => {
+    const real = Date.now;
+    Date.now = () => real() + 600000;
+    document.body.append(document.createElement('div'));
+  });
+  await settled(() => trays() > before, 3000);
+  assert.ok(trays() > before, 'the tray reloaded');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  const now = await settled(() => page.evaluate(() => [...document.querySelectorAll('.sinsta-story')]
+    .map((a) => a.title + (a.classList.contains('sinsta-seen') ? ' (watched)' : ''))), 3000);
+  assert.deepEqual(now, ['carol (watched)', 'alice (watched)']);
 });

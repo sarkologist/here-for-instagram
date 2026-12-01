@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
+  const { api, go, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -599,12 +599,14 @@
 
   function trayReel(r) {
     if (!r.user || !r.user.username || r.muted) return null;
+    const id = String(r.user.pk_id || r.user.pk || r.id);
+    const seenAt = Math.max(r.seen || 0, seenUpTo(id));
     return {
-      id: String(r.user.pk_id || r.user.pk || r.id),
+      id,
       username: r.user.username,
       pic: r.user.profile_pic_url,
-      unseen: r.latest_reel_media > (r.seen || 0),
-      seenAt: r.seen || 0,
+      unseen: r.latest_reel_media > seenAt,
+      seenAt,
       latest: r.latest_reel_media || 0,
     };
   }
@@ -754,11 +756,7 @@
     e.stopPropagation();
     if (a.dataset.reel) {
       const index = shownReels.findIndex((r) => r.id === a.dataset.reel);
-      const onClose = () => {
-        rememberSeenReels(shownReels);
-        schedule();
-      };
-      if (index >= 0) openViewer(shownReels, index, { onClose });
+      if (index >= 0) openViewer(shownReels, index, { onClose: schedule });
       return;
     }
     const href = a.getAttribute('href');
@@ -811,12 +809,21 @@
       const notFav = (r) => !favIds || !favIds.has(r.id);
       source = reels.filter(notFav).concat(rememberedReels(reels).filter(notFav));
     }
+    // Watched in the viewer since these were fetched: the row reloads while
+    // it is open, with what Instagram knew before.
+    for (const r of source) {
+      const at = seenUpTo(r.id);
+      if (at <= r.seenAt) continue;
+      r.seenAt = at;
+      if (r.latest <= at) r.unseen = false;
+    }
     const newest = (a, b) => b.latest - a.latest;
     const list = [...source.filter((r) => r.unseen).sort(newest), ...source.filter((r) => !r.unseen).sort(newest)];
     const key = view + '|' + list.map((r) => r.id + (r.unseen ? 'u' : 's')).join(',');
     if (key === rendered) return;
     rendered = key;
     shownReels = list;
+    rememberSeenReels(list); // watched ones, should the tray drop them
     stories.hidden = list.length === 0;
     stories.replaceChildren(...list.map((r) => {
       const item = el('a', {
