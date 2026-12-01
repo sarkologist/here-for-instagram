@@ -326,13 +326,18 @@ test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing beh
   await page.mouse.move(box.x + box.width - 2, y); // the third, not in yet
   // It goes in at once, as it loads (a progressive JPEG shows blurry
   // first), with the second photo behind it until it is in.
-  const behind = () => page.evaluate((s) => document.querySelector(`${s} .sf-track`).children[2].style.backgroundImage, tile);
+  // A copy drawn from the one showing, not loaded again: what is behind is
+  // painted (the stand-in photos are grey).
+  const behind = () => page.evaluate((s) => {
+    const c = document.querySelector(`${s} .sf-track`).children[2].querySelector('canvas.sr-still');
+    return c && c.nextElementSibling?.tagName === 'IMG' && [...c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data].join();
+  }, tile);
   await page.waitForFunction((s) => { const t = document.querySelector(`${s} .sf-track`); return Math.round(t.scrollLeft / t.clientWidth) === 2; }, tile);
-  assert.match(await behind(), /Ccarol1-1\.jpg/);
+  assert.equal(await behind(), '128,128,128,255');
   await page.waitForTimeout(300);
-  assert.match(await behind(), /Ccarol1-1\.jpg/);
+  assert.equal(await behind(), '128,128,128,255');
   letGo();
-  await page.waitForFunction((s) => !document.querySelector(`${s} .sf-track`).children[2].style.backgroundImage, tile);
+  await page.waitForFunction((s) => !document.querySelector(`${s} .sf-track canvas`), tile);
 });
 
 test('Grid: a hovered video tile plays its video at once', async () => {
@@ -558,7 +563,7 @@ test('Profile card: shows with the card\'s three while the grid is on its way, t
   assert.deepEqual(late.box, early.box); // in place, the same size
 });
 
-test('Profile card: Following asks before unfollowing; Follow follows', async () => {
+test('Profile card: Following asks before unfollowing; Follow follows; the grid follows suit', async () => {
   await open('following', LIST);
   await posts();
   const hoverAlice = async () => {
@@ -591,13 +596,71 @@ test('Profile card: Following asks before unfollowing; Follow follows', async ()
   await page.click('.sinsta-confirm-yes');
   for (let i = 0; i < 100 && !followCalls.length; i++) await page.waitForTimeout(50);
   assert.deepEqual(followCalls, [{ kind: 'unfollow', id: 'u-alice' }]);
-  await hoverAlice();
-  assert.deepEqual(await row(), { button: 'Follow', star: false, followers: '65.6K' });
+  // Her posts leave Following at once, without waiting on the feed to reload.
+  await page.waitForFunction(() => ![...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].some((a) => a.textContent === 'alice'));
+  assert.deepEqual(await posts(), ['carol']);
 
+  // In Algo, following a suggested account takes its posts out.
+  await page.click('#sinsta-bar a.sinsta-tab[href="/"]');
+  await page.waitForFunction(() => [...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].map((a) => a.textContent).join() === 'stranger,other');
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.waitForSelector('.sinsta-card .sinsta-card-follow:not(:disabled)');
+  assert.deepEqual(await row(), { button: 'Follow', star: false, followers: '65.6K' });
   await page.click('.sinsta-card .sinsta-card-follow');
   await page.waitForFunction(() => document.querySelector('.sinsta-card .sinsta-card-follow')?.textContent === 'Following');
-  assert.deepEqual(followCalls.at(-1), { kind: 'follow', id: 'u-alice' });
+  assert.deepEqual(followCalls.at(-1), { kind: 'follow', id: 'u-stranger' });
   assert.ok(await page.$('.sinsta-card .sinsta-fav'));
+  await page.mouse.move(5, 890);
+  await page.waitForFunction(() => [...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].map((a) => a.textContent).join() === 'other');
+});
+
+test('Profile card: unfollowing a favourite takes them out of Favourites', async () => {
+  await freshContext(LIST);
+  await logIn('111');
+  feeds111();
+  // Her posts under the id the favourites list knows her by.
+  for (const m of accounts['111'].feeds.favorites) m.user.pk = '3';
+  await page.goto(`${ORIGIN}/?variant=favorites`);
+  assert.deepEqual(await posts(), ['fav_of_a']);
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.waitForSelector('.sinsta-card .sinsta-card-follow:not(:disabled)');
+  await page.click('.sinsta-card .sinsta-card-follow');
+  await page.click('.sinsta-confirm-yes');
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-post'));
+  assert.deepEqual(followCalls, [{ kind: 'unfollow', id: '3' }]);
+});
+
+test('Profile card: unfollowing keeps the grid where it was, not back at its top', async () => {
+  for (const layout of ['grid', 'list']) {
+    await freshContext({ 'sinsta-surface': { layout, cols: { following: 3 } } });
+    await logIn('111');
+    const names = ['alice', 'carol', 'dan', 'erin'];
+    accounts['111'].feeds.following = Array.from({ length: 40 }, (_, i) => media(`Cp${i}`, names[i % 4], { ago: 100 + i }));
+    accounts['111'].feeds.favorites = [];
+    await page.goto(`${ORIGIN}/?variant=following`);
+    await page.waitForSelector('#sinsta-surface [data-pk]');
+    await page.evaluate(() => document.querySelector('#sinsta-surface').scrollTo(0, 1500));
+    await page.waitForTimeout(300);
+    // The posts on screen, top first: [pk, top, username].
+    const onScreen = () => page.evaluate((name) => [...document.querySelectorAll('#sinsta-surface [data-pk]')]
+      .map((n) => [n.dataset.pk, Math.round(n.getBoundingClientRect().top), n.querySelector(name)?.textContent, n.getBoundingClientRect().bottom])
+      .filter(([, top, , bottom]) => bottom > 0 && top < innerHeight)
+      .sort((a, b) => a[1] - b[1]), layout === 'grid' ? '.sf-tuser' : '.sf-user');
+    const [pk, , user] = (await onScreen()).find(([, top]) => top > 0 && top < 600);
+    await page.hover(`#sinsta-surface [data-pk="${pk}"]`);
+    await page.hover(`#sinsta-surface [data-pk="${pk}"] ${layout === 'grid' ? '.sf-tuser' : '.sf-user'}`);
+    await page.waitForSelector('.sinsta-card .sinsta-card-follow:not(:disabled)');
+    const before = await onScreen();
+    await page.click('.sinsta-card .sinsta-card-follow');
+    await page.click('.sinsta-confirm-yes');
+    await page.waitForFunction((pk) => !document.querySelector(`#sinsta-surface [data-pk="${pk}"]`), pk);
+    // The first post on screen that's still drawn is where it was.
+    const [kept, top] = before.find(([, , u]) => u !== user);
+    const now = await onScreen();
+    assert.equal(now.find(([p]) => p === kept)?.[1], top, layout);
+  }
 });
 
 test('Save: the button saves a post and opens your collections; one of them or a new one takes it too', async () => {

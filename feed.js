@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor, ago,
+    go, nav, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor, ago,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -278,13 +278,15 @@
 
   // Whether a post belongs in the view. Following leaves out favourites, who
   // have their own view; Algo keeps only posts from accounts you don't follow
-  // (Instagram's suggestions). Ads go everywhere.
+  // (Instagram's suggestions). Ads go nowhere. An account followed or
+  // unfollowed from its profile card since the page loaded goes by that.
   function belongs(view, it) {
     if (it.ad) return false;
     const h = home();
-    if (view === 'following') return !(h && h.favNames.has(it.username));
-    if (view === 'favorites') return !(h && h.unfavved.has(it.username));
-    if (view === 'algo') return it.following === false;
+    const now = h && h.followed ? h.followed.get(it.username) : undefined;
+    if (view === 'following') return now !== false && !(h && h.favNames.has(it.username));
+    if (view === 'favorites') return now !== false && !(h && h.unfavved.has(it.username));
+    if (view === 'algo') return it.following === false && now !== true;
     return true;
   }
 
@@ -633,28 +635,32 @@
     t.scrollLeft = j * t.clientWidth;
   });
 
-  const behind = new WeakMap(); // cell -> the picture put behind its photo
+  const behind = new WeakMap(); // cell -> a still of the picture put behind its photo
 
-  // The picture cell `c` shows: its photo once in, else what is behind it.
-  function drawn(c) {
+  // What cell `c` shows: its photo once in, else what is behind it.
+  function shownIn(c) {
     const img = c.querySelector('img');
-    return img && img.complete && img.naturalWidth ? img.currentSrc : behind.get(c);
+    return img && img.complete && img.naturalWidth ? img : behind.get(c);
   }
 
   // Puts what cell `from` shows behind cell `c`, until its photo `img` is in.
   function putBehind(c, img, from) {
-    const src = drawn(from);
-    if (!src || src === behind.get(c)) return;
-    if (!behind.has(c)) {
+    const src = shownIn(from);
+    if (!src) return;
+    const still = stillOf(src, c);
+    const was = behind.get(c);
+    if (was) was.replaceWith(still);
+    else {
+      c.prepend(still);
       const clear = () => {
+        const s = behind.get(c);
+        if (s) s.remove();
         behind.delete(c);
-        c.style.backgroundImage = '';
       };
       img.addEventListener('load', clear, { once: true });
       img.addEventListener('error', clear, { once: true });
     }
-    behind.set(c, src);
-    c.style.backgroundImage = `url(${JSON.stringify(src)})`;
+    behind.set(c, still);
   }
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
@@ -728,11 +734,14 @@
     const list = f.items.filter((it) => visible(cur, it));
     const key = `${cur}|${prefs.layout}|${cols()}|${list.map((it) => it.pk).join(',')}`;
     if (!force && key === shownKey) return;
+    const same = !force && shownKey && shownKey.startsWith(`${cur}|${prefs.layout}|${cols()}|`);
     // Posts only added at the end: append them rather than redrawing.
-    const grows = !force && shownKey && shownKey.startsWith(`${cur}|${prefs.layout}|${cols()}|`)
-      && list.length > shown.length && shown.every((it, i) => list[i] === it);
+    const grows = same && list.length > shown.length && shown.every((it, i) => list[i] === it);
     const fresh = grows ? list.slice(shown.length) : list;
     shownKey = key;
+    // Posts gone from the view (an account unfollowed, a favourite removed,
+    // seen ones hidden) redraw it where it was, not at its top.
+    const held = same && !grows ? holdPlace() : null;
     if (!grows) {
       stopPreview();
       for (const art of content.querySelectorAll('.sf-post')) {
@@ -761,6 +770,26 @@
       content.append(art);
       listWatch.observe(art);
     }
+    if (held) held();
+  }
+
+  // Where the posts on screen are; the function it returns scrolls the first
+  // of them still drawn back to where it was.
+  function holdPlace() {
+    const box = viewBox();
+    const marks = [...content.querySelectorAll('[data-pk]')]
+      .map((n) => ({ pk: n.dataset.pk, top: n.getBoundingClientRect().top, bottom: n.getBoundingClientRect().bottom }))
+      .filter((m) => m.bottom > box.top && m.top < box.bottom)
+      .sort((a, b) => a.top - b.top);
+    const at = inline() ? window.scrollY : root.scrollTop;
+    return () => {
+      const m = marks.find((x) => nodeOf(x.pk));
+      const by = m ? nodeOf(m.pk).getBoundingClientRect().top - m.top : 0;
+      const to = (inline() ? window.scrollY : root.scrollTop) + by;
+      // (Nothing left of what showed: stay as far down as before.)
+      if (inline()) window.scrollTo(0, m ? to : at);
+      else root.scrollTop = m ? to : at;
+    };
   }
 
   // What of the page shows the view: the surface, or (inline) the window.

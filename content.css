@@ -791,8 +791,6 @@ html[data-sinsta-surface] main video {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* The picture before, while the next loads (fillPeek); none otherwise. */
-  background: center / cover no-repeat;
 }
 
 /* Stories not loaded yet: the profile picture, blurred to fill the card. */
@@ -1567,6 +1565,14 @@ html[data-sinsta-surface] {
   outline-offset: 2px;
 }
 
+/* The picture before, behind one still loading (stillOf, in stories.js). */
+.sr-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .sf-cell > img,
 .sr-preview {
   position: absolute;
@@ -1823,8 +1829,6 @@ html[data-sinsta-surface] {
   position: relative;
   flex: 0 0 100%;
   scroll-snap-align: start;
-  /* What a scrub put behind a photo not yet in (feed.js, putBehind). */
-  background: center / cover no-repeat;
 }
 
 .sf-head,

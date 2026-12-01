@@ -1154,6 +1154,25 @@ const Sinsta = (() => {
   // don't find it (one extension paired ours with Instagram's hidden player,
   // clipped its bottom and re-routed its clicks). Returns the video; style and
   // place its host, from hostOf().
+  // A copy of what `src` (a picture, or such a copy) shows, cropped to fill
+  // `box` as object-fit: cover does, to go behind a picture still loading.
+  // Drawn now from what is already decoded: nothing to load, where a CSS
+  // background or a second <img> of the same URL may load it again (as
+  // with DevTools' Disable Cache), showing nothing meanwhile.
+  function stillOf(src, box) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(box.offsetWidth * dpr));
+    const h = Math.max(1, Math.round(box.offsetHeight * dpr));
+    const c = el('canvas', { className: 'sr-still', width: w, height: h });
+    const sw = src.naturalWidth || src.width;
+    const sh = src.naturalHeight || src.height;
+    const k = Math.max(w / sw, h / sh);
+    try {
+      c.getContext('2d').drawImage(src, (w - sw * k) / 2, (h - sh * k) / 2, sw * k, sh * k);
+    } catch {}
+    return c;
+  }
+
   function shadowVideo(props, fit) {
     const host = el('div');
     const v = el('video', props);
@@ -2127,8 +2146,8 @@ const Sinsta = (() => {
     img.addEventListener('load', () => card.classList.remove('sv-peek-wait'));
     // What it showed before, behind its picture until that is in (fillPeek).
     const clearBehind = () => {
+      if (card.behind) card.behind.remove();
       card.behind = null;
-      img.style.backgroundImage = '';
     };
     img.addEventListener('load', clearBehind);
     img.addEventListener('error', clearBehind);
@@ -2191,11 +2210,13 @@ const Sinsta = (() => {
         if (next.complete) put();
         else next.decode().catch(() => {}).then(put);
       } else {
-        const shown = img.complete && img.naturalWidth ? img.currentSrc : card.behind;
+        const shown = img.complete && img.naturalWidth ? img : card.behind;
+        const still = shown && stillOf(shown, img);
         img.src = src;
-        if (shown && !img.complete) {
-          card.behind = shown;
-          img.style.backgroundImage = `url(${JSON.stringify(shown)})`;
+        if (still && !img.complete) {
+          if (card.behind) card.behind.replaceWith(still);
+          else img.before(still);
+          card.behind = still;
         }
       }
     }
@@ -3030,7 +3051,7 @@ const Sinsta = (() => {
   });
 
   return {
-    api, go, nav, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, go, nav, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     mark, userIds, lookUpId, userCard, ago, allowBackground, heldBack,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
