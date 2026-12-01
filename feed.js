@@ -622,26 +622,40 @@
     }
     const r = node.getBoundingClientRect();
     const j = Math.min(it.slides.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * it.slides.length)));
-    scrub.want = j;
     if (j === cellAt(t)) return;
     nearCells(node, true);
-    // A photo not in yet would show the empty tile, a flash of grey: the
-    // one showing stays until it is (or fails), unless the pointer has
-    // moved on by then.
+    // A photo not in yet goes in over the one showing, which stays behind
+    // it until it is (or fails): Instagram's photos are progressive JPEGs,
+    // so it comes in blurry, then sharp, over the last one rather than over
+    // the empty tile.
     const img = t.children[j].querySelector('img');
-    const go = () => {
-      if (scrub && scrub.node === node && scrub.want === j) t.scrollLeft = j * t.clientWidth;
-    };
-    if (!img || img.complete) go();
-    else if (!awaited.has(img)) {
-      awaited.add(img);
-      img.decode().catch(() => {}).then(() => {
-        awaited.delete(img);
-        go();
-      });
-    }
+    if (img && !img.complete) putBehind(t.children[j], img, t.children[cellAt(t)]);
+    t.scrollLeft = j * t.clientWidth;
   });
-  const awaited = new WeakSet(); // photos a scrub waits on
+
+  const behind = new WeakMap(); // cell -> the picture put behind its photo
+
+  // The picture cell `c` shows: its photo once in, else what is behind it.
+  function drawn(c) {
+    const img = c.querySelector('img');
+    return img && img.complete && img.naturalWidth ? img.currentSrc : behind.get(c);
+  }
+
+  // Puts what cell `from` shows behind cell `c`, until its photo `img` is in.
+  function putBehind(c, img, from) {
+    const src = drawn(from);
+    if (!src || src === behind.get(c)) return;
+    if (!behind.has(c)) {
+      const clear = () => {
+        behind.delete(c);
+        c.style.backgroundImage = '';
+      };
+      img.addEventListener('load', clear, { once: true });
+      img.addEventListener('error', clear, { once: true });
+    }
+    behind.set(c, src);
+    c.style.backgroundImage = `url(${JSON.stringify(src)})`;
+  }
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
   content.addEventListener('wheel', (e) => {

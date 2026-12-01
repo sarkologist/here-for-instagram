@@ -1821,6 +1821,8 @@ html[data-sinsta-surface] {
   position: relative;
   flex: 0 0 100%;
   scroll-snap-align: start;
+  /* What a scrub put behind a photo not yet in (feed.js, putBehind). */
+  background: center / cover no-repeat;
 }
 
 .sf-head,
