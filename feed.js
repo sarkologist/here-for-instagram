@@ -2174,18 +2174,22 @@
   }
 
   // The post's photos in place of the last's. With `hold`, the last's stay
-  // over them until the photo it opens on is in, or its video has a frame
-  // (see letGo), rather than the stage showing black in between.
+  // under them until the photo it opens on is in, or its video has a frame
+  // (see letGo), rather than the stage showing black in between: the photo
+  // comes in over them as it loads, blurry then sharp (Instagram's are
+  // progressive JPEGs).
   let leaving = null;
   function stageTrack(it, hold) {
     // Stepping on again before the last post's photo is in, the one still
-    // held over is what shows, and stays.
+    // held under stays.
     if (!hold) dropLeaving();
     const old = leaving ? null : strack;
     if (leaving && strack) strack.remove();
+    const under = leaving || old;
     strack = trackOf(it, bigPhoto(it.slides[0]));
     strack.classList.add('sr-track');
-    stage.prepend(strack);
+    if (under) under.after(strack);
+    else stage.prepend(strack);
     strack.scrollLeft = si * strack.clientWidth;
     if (!old) return;
     if (!hold) return old.remove();
