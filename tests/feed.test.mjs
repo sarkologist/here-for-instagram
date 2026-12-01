@@ -298,16 +298,17 @@ test('Grid: a seen post\'s tile shows the mark; clicking it doesn\'t open the po
   assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-reel-player').length), 0);
 });
 
-test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing until it is', async () => {
+test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing behind it until it is', async () => {
   await freshContext(GRID);
   await logIn('111');
   feeds111();
   // Carol's last photo is held back until let go.
   let letGo;
   const held = new Promise((r) => { letGo = r; });
-  await page.route('**/test/pic/Ccarol1-2.jpg', async (route) => {
-    await held;
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  // 16px, as 1px at a 1080w srcset reads as 0 wide, as if broken.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=', 'base64');
+  await page.route('**/test/pic/**', async (route) => {
+    if (route.request().url().endsWith('/Ccarol1-2.jpg')) await held;
     route.fulfill({ contentType: 'image/png', body: png });
   });
   await page.goto(`${ORIGIN}/?variant=following`);
@@ -323,10 +324,15 @@ test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing unt
   await page.waitForFunction((s) => document.querySelector(`${s} .sf-track`).scrollLeft > 0, tile);
   assert.equal(await shown(), 1);
   await page.mouse.move(box.x + box.width - 2, y); // the third, not in yet
-  await page.waitForTimeout(300);
-  assert.equal(await shown(), 1);
-  letGo();
+  // It goes in at once, as it loads (a progressive JPEG shows blurry
+  // first), with the second photo behind it until it is in.
+  const behind = () => page.evaluate((s) => document.querySelector(`${s} .sf-track`).children[2].style.backgroundImage, tile);
   await page.waitForFunction((s) => { const t = document.querySelector(`${s} .sf-track`); return Math.round(t.scrollLeft / t.clientWidth) === 2; }, tile);
+  assert.match(await behind(), /Ccarol1-1\.jpg/);
+  await page.waitForTimeout(300);
+  assert.match(await behind(), /Ccarol1-1\.jpg/);
+  letGo();
+  await page.waitForFunction((s) => !document.querySelector(`${s} .sf-track`).children[2].style.backgroundImage, tile);
 });
 
 test('Grid: a hovered video tile plays its video at once', async () => {
