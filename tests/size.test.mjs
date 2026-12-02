@@ -31,7 +31,7 @@ function wellFormed(list, where) {
 // What ships: the scripts and styles the manifest names. Anything else the
 // manifest could ship (pages and what they load, popups, web-accessible
 // files) fails here until this reads it too, as scripts/package.mjs does.
-const UNREAD = ['page_action', 'browser_action', 'action', 'sidebar_action', 'options_ui', 'options_page', 'chrome_url_overrides', 'web_accessible_resources', 'devtools_page'];
+const UNREAD = ['page_action', 'browser_action', 'action', 'sidebar_action', 'options_ui', 'options_page', 'chrome_url_overrides', 'web_accessible_resources', 'devtools_page', 'user_scripts'];
 function shipped() {
   const m = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
   const unread = UNREAD.filter((k) => k in m);

@@ -238,12 +238,14 @@ export let page;
 
 // An exception in the extension's scripts fails a test, even when what the
 // test looks at still came out right: the one it was thrown in or, if it came
-// from async work a test left running, the next one to end.
+// from async work a test left running, the next one to end (or, after a
+// file's last test, the file).
 const pageErrors = [];
-afterEach(() => {
+const checkPageErrors = (where) => {
   const errors = pageErrors.splice(0);
-  if (errors.length) throw new Error(`page error, in this test or left over from the one before: ${errors[0].stack || errors[0]}`);
-});
+  if (errors.length) throw new Error(`page error, ${where}: ${errors[0].stack || errors[0]}`);
+};
+afterEach(() => checkPageErrors('in this test or left over from the one before'));
 
 before(async () => {
   browser = await firefox.launch();
@@ -254,6 +256,7 @@ const quiet = () => page && page.unrouteAll({ behavior: 'ignoreErrors' });
 after(async () => {
   await quiet();
   if (browser) await browser.close();
+  checkPageErrors("after this file's last test");
 });
 
 // A new browser profile. `storage`: localStorage to start with (the
