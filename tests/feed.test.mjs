@@ -1653,11 +1653,14 @@ test('Title: the view, then the post in the player, over Instagram\'s "Instagram
   await titled('Favourites • Instagram');
 });
 
-test('Title: a search says its query; a profile keeps Instagram\'s, which names it, but for the player', async () => {
+test('Title: a search says its query; a profile keeps Instagram\'s name for it after Instagram drops it; the player goes over it', async () => {
   await openSearch('#sunset');
   await titled('#sunset • Instagram');
   await openProfile();
   await page.waitForSelector('.sf-tile[href="/p/Pa2/"]');
+  await titled('alice (@alice) • Instagram photos and videos');
+  // Instagram soon says just "Instagram" again: its title for the profile stays.
+  await page.evaluate(() => { document.title = 'Instagram'; });
   await titled('alice (@alice) • Instagram photos and videos');
   await page.click('.sf-tile[href="/p/Pa2/"]');
   await playing('alice');

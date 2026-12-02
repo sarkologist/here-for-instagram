@@ -155,12 +155,13 @@
     return variant === 'following' || variant === 'favorites' ? variant : 'algo';
   }
 
-  // The tab's title for a view: null leaves it to Instagram (a profile or a
-  // post's own page, which its title names).
+  // The tab's title for a view: null leaves it to Instagram (a post's own
+  // page, which its title names).
   const VIEW_TITLES = { algo: 'Algo', following: 'Following', favorites: 'Favourites', explore: 'Explore', reels: 'Reels' };
   function viewTitle(view) {
     if (!view) return searchOnly() ? 'Search' : null;
     if (VIEW_TITLES[view]) return VIEW_TITLES[view];
+    if (view.startsWith('profile:')) return { user: view.slice(8).split('/')[0] };
     const q = view.startsWith('search:') && view.slice(7);
     return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
   }

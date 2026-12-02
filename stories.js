@@ -1152,26 +1152,35 @@ const Sinsta = (() => {
   // ---- Page title ----------------------------------------------------------
 
   // The tab's title says what's on it: the story in the viewer, else the
-  // post in the player, else the view (a tab bar's, Search, a search).
-  // Where none is ours (a profile, a post's own page) it's Instagram's own,
-  // which names the page there; where Instagram says just "Instagram", ours
-  // goes back over it each time it sets it again.
+  // post in the player, else the view (a tab bar's, Search, a search, a
+  // profile). Where none is ours (a post's own page) it's Instagram's own.
+  // Instagram names a profile, then soon says just "Instagram" again, as it
+  // does everywhere: ours goes back over it each time.
   const title = (() => {
     const layers = { story: null, player: null, view: null };
+    const named = new Map(); // username -> Instagram's title for the profile
     let theirs = null; // the title Instagram last set
     let mine = null; // the title last set here
     function apply() {
-      if (document.title !== mine) theirs = document.title;
+      if (document.title !== mine) {
+        theirs = document.title;
+        const m = theirs.match(/\(@([\w.]+)\)/);
+        if (m) named.set(m[1], theirs);
+      }
       const top = layers.story || layers.player || layers.view;
-      const want = top ? `${top} • Instagram` : theirs;
+      const want = !top ? theirs
+        : top.user ? named.get(top.user) || `@${top.user} • Instagram`
+          : `${top} • Instagram`;
       if (want === null || document.title === want) return;
       document.title = want;
       mine = document.title; // (unchanged while there's no <head> yet)
     }
     new MutationObserver(apply).observe(document, { childList: true, subtree: true });
-    // What `layer` ('story', 'player', 'view') shows now; null for nothing.
-    return (layer, text) => {
-      layers[layer] = text || null;
+    // What `layer` ('story', 'player', 'view') shows now: a text, or
+    // { user } for a profile (Instagram's title for it, once it has set
+    // one); null for nothing.
+    return (layer, what) => {
+      layers[layer] = what || null;
       apply();
     };
   })();
