@@ -695,7 +695,7 @@
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
   content.addEventListener('wheel', (e) => {
-    if (scrub && Math.abs(e.deltaX) > Math.abs(e.deltaY) && scrub.node.contains(e.target)) scrub.swiped = true;
+    if (scrub && !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) && scrub.node.contains(e.target)) scrub.swiped = true;
   }, { passive: true });
 
   function endScrub() {
@@ -1804,6 +1804,7 @@
     if (e.target === player) closePlayer(true);
   });
   player.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey) return; // a pinch (or Ctrl + wheel) zooms the page
     if (panel.contains(e.target)) return; // scrolls the comments
     // Over the volume control, scrolling sets the volume instead.
     if (volumeBox.contains(e.target)) {

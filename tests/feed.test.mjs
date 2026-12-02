@@ -1180,6 +1180,27 @@ test('Player: in a carousel, clicking goes through its photos as in the story vi
   await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'alice');
 });
 
+test('Player: a pinch (a wheel with Ctrl) is left to zoom the page, not taken as moving between posts', async () => {
+  await open('following', GRID);
+  await page.click('.sf-tile[href="/p/Calice1/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-photo');
+  const who = () => page.evaluate(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent);
+  const first = await who();
+  const prevented = await page.evaluate(() => {
+    const stage = document.querySelector('#sinsta-reel-player .sr-stage');
+    let out = false;
+    for (let i = 0; i < 10; i++) {
+      const e = new WheelEvent('wheel', { deltaY: 40, ctrlKey: true, bubbles: true, cancelable: true });
+      stage.dispatchEvent(e);
+      out ||= e.defaultPrevented;
+    }
+    return out;
+  });
+  assert.equal(prevented, false);
+  await page.waitForTimeout(500);
+  assert.equal(await who(), first);
+});
+
 test('List: clicking a post opens the player; each post links to itself', async () => {
   await open('following', LIST);
   await posts();
