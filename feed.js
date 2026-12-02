@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor, ago,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -153,6 +153,23 @@
     if (pathname !== '/') return null;
     const variant = new URLSearchParams(search).get('variant');
     return variant === 'following' || variant === 'favorites' ? variant : 'algo';
+  }
+
+  // The tab's title for a view: null leaves it to Instagram (a profile or a
+  // post's own page, which its title names).
+  const VIEW_TITLES = { algo: 'Algo', following: 'Following', favorites: 'Favourites', explore: 'Explore', reels: 'Reels' };
+  function viewTitle(view) {
+    if (!view) return searchOnly() ? 'Search' : null;
+    if (VIEW_TITLES[view]) return VIEW_TITLES[view];
+    const q = view.startsWith('search:') && view.slice(7);
+    return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
+  }
+
+  // The player's: the author, and the caption's first line, cut short.
+  function postTitle(it) {
+    const line = (it.caption || '').split('\n').find((l) => l.trim()) || '';
+    const text = line.trim().length > 60 ? `${line.trim().slice(0, 59).trimEnd()}…` : line.trim();
+    return text ? `${it.username}: ${text}` : `${it.username}'s ${it.kind}`;
   }
 
   // Each view's feed survives leaving it (the script lives across Instagram's
@@ -2319,6 +2336,7 @@
     if (!panel.hidden) loadComments();
     syncPlayerArrows();
     nav.at('player', link(it), { view: cur, pk: it.pk, back: backOnClose }, replaceEntry ? 'replace' : undefined);
+    setTitle('player', postTitle(it));
     replaceEntry = false;
     // Opening a post counts as seeing it.
     const h = home();
@@ -2440,6 +2458,7 @@
     closeSaveTo();
     closeNewCollection();
     nav.done('player', step && !back && !author);
+    setTitle('player', null);
     if (video) unload(video);
     if (preload) unload(preload.video);
     video = null;
@@ -2893,6 +2912,7 @@
   function sync() {
     queued = false;
     const view = viewOf();
+    setTitle('view', viewTitle(view));
     // Arriving at /reels/<code>/ from elsewhere means a link to that reel.
     // Within the tab, Instagram's own player rewrites the path as it plays.
     const path = nav.here().pathname;

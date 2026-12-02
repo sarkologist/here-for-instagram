@@ -71,6 +71,15 @@ test('Profile picture opens the story in the extension viewer, without a carouse
     { viewer: true, user: 'carol', cards: 0, instagramGotClick: false, path: '/stories/carol/2001/' });
 });
 
+test('Title: the story on stage, then the profile\'s own again', async () => {
+  await freshContext();
+  await logIn('111');
+  await openFromProfile('carol');
+  await page.waitForFunction(() => document.title === "carol's story • Instagram");
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.title === 'carol (@carol) • Instagram photos and videos');
+});
+
 test('Profile picture without a story: the click goes on to Instagram', async () => {
   await freshContext();
   await logIn('111');

@@ -1630,6 +1630,43 @@ test('Player: Back from a profile opened from it reopens the post over the feed'
   await page.waitForFunction(() => location.pathname + location.search === '/?variant=following');
 });
 
+// ---- The tab's title ---------------------------------------------------------
+
+const titled = (t) => page.waitForFunction((want) => document.title === want, t, { timeout: 5000 });
+
+test('Title: the view, then the post in the player, over Instagram\'s "Instagram" each time it sets it', async () => {
+  await open('following', GRID);
+  await titled('Following • Instagram');
+  await page.evaluate(() => { document.title = 'Instagram'; });
+  await titled('Following • Instagram');
+  await settled(() => page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-tile').length));
+  await page.click('.sf-tile[href="/p/Calice1/"]');
+  await playing('alice');
+  await titled('alice: first line • Instagram');
+  await page.keyboard.press('ArrowDown');
+  await playing('carol');
+  await titled("carol's post • Instagram");
+  await page.keyboard.press('Escape');
+  await closed();
+  await titled('Following • Instagram');
+  await page.click('#sinsta-bar a[href="/?variant=favorites"]');
+  await titled('Favourites • Instagram');
+});
+
+test('Title: a search says its query; a profile keeps Instagram\'s, which names it, but for the player', async () => {
+  await openSearch('#sunset');
+  await titled('#sunset • Instagram');
+  await openProfile();
+  await page.waitForSelector('.sf-tile[href="/p/Pa2/"]');
+  await titled('alice (@alice) • Instagram photos and videos');
+  await page.click('.sf-tile[href="/p/Pa2/"]');
+  await playing('alice');
+  await titled("alice's post • Instagram");
+  await page.keyboard.press('Escape');
+  await closed();
+  await titled('alice (@alice) • Instagram photos and videos');
+});
+
 // ---- A post's own page -----------------------------------------------------
 
 async function openPost(path, storage = LIST) {
