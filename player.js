@@ -175,7 +175,9 @@ const SinstaPlayer = (surface) => {
     slideTarget = null;
     if (i === si) return;
     si = i;
-    showMedia(null);
+    // A carousel can still come to rest after the player closed (its timer,
+    // or a late scrollend), when there is no post to show.
+    if (list()[pi]) showMedia(null);
   });
   player.addEventListener('click', (e) => {
     if (e.target === player) closePlayer(true);
