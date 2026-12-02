@@ -165,7 +165,7 @@ function reset() {
   };
 }
 
-const PAGE = `<!doctype html><html><head><meta charset="utf-8">
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Instagram</title>
 <script>window.__tokens = ['"DTSGInitialData",[],{"token":"t-dtsg"}', '"LSD",[],{"token":"t-lsd"}', '"device_id":"t-device"', '"RelayAPIConfigDefaults",[],{"accessToken":"","actorID":"17841400000000001"', '"InstagramSecurityConfig",[],{"csrf_token":"t-csrf"'];</script>
 <link rel="stylesheet" href="/test/ext/content.css">
 <script src="/test/ext/stories.js"></script><script src="/test/ext/content.js"></script><script src="/test/ext/feed.js"></script>
@@ -185,7 +185,7 @@ const STORY = PAGE.replace(/<main>.*<\/main>/, '<section class="ig-stories"><div
 // Posts grid; between the header and the tabs, the account's highlights
 // (`highlights[username]`). Clicks that reach the page are counted, as
 // Instagram's own handler.
-const PROFILE = (id, username, tab = '', highlights = []) => PAGE.replace(/<main>.*<\/main>/, `<script>window.__igClicks = 0; // "profile_id":"${id}"
+const PROFILE = (id, username, tab = '', highlights = []) => PAGE.replace('<title>Instagram</title>', `<title>${username} (@${username}) • Instagram photos and videos</title>`).replace(/<main>.*<\/main>/, `<script>window.__igClicks = 0; // "profile_id":"${id}"
 document.addEventListener('click', (e) => { if (e.target.closest('[role=button]')) window.__igClicks++; });</script>
 <main><div class="profile"><header><section><div role="button" tabindex="0"><span role="link" tabindex="-1">
 <img alt="${username}'s profile picture" src="/test/pic/${id}.jpg"></span></div></section></header>

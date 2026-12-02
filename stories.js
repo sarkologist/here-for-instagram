@@ -1149,6 +1149,33 @@ const Sinsta = (() => {
     };
   })();
 
+  // ---- Page title ----------------------------------------------------------
+
+  // The tab's title says what's on it: the story in the viewer, else the
+  // post in the player, else the view (a tab bar's, Search, a search).
+  // Where none is ours (a profile, a post's own page) it's Instagram's own,
+  // which names the page there; where Instagram says just "Instagram", ours
+  // goes back over it each time it sets it again.
+  const title = (() => {
+    const layers = { story: null, player: null, view: null };
+    let theirs = null; // the title Instagram last set
+    let mine = null; // the title last set here
+    function apply() {
+      if (document.title !== mine) theirs = document.title;
+      const top = layers.story || layers.player || layers.view;
+      const want = top ? `${top} • Instagram` : theirs;
+      if (want === null || document.title === want) return;
+      document.title = want;
+      mine = document.title; // (unchanged while there's no <head> yet)
+    }
+    new MutationObserver(apply).observe(document, { childList: true, subtree: true });
+    // What `layer` ('story', 'player', 'view') shows now; null for nothing.
+    return (layer, text) => {
+      layers[layer] = text || null;
+      apply();
+    };
+  })();
+
   // ---- DOM helpers --------------------------------------------------------
 
   // Every element the extension adds carries the id of the copy that made
@@ -2770,6 +2797,7 @@ const Sinsta = (() => {
     avatar.src = reel.pic;
     userLink.textContent = (reel.highlight && reel.title) || reel.username;
     userLink.title = reel.highlight ? reel.username : '';
+    title('story', reel.highlight ? `${reel.title || 'Highlight'} (${reel.username})` : `${reel.username}'s story`);
     userLink.href = `/${reel.username}/`;
     timeText.textContent = '';
     renderStickers({ ratio: 9 / 16, stickers: [] });
@@ -3031,6 +3059,7 @@ const Sinsta = (() => {
     if (!open) return;
     open = false;
     nav.done('story', step);
+    title('story', null);
     token++;
     cancelAnimationFrame(raf);
     for (const node of preloaded.values()) unload(node);
@@ -3078,7 +3107,7 @@ const Sinsta = (() => {
   });
 
   return {
-    api, go, nav, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, go, nav, title, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     mark, userIds, lookUpId, userCard, ago, allowBackground, heldBack,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
