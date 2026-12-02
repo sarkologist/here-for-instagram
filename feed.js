@@ -167,8 +167,8 @@
 
   // The player's: the author, and the caption's first line, cut short.
   function postTitle(it) {
-    const line = (it.caption || '').split('\n').find((l) => l.trim()) || '';
-    const text = line.trim().length > 60 ? `${line.trim().slice(0, 59).trimEnd()}…` : line.trim();
+    const chars = [...((it.caption || '').split('\n').find((l) => l.trim()) || '').trim()]; // (whole emoji)
+    const text = chars.length > 60 ? `${chars.slice(0, 59).join('').trimEnd()}…` : chars.join('');
     return text ? `${it.username}: ${text}` : `${it.username}'s ${it.kind}`;
   }
 
