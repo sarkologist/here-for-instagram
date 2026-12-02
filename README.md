@@ -133,7 +133,7 @@ Permanent: sign it as an unlisted add-on with `npx web-ext sign` (needs AMO API 
 
 ## Tests
 
-`tests/` checks what the extension shows, in headless Firefox, with its own scripts on a stand-in instagram.com answering for made-up logged-in accounts: the stories row on Following and Favourites (including after switching accounts), what a profile's picture opens, and what each tab shows, in the list, the grid and the player, with Hide seen on and off, and when a feed can't be loaded. CI runs them.
+`tests/` checks what the extension shows, in headless Firefox, with its own scripts on a stand-in instagram.com answering for made-up logged-in accounts: the stories row on Following and Favourites (including after switching accounts), what a profile's picture opens, and what each tab shows, in the list, the grid and the player, with Hide seen on and off, and when a feed can't be loaded. Two checks need no browser: no shipped file grows past 1,500 lines, those already past it (listed in `tests/size-baseline.json`) only shrink, and the list only goes down (`size.test.mjs`); the shared helpers, `api.js` and `page.js`, use nothing of the scripts built on them (`layers.test.mjs`). CI runs them all.
 
 ```bash
 cd tests && npm ci && npx playwright install firefox && npm test

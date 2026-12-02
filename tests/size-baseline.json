@@ -1,0 +1,9 @@
+{
+  "limit": 1500,
+  "files": {
+    "content.css": 2950,
+    "content.js": 1880,
+    "feed.js": 1905,
+    "stories.js": 1747
+  }
+}
