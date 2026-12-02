@@ -16,8 +16,12 @@
         "*://www.instagram.com/*"
       ],
       "js": [
+        "api.js",
+        "page.js",
         "stories.js",
         "content.js",
+        "saving.js",
+        "player.js",
         "feed.js"
       ],
       "css": [
