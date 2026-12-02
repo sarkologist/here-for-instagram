@@ -19,9 +19,24 @@ const BASELINE = 'tests/size-baseline.json';
 const BASE_REF = process.env.SIZE_BASE_REF || 'origin/master'; // what the list is compared with
 const baseline = JSON.parse(readFileSync(join(ROOT, BASELINE), 'utf8'));
 
-// What ships: the scripts and styles the manifest names.
+// A list whose limit or an entry isn't a whole number would let anything by
+// (n > undefined is false).
+function wellFormed(list, where) {
+  const whole = (n) => Number.isInteger(n) && n > 0;
+  assert.ok(list && whole(list.limit), `${where}: "limit" must be a whole number of lines`);
+  assert.ok(list.files && typeof list.files === 'object', `${where}: "files" must be an object`);
+  for (const [f, n] of Object.entries(list.files)) assert.ok(whole(n), `${where}: ${f}'s entry must be a whole number of lines`);
+}
+
+// What ships: the scripts and styles the manifest names. Anything else the
+// manifest could ship (pages and what they load, popups, web-accessible
+// files) fails here until this reads it too, as scripts/package.mjs does.
+const UNREAD = ['page_action', 'browser_action', 'action', 'sidebar_action', 'options_ui', 'options_page', 'chrome_url_overrides', 'web_accessible_resources', 'devtools_page'];
 function shipped() {
   const m = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
+  const unread = UNREAD.filter((k) => k in m);
+  assert.deepEqual(unread, [], 'the manifest ships files this test does not read yet: extend shipped()');
+  assert.ok(!m.background || (!m.background.page && !m.background.service_worker), 'a background page or worker: extend shipped()');
   const files = new Set([...(m.background?.scripts ?? [])]);
   for (const cs of m.content_scripts ?? []) for (const f of [...(cs.js ?? []), ...(cs.css ?? [])]) files.add(f);
   return [...files];
@@ -33,6 +48,7 @@ const lines = (file) => {
 };
 
 test('no shipped file is over the line limit, unless listed, and listed ones do not grow', () => {
+  wellFormed(baseline, BASELINE);
   const problems = [];
   const files = shipped();
   for (const f of files) {
@@ -53,19 +69,21 @@ test('no shipped file is over the line limit, unless listed, and listed ones do 
 });
 
 // Master's list, or null if master has none yet. Without master to compare
-// with, the check is skipped, except on CI (which fetches it).
+// with, the check is skipped, except on CI (which fetches it). On a push to
+// master it compares master with itself: the check is for pull requests.
 function baseList() {
   const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  try {
-    git('rev-parse', '--verify', `${BASE_REF}^{commit}`);
-  } catch {
-    return undefined;
-  }
-  try {
-    return JSON.parse(git('show', `${BASE_REF}:${BASELINE}`));
-  } catch {
-    return null;
-  }
+  const ok = (...args) => {
+    try {
+      git(...args);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!ok('rev-parse', '--verify', `${BASE_REF}^{commit}`)) return undefined;
+  if (!ok('cat-file', '-e', `${BASE_REF}:${BASELINE}`)) return null;
+  return JSON.parse(git('show', `${BASE_REF}:${BASELINE}`)); // a list that doesn't parse fails
 }
 
 test('the list only goes down from master\'s', (t) => {
@@ -75,6 +93,8 @@ test('the list only goes down from master\'s', (t) => {
     return t.skip(`no ${BASE_REF} to compare with`);
   }
   if (base === null) return t.skip(`${BASE_REF} has no ${BASELINE} yet`);
+  wellFormed(baseline, BASELINE);
+  wellFormed(base, `${BASE_REF}:${BASELINE}`);
   const problems = [];
   if (baseline.limit > base.limit) problems.push(`the limit went up from ${base.limit} to ${baseline.limit}`);
   for (const [f, n] of Object.entries(baseline.files)) {

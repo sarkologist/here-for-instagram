@@ -236,12 +236,13 @@ let browser;
 let context;
 export let page;
 
-// An exception in the extension's scripts fails the test it happened in, even
-// when what the test looks at still came out right.
+// An exception in the extension's scripts fails a test, even when what the
+// test looks at still came out right: the one it was thrown in or, if it came
+// from async work a test left running, the next one to end.
 const pageErrors = [];
 afterEach(() => {
   const errors = pageErrors.splice(0);
-  if (errors.length) throw new Error(`page error: ${errors[0].stack || errors[0]}`);
+  if (errors.length) throw new Error(`page error, in this test or left over from the one before: ${errors[0].stack || errors[0]}`);
 });
 
 before(async () => {
