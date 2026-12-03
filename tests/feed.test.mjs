@@ -206,7 +206,7 @@ test('Feed pages are paced: 2.5 s apart, three on their own, then more only as y
   accounts['111'].feeds.following = codes.map((c, i) => media(c, 'fav_of_a', { ago: 100 + i }));
   await page.goto(`${ORIGIN}/?variant=following`);
   const FEED = ['40856843000596438', '29639616438977013'];
-  const pages = () => queryLog.filter((q) => FEED.includes(q.doc));
+  const pages = () => queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following');
   await page.waitForFunction(() => /Scroll for more/.test(document.querySelector('#sinsta-surface').innerText), null, { timeout: 15000 });
   await page.waitForTimeout(3000); // nothing more comes on its own
   assert.equal(pages().length, 4); // the first page, then three to fill the screen
@@ -233,7 +233,7 @@ test('Hide seen: past a run of seen posts, one deep first page reaches the posts
   assert.deepEqual(await posts(), ['carol', 'carol', 'carol']);
   const FEED = ['40856843000596438', '29639616438977013'];
   // A page of 12 seen posts, then the top again, 100 further.
-  assert.deepEqual(queryLog.filter((q) => FEED.includes(q.doc)).map((q) => [q.vars.after, q.vars.first]), [[null, 12], [null, 112]]);
+  assert.deepEqual(queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following').map((q) => [q.vars.after, q.vars.first]), [[null, 12], [null, 112]]);
   assert.match(await page.textContent('#sinsta-surface .sr-status'), /that's as far back as this feed goes/);
 });
 
@@ -661,7 +661,7 @@ test('Profile card: Following asks before unfollowing; Follow follows; the grid 
   await page.click('.sinsta-card .sinsta-card-follow');
   await page.click('.sinsta-confirm-yes');
   for (let i = 0; i < 100 && !followCalls.length; i++) await page.waitForTimeout(50);
-  assert.deepEqual(followCalls, [{ kind: 'unfollow', id: 'u-alice' }]);
+  assert.deepEqual(followCalls, [{ kind: 'unfollow', id: '1' }]);
   // Her posts leave Following at once, without waiting on the feed to reload.
   await page.waitForFunction(() => ![...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].some((a) => a.textContent === 'alice'));
   assert.deepEqual(await posts(), ['carol']);
@@ -685,8 +685,6 @@ test('Profile card: unfollowing a favourite takes them out of Favourites', async
   await freshContext(LIST);
   await logIn('111');
   feeds111();
-  // Her posts under the id the favourites list knows her by.
-  for (const m of accounts['111'].feeds.favorites) m.user.pk = '3';
   await page.goto(`${ORIGIN}/?variant=favorites`);
   assert.deepEqual(await posts(), ['fav_of_a']);
   await page.hover('.sf-post');
@@ -1949,7 +1947,7 @@ test('Profile Reels: reels in 9:16 tiles in place of Instagram\'s; opening one f
   // The account's id came from its posts' first page; the tab's own query
   // asked by it.
   assert.equal(tabCalls[0].kind, 'reels');
-  assert.equal(tabCalls[0].vars.user_id, 'u-alice');
+  assert.equal(tabCalls[0].vars.user_id, '1');
   // Nothing fetched per tile until one is opened.
   assert.equal(songLookups.length, 0);
   await page.click('#sinsta-surface .sf-tile[href*="Ra1"]');
@@ -1975,7 +1973,7 @@ test('Profile Reels: later pages ask with the connection query and its cursor', 
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length === 14, null, { timeout: 10000 });
   const more = tabCalls.find((c) => c.more);
   assert.equal(more.vars.after, '12');
-  assert.equal(more.vars.id, 'u-alice');
+  assert.equal(more.vars.id, '1');
 });
 
 test('Profile Reposts and Tagged: other accounts\' posts in the same tiles', async () => {

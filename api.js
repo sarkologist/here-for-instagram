@@ -338,6 +338,11 @@ const Sinsta = (() => {
       const conn = res && res.data && res.data.xdt_api__v1__feed__timeline__connection;
       if (conn) {
         feedDoc = i;
+        for (const e of conn.edges || []) {
+          const m = e && e.node && (e.node.media || (e.node.explore_story && e.node.explore_story.media));
+          if (!m) continue;
+          for (const u of [m.user, ...(Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])]) noteFavourite(u, variant);
+        }
         return conn;
       }
     }
@@ -350,8 +355,8 @@ const Sinsta = (() => {
   // One page of a home feed's posts and reels, as { items, after } where
   // `after` is null at the end, or null on failure. `first`: see
   // feedConnection.
-  async function feedPage(variant, after, first) {
-    const conn = await feedConnection(variant, after, undefined, first);
+  async function feedPage(variant, after, first, opts) {
+    const conn = await feedConnection(variant, after, opts, first);
     if (!conn) return null;
     const items = [];
     for (const e of conn.edges || []) {
@@ -383,6 +388,7 @@ const Sinsta = (() => {
       for (const e of conn.edges || []) {
         const m = e.node && e.node.media;
         if (!m || !m.user || !m.code || !m.taken_at) continue;
+        noteId(m.user);
         if (m.taken_at < since) {
           older = true;
           continue;
@@ -992,6 +998,24 @@ const Sinsta = (() => {
     if (user && user.username && id && !userIds.has(user.username)) userIds.set(user.username, String(id));
   }
 
+  // Whether you made an account a favourite. Instagram's web app has no list
+  // of them any more (/api/v1/friendships/feed_favorites/ is gone), but it
+  // says so with every post in the home feeds (each author of a collab post)
+  // and on a profile card. Only those are passed on, as other responses may
+  // say false by default: to the listeners, as (id, username, on, from),
+  // `from` being the feed's variant (or 'card'), for favourites.js to keep a
+  // list from.
+  const favListeners = [];
+  const watchFavourites = (fn) => {
+    favListeners.push(fn);
+  };
+  function noteFavourite(user, from) {
+    const fs = user && user.friendship_status;
+    if (!fs || typeof fs.is_feed_favorite !== 'boolean' || !user.username || !(user.pk || user.pk_id || user.id)) return;
+    const id = idOf(user);
+    for (const fn of favListeners) fn(id, user.username, fs.is_feed_favorite, from);
+  }
+
   // What Instagram's hover card on a name shows: the account, its counts,
   // whether you follow each other, and its latest three posts, as
   // { username, fullName, pic, verified, private, posts, followers,
@@ -1008,6 +1032,7 @@ const Sinsta = (() => {
     }
     const u = got && got.user_dict;
     if (!u || !u.username) return null;
+    noteFavourite(u, 'card');
     const fs = u.friendship_status || {};
     // Square crops, a little larger than the card shows them.
     const thumb = (cands) => {
@@ -1035,7 +1060,7 @@ const Sinsta = (() => {
     };
   }
 
-  // Favourites' ids come with the favourites list. For anyone else, the only
+  // Ids come with the posts in a feed (noteId). For anyone else, the only
   // lookup left on the web (web_profile_info is gone) is the profile page,
   // which is large, so it is fetched on click rather than on hover.
   async function lookUpId(user, opts) {
@@ -1053,7 +1078,7 @@ const Sinsta = (() => {
 
   return {
     api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
-    userIds, lookUpId, userCard, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
+    userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
 })();
