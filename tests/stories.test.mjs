@@ -110,10 +110,11 @@ test('Pinch-zoomed in, scrolling pans the page rather than turning the carousel'
   });
   const viewer = () => page.evaluate(() => {
     const v = document.querySelector('#sinsta-viewer');
-    return { overflowX: getComputedStyle(v).overflowX, left: v.scrollLeft };
+    return { overflowX: getComputedStyle(v).overflowX, overscroll: getComputedStyle(v).overscrollBehaviorX, left: v.scrollLeft };
   });
   const before = await viewer();
   assert.equal(before.overflowX, 'hidden');
+  assert.equal(before.overscroll, 'auto'); // contain would stop the pan
   // A mouse wheel (in lines), which the viewer otherwise turns itself.
   const prevented = await page.evaluate(() => {
     const e = new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, bubbles: true, cancelable: true });
