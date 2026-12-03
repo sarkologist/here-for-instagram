@@ -100,6 +100,31 @@ test('A click outside the story closes the viewer; on the story, it does not', a
   assert.equal(await isOpen(), false);
 });
 
+test('Pinch-zoomed in, scrolling pans the page rather than turning the carousel', async () => {
+  await freshContext();
+  await logIn('111');
+  await openFromProfile('carol');
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, 'scale', { configurable: true, get: () => 2 });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  const viewer = () => page.evaluate(() => {
+    const v = document.querySelector('#sinsta-viewer');
+    return { overflowX: getComputedStyle(v).overflowX, left: v.scrollLeft };
+  });
+  const before = await viewer();
+  assert.equal(before.overflowX, 'hidden');
+  // A mouse wheel (in lines), which the viewer otherwise turns itself.
+  const prevented = await page.evaluate(() => {
+    const e = new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, bubbles: true, cancelable: true });
+    document.querySelector('#sinsta-viewer .sv-stage').dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  assert.equal(prevented, false);
+  await page.waitForTimeout(600);
+  assert.equal((await viewer()).left, before.left);
+});
+
 test('Name, buttons and reply box show only while the story is hovered', async () => {
   await freshContext();
   await logIn('111');

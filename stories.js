@@ -1302,7 +1302,7 @@ Object.assign(Sinsta, (() => {
   // read it first, ahead of Instagram's listeners. Pixels are left to the
   // scroller.
   window.addEventListener('wheel', (e) => {
-    if (!open || e.ctrlKey || e.metaKey) return; // zoom
+    if (!open || e.ctrlKey || e.metaKey || Sinsta.zoomed()) return; // zoom; zoomed in, it pans
     if (e.target.closest && e.target.closest('.sv-viewers, .sd-sheet')) return; // scrolls the list, or the send sheet's
     const mode = e.deltaMode;
     if (mode === 0) {

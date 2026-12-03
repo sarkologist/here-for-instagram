@@ -1241,6 +1241,42 @@ test('Player: a pinch (a wheel with Ctrl) is left to zoom the page, not taken as
   assert.equal(await who(), first);
 });
 
+test('Player: pinch-zoomed in, two-finger scrolling pans the page rather than moving between posts or photos', async () => {
+  await open('following', GRID);
+  await page.click('.sf-tile[href="/p/Ccarol1/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-photo');
+  const who = () => page.evaluate(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent);
+  const first = await who();
+  // Playwright can't pinch: stand in for a zoomed visual viewport.
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, 'scale', { configurable: true, get: () => 2 });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  const prevented = await page.evaluate(() => {
+    const stage = document.querySelector('#sinsta-reel-player .sr-stage');
+    let out = false;
+    for (const [dx, dy] of [[0, 40], [0, -40], [40, 0]]) {
+      for (let i = 0; i < 5; i++) {
+        const e = new WheelEvent('wheel', { deltaX: dx, deltaY: dy, deltaMode: 0, bubbles: true, cancelable: true });
+        stage.dispatchEvent(e);
+        out ||= e.defaultPrevented;
+      }
+    }
+    return out;
+  });
+  assert.equal(prevented, false);
+  await page.waitForTimeout(500);
+  assert.equal(await who(), first);
+  // The photos don't scroll under a sideways swipe, so it reaches the page.
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#sinsta-reel-player .sr-track')).overflowX), 'hidden');
+  // Back at 1:1, as before.
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, 'scale', { configurable: true, get: () => 1 });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#sinsta-reel-player .sr-track')).overflowX), 'auto');
+});
+
 test('List: clicking a post opens the player; each post links to itself', async () => {
   await open('following', LIST);
   await posts();

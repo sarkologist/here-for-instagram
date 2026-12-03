@@ -1,0 +1,6 @@
+/* Pinch-zoomed in, a sideways swipe pans the page instead of turning the
+   photos or stories (Zoom in page.js). */
+html[data-sinsta-zoomed] #sinsta-viewer,
+html[data-sinsta-zoomed] .sf-track {
+  overflow-x: hidden;
+}

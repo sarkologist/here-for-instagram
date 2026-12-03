@@ -1800,7 +1800,7 @@
   }
 
   window.addEventListener('wheel', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return; // zoom and similar
+    if (e.ctrlKey || e.metaKey || e.altKey || Sinsta.zoomed()) return; // zoom and similar; zoomed in, it pans
     const area = carouselAt(e.target);
     if (!area) return;
     // Firefox reports a mouse wheel in lines and a trackpad in pixels, but only

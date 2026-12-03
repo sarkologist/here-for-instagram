@@ -184,11 +184,11 @@ function reset() {
 // The content scripts and styles, in the order the manifest has Firefox load them.
 const CONTENT = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0];
 const SCRIPTS = CONTENT.js.map((f) => `<script src="/test/ext/${f}"></script>`).join('');
-const CSS = CONTENT.css.map((f) => `<link rel="stylesheet" href="/test/ext/${f}">`).join('');
+const STYLES = CONTENT.css.map((f) => `<link rel="stylesheet" href="/test/ext/${f}">`).join('\n');
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Instagram</title>
 <script>window.__tokens = ['"DTSGInitialData",[],{"token":"t-dtsg"}', '"LSD",[],{"token":"t-lsd"}', '"device_id":"t-device"', '"RelayAPIConfigDefaults",[],{"accessToken":"","actorID":"17841400000000001"', '"InstagramSecurityConfig",[],{"csrf_token":"t-csrf"'];</script>
-${CSS}
+${STYLES}
 ${SCRIPTS}
 </head><body><nav><div>${['Home', 'Reels', 'Search', 'Messages', 'Notifications', 'Create']
   .map((n) => `<div><span><a href="${{ Home: '/', Reels: '/reels/', Search: '/explore/' }[n] || `/${n.toLowerCase()}/`}"><svg aria-label="${n}"></svg>${n}</a></span></div>`).join('')}
