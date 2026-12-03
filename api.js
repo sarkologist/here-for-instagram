@@ -32,6 +32,10 @@ const Sinsta = (() => {
   const DOC_STORY_LIKE = '26938887309082050'; // usePolarisStoriesV4LikeMutationLikeMutation
   const DOC_STORY_UNLIKE = '26510485515280697'; // usePolarisStoriesV4LikeMutationUnlikeMutation
   const DOC_STORY_REPLY = '29327482173525974'; // IGDirectStoryShareReplyMutation
+  const DOC_STORY_SHARE = '29148462828171666'; // IGDirectStoryShareMutation
+  const DOC_MEDIA_SHARE = '29164221929874709'; // IGDirectMediaShareMutation
+  const DOC_SHARE_RECENT = '36651079954537487'; // PolarisShareSheetV3NullStateQuery
+  const DOC_SHARE_SEARCH = '27644281435195796'; // PolarisShareSheetV3SearchResultsListQuery
   const DOC_USER_CARD = '28949219061332276'; // PolarisUserHoverCardContentV2Query
   const DOC_FOLLOW = '30480713304862233'; // usePolarisFollowUserFollowMutation
   const DOC_UNFOLLOW = '25174972798866458'; // usePolarisFollowUserUnfollowMutation
@@ -961,11 +965,23 @@ const Sinsta = (() => {
   const highlightOwners = new Map(); // highlight reel id -> user id
   const ownerOf = (reel) => (reel.highlight ? highlightOwners.get(reel.id) || '' : reel.id);
 
+  // An "offline threading id", which a message sent to the DMs carries: the
+  // time in ms shifted left 22 bits, plus random bits.
+  const otid = () => String((BigInt(Date.now()) << 22n) | BigInt(Math.floor(Math.random() * 4194304)));
+  // Where a message goes: a person (`to.id`, their user id) or a group
+  // (`to.thread`, `to.id` its thread id), as Instagram's share sheet sends it.
+  const sendData = (to, id) => ({
+    forwarded_from_thread_id: null,
+    is_forwarded_from_own_message: null,
+    offline_threading_id: id,
+    recipient_users: to.thread ? null : JSON.stringify([String(to.id)]),
+    thread_id: to.thread ? String(to.id) : null,
+  });
+
   // Reply to a story in the author's DMs, with text or a reaction emoji,
   // as Instagram's own viewer does. Resolves to whether it was sent.
   async function replyToStory(pk, reelId, userId, text, emoji) {
-    // An "offline threading id": the time in ms shifted left 22 bits, plus random bits.
-    const otid = String((BigInt(Date.now()) << 22n) | BigInt(Math.floor(Math.random() * 4194304)));
+    const id = otid();
     const variables = {
       data: {
         is_shh_mode: false,
@@ -973,18 +989,62 @@ const Sinsta = (() => {
         reaction_emoji: emoji || null,
         reel_id: reelId,
         sampled: false,
-        share_client_context: otid,
+        share_client_context: id,
         text: text ? { sensitive_string_value: text } : null,
       },
-      send_data: {
-        forwarded_from_thread_id: null,
-        is_forwarded_from_own_message: null,
-        offline_threading_id: otid,
-        recipient_users: JSON.stringify([String(userId)]),
-        thread_id: null,
-      },
+      send_data: sendData({ id: userId }, id),
     };
     return !!mutated(await gql(DOC_STORY_REPLY, variables, true));
+  }
+
+  // Send a story (`pk`, of reel `reelId`) or a post to someone's DMs, as the
+  // paper plane in Instagram's viewer and feed does. `to`: a recipient as
+  // shareRecipients lists them. Resolves to whether it was sent.
+  async function sendStory(pk, reelId, to) {
+    const id = otid();
+    return !!mutated(await gql(DOC_STORY_SHARE, {
+      data: {
+        is_shh_mode: false,
+        mutation_token: id,
+        nullable_text: null,
+        reel_id: reelId,
+        sampled: false,
+        share_client_context: id,
+        story_media_id: pk,
+        story_share_type: null,
+      },
+      send_data: { ...sendData(to, id), reply_to_message_id: null },
+    }, true));
+  }
+  async function sendPost(pk, to) {
+    const id = otid();
+    return !!mutated(await gql(DOC_MEDIA_SHARE, { data: { media_id: pk }, send_data: sendData(to, id) }, true));
+  }
+
+  // Whom you can send to, as Instagram's share sheet lists them: the people
+  // and groups you message most (shareRecipients), or those matching a search
+  // (searchRecipients). Each { id, thread, name, sub, pics }: a group
+  // (`thread`) has its thread id and up to two members' pictures, a person
+  // their user id, name, username (`sub`) and picture. Null on failure.
+  function recipientOf(x) {
+    if (x && x.thread_id) {
+      const pics = (x.users || []).map((u) => u && u.profile_pic_url).filter(Boolean).slice(0, 2);
+      return { id: String(x.thread_id), thread: true, name: x.thread_title || 'Group', sub: '', pics: pics.length ? pics : [x.thread_image_url || ''] };
+    }
+    if (x && x.pk && x.username) {
+      return { id: String(x.pk), thread: false, name: x.full_name || x.username, sub: x.username, pics: [x.profile_pic_url || ''] };
+    }
+    return null;
+  }
+  async function shareRecipients() {
+    const res = await gql(DOC_SHARE_RECENT, { input: { count_per_page: 20, is_private_share: false, views: ['RESHARE_SHARE_SHEET'] } }, true);
+    const got = res && res.data && res.data.get_paginated_share_sheet_ranked_items;
+    return got ? (got.ranked_items || []).map(recipientOf).filter(Boolean) : null;
+  }
+  async function searchRecipients(text) {
+    const res = await gql(DOC_SHARE_SEARCH, { search_text: text }, true);
+    const got = res && res.data && res.data.xfb_combinedIGSearchQuery;
+    return got ? [...(got.search_messenger_contact_v2 || []), ...(got.search_thread_metadata_v2 || [])].map(recipientOf).filter(Boolean) : null;
   }
 
   // ---- Account ids --------------------------------------------------------
@@ -1079,6 +1139,7 @@ const Sinsta = (() => {
   return {
     api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
+    sendStory, sendPost, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
 })();

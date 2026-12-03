@@ -8,7 +8,7 @@ Object.assign(Sinsta, (() => {
 
   const {
     gql, forgetTokens, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
-    go, nav, title, el, stillOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago,
+    go, nav, title, el, stillOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago, sendButton, sendOpen,
   } = Sinsta;
 
   // The persisted GraphQL queries Instagram's own story viewer uses. If
@@ -73,17 +73,17 @@ Object.assign(Sinsta, (() => {
   const bubbleText = el('span');
   const bubble = el('a', { className: 'sv-bubble', hidden: true }, bubbleText, icon(['M9 5l7 7-7 7']));
   const sub = el('div', { className: 'sv-sub' });
-  // Reply, quick reactions and the heart, along the bottom as in Instagram's viewer.
+  // Reply, quick reactions, the heart and Send, along the bottom as in Instagram's viewer.
   const REACTIONS = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
   const HEART = ['M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'];
   const replyInput = el('input', { className: 'sv-reply', type: 'text', maxLength: 1000, enterKeyHint: 'send' });
   const likeBtn = el('button', { className: 'sv-btn sv-like', type: 'button', title: 'Like (L)' }, icon(HEART));
+  const sendBtn = sendButton('sv-btn sv-send', () => currentItem() && { story: currentItem().item.pk, reel: currentItem().reel.id }, syncPause);
   const reactions = el('div', { className: 'sv-reactions', hidden: true },
     ...REACTIONS.map((emoji) => el('button', { type: 'button', className: 'sv-emoji', title: `React with ${emoji}` }, emoji)));
   const toast = el('div', { className: 'sv-toast', hidden: true });
-  // On your own stories: how many have seen it, liked it and replied, in
-  // place of the reply box, and beside the story the list of who, opened
-  // from it.
+  // On your own stories: how many have seen it, liked it and replied, in place
+  // of the reply box, and beside the story the list of who, opened from it.
   const EYE = ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z', 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6'];
   const BUBBLE = ['M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z'];
   const stat = (className, title, paths) => {
@@ -105,9 +105,8 @@ Object.assign(Sinsta, (() => {
   const viewersList = el('div', { className: 'sv-viewers-list' });
   const viewersBox = el('div', { className: 'sv-viewers', hidden: true },
     el('div', { className: 'sv-viewers-head' }, el('span', { className: 'sv-viewers-title' }, 'Viewers', viewersCount), viewersClose),
-    el('div', { className: 'sv-tabs' }, tabs.all, tabs.likes, tabs.replies),
-    viewersList);
-  const foot = el('div', { className: 'sv-foot' }, seek.row, reactions, seenBtn, el('div', { className: 'sv-reply-row' }, replyInput, likeBtn));
+    el('div', { className: 'sv-tabs' }, tabs.all, tabs.likes, tabs.replies), viewersList);
+  const foot = el('div', { className: 'sv-foot' }, seek.row, reactions, seenBtn, el('div', { className: 'sv-reply-row' }, replyInput, likeBtn, sendBtn));
   const stage = el('div', { className: 'sv-stage' },
     mediaBox,
     stickerBox,
@@ -354,6 +353,7 @@ Object.assign(Sinsta, (() => {
     replyInput.hidden = mine || !item.canReply;
     if (replyInput.hidden && typing) replyInput.blur();
     likeBtn.hidden = mine;
+    sendBtn.hidden = !item.canShare;
     seenBtn.hidden = !own;
     foot.hidden = false;
     syncLike();
@@ -508,6 +508,7 @@ Object.assign(Sinsta, (() => {
       src: video ? video.url : image.url,
       liked: !!it.has_liked,
       canReply: !!it.can_reply,
+      canShare: !!it.can_reshare,
       thumb: thumb ? thumb.url : '',
       ratio: it.original_width && it.original_height ? it.original_width / it.original_height : 9 / 16,
       stickers: stickersOf(it),
@@ -631,9 +632,8 @@ Object.assign(Sinsta, (() => {
   }
 
   // A profile's highlight, as the viewer goes through it: from its first
-  // story, none of them unwatched (Instagram doesn't keep track of those).
-  // Its stories load with the same query as an account's, by the id
-  // "highlight:<id>".
+  // story, none of them unwatched (Instagram doesn't keep track of those). Its
+  // stories load with the same query as an account's, by the id "highlight:<id>".
   const HIGHLIGHT = 'highlight:';
   const isHighlight = (id) => id.startsWith(HIGHLIGHT);
   function highlightReel(id, username, { title = '', pic = '' } = {}) {
@@ -1303,7 +1303,7 @@ Object.assign(Sinsta, (() => {
   // scroller.
   window.addEventListener('wheel', (e) => {
     if (!open || e.ctrlKey || e.metaKey || Sinsta.zoomed()) return; // zoom; zoomed in, it pans
-    if (e.target.closest && e.target.closest('.sv-viewers')) return; // scrolls the list
+    if (e.target.closest && e.target.closest('.sv-viewers, .sd-sheet')) return; // scrolls the list, or the send sheet's
     const mode = e.deltaMode;
     if (mode === 0) {
       if (wheelTimer) {
@@ -1342,7 +1342,7 @@ Object.assign(Sinsta, (() => {
 
   // ---- Playback -----------------------------------------------------------
 
-  const paused = () => spacePaused || holding || hovering || bubbleOn || listing || typing || sending || turning || scrolling;
+  const paused = () => spacePaused || holding || hovering || bubbleOn || listing || typing || sending || sendOpen() || turning || scrolling;
 
   // Clickable areas over the stickers, on a layer matching the media's own
   // box within the 9:16 stage (the media is shown uncropped).

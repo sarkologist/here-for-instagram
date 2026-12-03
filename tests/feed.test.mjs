@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite } from './stand-in.mjs';
+import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser } from './stand-in.mjs';
 
 const LIST = { 'sinsta-surface': { layout: 'list' } };
 const GRID = { 'sinsta-surface': { layout: 'grid', cols: { following: 3 } } };
@@ -775,6 +775,46 @@ test('Save: the button saves a post and opens your collections; one of them or a
   await page.keyboard.press('Escape');
   await page.waitForSelector('.sf-saveto', { state: 'detached' });
   assert.ok(await page.$('#sinsta-reel-player'));
+});
+
+test('Send: the paper plane sends a post from the list and from the player', async () => {
+  await open('following', LIST);
+  accounts['111'].shareTo = [shareUser('71', 'fran'), shareUser('72', 'hal')];
+  await posts();
+  const first = await page.getAttribute('.sf-post', 'data-pk');
+  await page.hover('.sf-post');
+  await page.click('.sf-post .sf-act[title="Send"]');
+  await page.waitForSelector('.sd-sheet .sd-row');
+  assert.equal(await page.$('#sinsta-reel-player'), null, "the click doesn't open the post");
+  await page.click('.sd-row:has-text("HAL")');
+  // Enter in the search box sends.
+  await page.click('.sd-search');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.sf-toast:has-text("Sent.")');
+  assert.equal(await page.$('.sd-sheet'), null);
+  const sent = (pk, to) => ({ kind: 'post', data: { media_id: pk }, send: { forwarded_from_thread_id: null, is_forwarded_from_own_message: null, recipient_users: `["${to}"]`, thread_id: null } });
+  const calls = () => sendCalls.map((c) => ({ ...c, send: { ...c.send, offline_threading_id: undefined } }));
+  assert.deepEqual(calls(), [{ ...sent(first, '72'), send: { ...sent(first, '72').send, offline_threading_id: undefined } }]);
+
+  // In the player: Send there sends the post it shows; Escape closes the
+  // sheet and leaves the player open.
+  await page.click('.sf-post .sf-media');
+  await page.waitForSelector('#sinsta-reel-player .sr-act[title="Send"]');
+  const firstPath = await page.evaluate(() => location.pathname);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction((path) => location.pathname !== path, firstPath);
+  const second = await page.$$eval('.sf-post', (ns) => ns[1].dataset.pk);
+  await page.click('#sinsta-reel-player .sr-act[title="Send"]');
+  await page.waitForSelector('.sd-sheet .sd-row');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+  assert.ok(await page.$('#sinsta-reel-player'), 'the player stays open');
+  await page.click('#sinsta-reel-player .sr-act[title="Send"]');
+  await page.click('.sd-row:has-text("FRAN")');
+  await page.click('.sd-go');
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+  assert.equal(sendCalls.length, 2);
+  assert.deepEqual(calls()[1], { ...sent(second, '71'), send: { ...sent(second, '71').send, offline_threading_id: undefined } });
 });
 
 test('Save: resting on the button opens your collections, ticking the ones the post is in; a click takes it out of one or puts it in', async () => {

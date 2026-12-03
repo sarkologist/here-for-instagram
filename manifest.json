@@ -19,6 +19,7 @@
         "api.js",
         "page.js",
         "favourites.js",
+        "sending.js",
         "stories.js",
         "content.js",
         "saving.js",
@@ -27,7 +28,8 @@
       ],
       "css": [
         "content.css",
-        "zoom.css"
+        "zoom.css",
+        "sending.css"
       ],
       "run_at": "document_start"
     }

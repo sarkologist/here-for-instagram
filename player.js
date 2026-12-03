@@ -8,7 +8,7 @@ const SinstaPlayer = (surface) => {
 
   const {
     go, nav, title: setTitle, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, complete, songFor, ago,
-    likeComment, comments, replies, addComment,
+    likeComment, comments, replies, addComment, sendButton,
   } = Sinsta;
   const {
     home, feed, button, content, root, isPost, schedule, save, render, loadMore, toInstagram, syncSeen, visible,
@@ -92,7 +92,7 @@ const SinstaPlayer = (surface) => {
   const dots = el('div', { className: 'sr-dots' });
   stage.append(head, foot, dots);
 
-  // Like, comments and a link to the post, beside it as in the app.
+  // Like, comments, Send and a link to the post, beside it as in the app.
   function action(title, paths) {
     const b = button('sr-act', title, paths);
     b.append(el('span'));
@@ -100,9 +100,10 @@ const SinstaPlayer = (surface) => {
   }
   const likeBtn = action('Like (L)', HEART);
   const commentBtn = action('Comments (C)', COMMENT);
+  const sendBtn = sendButton('sr-act', () => list()[pi] && { post: list()[pi].pk });
   const saveBtn = action('Save (S)', BOOKMARK);
   const linkBtn = el('a', { className: 'sr-act', title: 'Open post' }, icon(LINK));
-  const actions = el('div', { className: 'sr-actions' }, likeBtn, commentBtn, saveBtn, linkBtn);
+  const actions = el('div', { className: 'sr-actions' }, likeBtn, commentBtn, sendBtn, saveBtn, linkBtn);
 
   // Beside the post: its author, its caption in full, then the comments.
   const cList = el('div', { className: 'sr-clist' });
