@@ -184,6 +184,7 @@ const SinstaPlayer = (surface) => {
   });
   player.addEventListener('wheel', (e) => {
     if (e.ctrlKey || e.metaKey) return; // a pinch (or Ctrl + wheel) zooms the page
+    if (Sinsta.zoomed()) return; // zoomed in, it pans the page
     if (panel.contains(e.target)) return; // scrolls the comments
     // Over the volume control, scrolling sets the volume instead.
     if (volumeBox.contains(e.target)) {
