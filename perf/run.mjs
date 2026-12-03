@@ -259,6 +259,8 @@ async function openPage(page, images, videos) {
       await delay();
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ tray: [...byId.values()] }) });
     }
+    // Asked for by checkouts from before favourites.js (--src, --compare),
+    // which retry it on every sweep if it fails.
     if (path === '/api/v1/friendships/feed_favorites/') {
       await delay();
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ users: feed ? feed.favourites : [] }) });

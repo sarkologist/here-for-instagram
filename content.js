@@ -91,12 +91,11 @@
   let queued = false;
   let reels = null; // [{ id, username, pic, unseen, seenAt }]
   let shownReels = []; // the stories row as rendered, in order
-  let favIds = null; // Set of user ids
-  const favNames = new Set(); // favourites' usernames
+  const favs = Sinsta.favourites; // see favourites.js
+  let favIds = null; // Set of user ids; null until the list is loaded
+  const favNames = favs.names; // favourites' usernames
   let trayAt = 0;
   let trayBusy = false;
-  let favBusy = false;
-  let favAt = 0;
   let favReels = null; // complete story list for favourites
   let favReelsAt = 0;
   let favReelsBusy = false;
@@ -397,7 +396,7 @@
 
   // Accounts removed from Favourites since the page loaded. Instagram's
   // Favourites feed keeps their posts until it reloads, so hide them here.
-  const unfavved = new Set();
+  const unfavved = favs.removed;
   const unfavStyle = el('style', {});
   const buildUnfavCss = () => setAuthorCss(unfavStyle, 'data-sinsta-favourites', unfavved);
 
@@ -611,38 +610,19 @@
     };
   }
 
-  // Reloaded every few minutes, to pick up changes made elsewhere.
-  async function loadFavourites() {
-    if (favBusy || Date.now() - favAt < FAV_TTL) return;
-    favBusy = true;
-    const data = await api('/api/v1/friendships/feed_favorites/');
-    favBusy = false;
-    favAt = Date.now();
-    if (!data || !Array.isArray(data.users)) {
-      if (!favIds) favAt = 0; // nothing yet: retry on the next sweep
-      return;
-    }
-    const before = new Set(favNames);
-    favIds = new Set();
-    favNames.clear();
-    for (const u of data.users) {
-      const id = String(u.pk_id || u.pk || u.id);
-      favIds.add(id);
-      favNames.add(u.username);
-      userIds.set(u.username, id);
-      unfavved.delete(u.username);
-    }
-    for (const u of before) if (!favNames.has(u)) unfavved.add(u);
+  favs.onChange(() => {
+    favIds = favs.ids();
     buildFavCss();
     buildUnfavCss();
+    for (const b of document.querySelectorAll('.sinsta-fav')) syncFav(b);
     changed();
     schedule();
-  }
+  });
 
   // Instagram's stories tray is ranked and cut off at 120 accounts, so it can
   // miss favourites entirely. Ask for every favourite's stories directly.
   async function loadFavReels() {
-    if (!favIds || favReelsBusy || Date.now() - favReelsAt < FAV_TTL) return;
+    if (!favIds || !favIds.size || favReelsBusy || Date.now() - favReelsAt < FAV_TTL) return;
     favReelsBusy = true;
     const list = await fetchReels([...favIds]);
     favReelsBusy = false;
@@ -803,7 +783,10 @@
     // the tray until it arrives. Either way: unwatched first, newest first.
     let source = [];
     if (view === 'favorites' && favIds) {
-      const base = (favReels || reels || []).filter((r) => favIds.has(r.id));
+      // Both: a favourite heard of since the full list came may be in the tray.
+      const ids = new Set();
+      const base = [...(favReels || []), ...(reels || [])]
+        .filter((r) => favIds.has(r.id) && !ids.has(r.id) && ids.add(r.id));
       source = base.concat(rememberedReels(base).filter((r) => favIds.has(r.id)));
     } else if (view === 'following' && reels) {
       const notFav = (r) => !favIds || !favIds.has(r.id);
@@ -855,11 +838,11 @@
     // Instagram shows no stories row on these two views; Algo's is hidden.
     if (view === 'following') {
       loadTray();
-      loadFavourites();
+      favs.start();
     }
     if (view === 'favorites') {
       loadTray(); // the row's fallback, should the full list fail
-      loadFavourites();
+      favs.start();
       loadFavReels();
     }
     renderStories(view);
@@ -1000,15 +983,14 @@
     // Instagram's stories tray stops at 120 accounts, so favourites' stories
     // are asked for directly too. Favourites rank first: alerts are usually
     // for accounts you care about.
-    await loadFavourites();
-    const [tray, favs, posts] = await Promise.all([
+    const [tray, favReelsNow, posts] = await Promise.all([
       api('/api/v1/feed/reels_tray/', BACKGROUND),
       favIds ? fetchReels([...favIds], BACKGROUND) : null,
       recentPosts(since, 4, BACKGROUND),
     ]);
     if (key !== guessKey) return;
     const reelsById = new Map();
-    for (const reel of [...((tray && tray.tray) || []).map(trayReel), ...(favs || [])]) {
+    for (const reel of [...((tray && tray.tray) || []).map(trayReel), ...(favReelsNow || [])]) {
       if (reel && !reelsById.has(reel.id)) reelsById.set(reel.id, reel);
     }
     const fav = (user) => !!(favIds && favIds.has(userIds.get(user)));
@@ -1289,7 +1271,6 @@
       e.stopPropagation();
       toggleFav(b);
     });
-    loadFavourites();
     syncFav(b);
     return b;
   }
@@ -1325,20 +1306,8 @@
       favNote(b, 'Instagram refused the change.');
     }
     if (now !== null) {
-      const user = b.dataset.user;
-      if (now) {
-        favIds.add(id);
-        favNames.add(user);
-        unfavved.delete(user);
-      } else {
-        favIds.delete(id);
-        favNames.delete(user);
-        unfavved.add(user);
-      }
-      buildFavCss();
-      buildUnfavCss();
+      favs.set(id, b.dataset.user, now, true);
       favReelsAt = 0; // refetch the Favourites stories row
-      changed();
     }
     syncFav(b);
     schedule();
@@ -1585,10 +1554,7 @@
       followed.set(c.username, now.following);
       // Only accounts you follow can be favourites.
       if (!now.following && favNames.has(c.username)) {
-        if (favIds) favIds.delete(String(c.id));
-        favNames.delete(c.username);
-        unfavved.add(c.username);
-        buildUnfavCss();
+        favs.set(String(c.id), c.username, false, true);
         favReelsAt = 0;
       }
       buildFavCss();

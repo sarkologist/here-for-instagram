@@ -1,6 +1,16 @@
-/* Pinch-zoomed in, a sideways swipe pans the page instead of turning the
-   photos or stories (Zoom in page.js). */
+/* Pinch-zoomed in, two-finger scrolling pans the page (Zoom in page.js).
+   A sideways swipe pans instead of turning the photos or stories. */
 html[data-sinsta-zoomed] #sinsta-viewer,
 html[data-sinsta-zoomed] .sf-track {
   overflow-x: hidden;
+}
+
+/* And a scroll reaches the page: overscroll-behavior: contain, which keeps
+   the page behind still at 1:1, stops it at these instead. */
+html[data-sinsta-zoomed] #sinsta-surface,
+html[data-sinsta-zoomed] #sinsta-viewer,
+html[data-sinsta-zoomed] .sf-track,
+html[data-sinsta-zoomed] .sv-viewers-list,
+html[data-sinsta-zoomed] .sr-clist {
+  overscroll-behavior: auto;
 }
