@@ -17,7 +17,7 @@
 
   const {
     go, nav, title: setTitle, el, shadowVideo, hostOf, stillOf, icon, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
-    likeMedia,
+    likeMedia, sendButton,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
   const home = () => Sinsta.home || null;
@@ -490,7 +490,7 @@
     const keep = button('sf-act sf-save', 'Save (S)', BOOKMARK);
     keep.dataset.act = 'save';
     hoverSave(keep, () => itemOf(art) || it);
-    const acts = el('div', { className: 'sf-acts' }, like, cmt, open, keep);
+    const acts = el('div', { className: 'sf-acts' }, like, cmt, sendButton('sf-act', () => ({ post: (itemOf(art) || it).pk })), open, keep);
     const likes = el('div', { className: 'sf-likes' });
     const foot = el('div', { className: 'sf-foot' }, acts, likes);
     if (it.caption) foot.append(el('div', { className: 'sf-cap' }, ...richText(it.caption)));

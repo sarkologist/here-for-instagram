@@ -1,0 +1,220 @@
+/* The paper plane, in the story viewer, the player and the list (sending.js). */
+#sinsta-viewer .sv-send svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* The sheet: whom to send to, over everything, as Instagram's share sheet. */
+.sd-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.sd-box {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  max-height: min(560px, calc(100vh - 64px));
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgb(var(--ig-elevated-background, var(--ig-primary-background, 255, 255, 255)));
+  color: rgb(var(--ig-primary-text, 0, 0, 0));
+  font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.sd-box button {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sd-head {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  padding: 6px;
+  border-bottom: 1px solid rgb(var(--ig-separator, 219, 219, 219));
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.sd-close {
+  display: flex;
+  padding: 6px;
+}
+
+.sd-box svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sd-search {
+  box-sizing: border-box;
+  margin: 12px 16px 8px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  outline: none;
+  background: rgb(var(--ig-secondary-background, 239, 239, 239));
+  color: inherit;
+  font: inherit;
+}
+
+.sd-to {
+  margin: 0 16px 6px;
+  overflow: hidden;
+  color: rgb(var(--ig-secondary-text, 115, 115, 115));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-to[hidden],
+.sd-error[hidden] {
+  display: none;
+}
+
+.sd-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 4px 0;
+  scrollbar-width: thin;
+}
+
+.sd-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 16px !important;
+  text-align: left;
+}
+
+.sd-row:hover {
+  background: rgb(var(--ig-secondary-background, 239, 239, 239)) !important;
+}
+
+.sd-pics {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+}
+
+.sd-pics img,
+.sd-blank {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: rgb(var(--ig-secondary-background, 239, 239, 239));
+}
+
+/* A group: two members' pictures, overlapping. */
+.sd-pics > :nth-child(2):last-child {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 30px;
+  height: 30px;
+  box-shadow: 0 0 0 2px rgb(var(--ig-elevated-background, var(--ig-primary-background, 255, 255, 255)));
+}
+
+.sd-pics > :first-child:not(:last-child) {
+  width: 30px;
+  height: 30px;
+}
+
+.sd-names {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sd-name,
+.sd-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-sub {
+  color: rgb(var(--ig-secondary-text, 115, 115, 115));
+}
+
+.sd-tick {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgb(var(--ig-secondary-text, 115, 115, 115));
+  border-radius: 50%;
+}
+
+.sd-tick svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+  visibility: hidden;
+}
+
+.sd-row[data-on] .sd-tick {
+  border-color: rgb(0, 149, 246);
+  background: rgb(0, 149, 246);
+  color: #fff;
+}
+
+.sd-row[data-on] .sd-tick svg {
+  visibility: visible;
+}
+
+.sd-note {
+  padding: 14px 16px;
+  color: rgb(var(--ig-secondary-text, 115, 115, 115));
+}
+
+.sd-error {
+  margin: 6px 16px 0;
+  color: rgb(237, 73, 86);
+  font-size: 13px;
+}
+
+.sd-go {
+  margin: 12px 16px 16px !important;
+  padding: 10px !important;
+  border-radius: 8px;
+  background: rgb(0, 149, 246) !important;
+  color: #fff !important;
+  font-weight: 600 !important;
+}
+
+.sd-go:disabled {
+  opacity: 0.4;
+  cursor: default !important;
+}

@@ -141,6 +141,21 @@ const SAVE_DOCS = {
 };
 // Who has seen each of your own stories (by pk): { username, liked, reply }.
 export const storyViewers = {};
+// Sending to DMs: { kind: 'story' | 'post', data, send } of each share
+// mutation. Whom an account can send to is its `shareTo` (shareUser,
+// shareGroup), those with `recent` listed before any search; a send to an
+// id in `sendFails` fails, and each answer waits `sendDelay` ms.
+export const sendCalls = [];
+const SEND_DOCS = { '29148462828171666': 'story', '29164221929874709': 'post' };
+const SHARE_LIST_DOCS = { '36651079954537487': 'recent', '27644281435195796': 'search' };
+export const shareUser = (pk, username, { recent = true } = {}) => ({
+  __typename: 'ShareSheetUser', recent, pk, share_sheet_item_id: pk, username, full_name: username.toUpperCase(),
+  profile_pic_url: `${ORIGIN}/test/pic/${pk}.jpg`, is_verified: false, friendship_status: { reachability_status: 0 },
+});
+export const shareGroup = (id, title, members) => ({
+  __typename: 'ShareSheetThread', recent: true, thread_id: id, share_sheet_item_id: id, thread_title: title,
+  users: members.map((m) => ({ profile_pic_url: `${ORIGIN}/test/pic/${m}.jpg` })), thread_image_url: null,
+});
 function reset() {
   songLookups.length = 0;
   saveCalls.length = 0;
@@ -149,6 +164,7 @@ function reset() {
   queryLog.length = 0;
   requestLog.length = 0;
   followCalls.length = 0;
+  sendCalls.length = 0;
   for (const k of Object.keys(storyViewers)) delete storyViewers[k];
   for (const k of Object.keys(accounts)) delete accounts[k];
   accounts['111'] = {
@@ -165,13 +181,14 @@ function reset() {
   };
 }
 
-// The content scripts, in the order the manifest has Firefox load them.
-const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0].js
-  .map((f) => `<script src="/test/ext/${f}"></script>`).join('');
+// The content scripts and styles, in the order the manifest has Firefox load them.
+const CONTENT = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0];
+const SCRIPTS = CONTENT.js.map((f) => `<script src="/test/ext/${f}"></script>`).join('');
+const CSS = CONTENT.css.map((f) => `<link rel="stylesheet" href="/test/ext/${f}">`).join('');
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Instagram</title>
 <script>window.__tokens = ['"DTSGInitialData",[],{"token":"t-dtsg"}', '"LSD",[],{"token":"t-lsd"}', '"device_id":"t-device"', '"RelayAPIConfigDefaults",[],{"accessToken":"","actorID":"17841400000000001"', '"InstagramSecurityConfig",[],{"csrf_token":"t-csrf"'];</script>
-<link rel="stylesheet" href="/test/ext/content.css">
+${CSS}
 ${SCRIPTS}
 </head><body><nav><div>${['Home', 'Reels', 'Search', 'Messages', 'Notifications', 'Create']
   .map((n) => `<div><span><a href="${{ Home: '/', Reels: '/reels/', Search: '/explore/' }[n] || `/${n.toLowerCase()}/`}"><svg aria-label="${n}"></svg>${n}</a></span></div>`).join('')}
@@ -362,6 +379,23 @@ export async function freshContext(storage = {}) {
         followCalls.push({ kind: fkind, id: vars.target_user_id });
         acc.follows = { ...acc.follows, [vars.target_user_id]: fkind === 'follow' };
         return json({ data: { [`xdt_${fkind}`]: { friendship_status: { following: fkind === 'follow', outgoing_request: false } } } });
+      }
+      const listing = SHARE_LIST_DOCS[form.get('doc_id')];
+      if (listing) {
+        const all = acc.shareTo || [];
+        if (listing === 'recent') return json({ data: { get_paginated_share_sheet_ranked_items: { ranked_items: all.filter((r) => r.recent) } } });
+        const q = String(vars.search_text).toLowerCase();
+        const users = all.filter((r) => r.username && r.username.includes(q));
+        return json({ data: { xfb_combinedIGSearchQuery: { search_messenger_contact_v2: users, search_thread_metadata_v2: [] } } });
+      }
+      const sendKind = SEND_DOCS[form.get('doc_id')];
+      if (sendKind) {
+        sendCalls.push({ kind: sendKind, data: vars.data, send: vars.send_data });
+        if (acc.sendDelay) await new Promise((r) => setTimeout(r, acc.sendDelay));
+        const to = vars.send_data.thread_id || JSON.parse(vars.send_data.recipient_users)[0];
+        const field = sendKind === 'story' ? 'direct_story_share_with_slide_message_response' : 'direct_media_share_with_slide_message_response';
+        if ((acc.sendFails || []).includes(to)) return json({ data: { [field]: null }, errors: [{ message: 'failed' }] });
+        return json({ data: { [field]: { message_id: `m-${sendCalls.length}`, timestamp_ms: '1' } } });
       }
       const kind = SAVE_DOCS[form.get('doc_id')];
       if (kind) {

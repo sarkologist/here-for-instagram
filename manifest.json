@@ -18,6 +18,7 @@
       "js": [
         "api.js",
         "page.js",
+        "sending.js",
         "stories.js",
         "content.js",
         "saving.js",
@@ -25,7 +26,8 @@
         "feed.js"
       ],
       "css": [
-        "content.css"
+        "content.css",
+        "sending.css"
       ],
       "run_at": "document_start"
     }
