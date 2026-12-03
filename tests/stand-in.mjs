@@ -58,9 +58,11 @@ export const videoReel = (id, username) => {
 // post's own page (`posts`, by pk) has: 1s to 3s of a 4-second file.
 // `coauthors`: a collab post's other authors, { username, following }, listed
 // with the owner listed first among them (which the extension leaves out).
+// `tags`: per photo, the people tagged in it, as [{ username, x, y }].
+// `comments`: its comments, as Instagram's comments endpoint sends them.
 let pks = 1000;
 export const songs = {};
-export const media = (code, username, { following = true, ago = 3600, slides = 1, video = false, caption = '', song = null, saved = false, inCollections = null, coauthors = [] } = {}) => {
+export const media = (code, username, { following = true, ago = 3600, slides = 1, video = false, caption = '', song = null, saved = false, inCollections = null, coauthors = [], tags = [], comments = null } = {}) => {
   const pk = String(pks++);
   const user = (name, follows) => ({
     pk: `u-${name}`, username: name, profile_pic_url: `${ORIGIN}/test/pic/${name}.jpg`,
@@ -74,8 +76,12 @@ export const media = (code, username, { following = true, ago = 3600, slides = 1
       },
     };
   }
+  if (comments) commentsOf[pk] = comments;
+  const usertags = (n) => (tags[n] && tags[n].length
+    ? { usertags: { in: tags[n].map((t) => ({ position: [t.x, t.y], user: { pk: `u-${t.username}`, username: t.username } })) } }
+    : {});
   const pic = (n) => ({
-    original_width: 1080, original_height: 1350,
+    original_width: 1080, original_height: 1350, ...usertags(n),
     image_versions2: { candidates: [{ width: 1080, height: 1350, url: `${ORIGIN}/test/pic/${code}-${n}.jpg` }] },
     ...(video ? { video_versions: [{ url: `${ORIGIN}/test/vid/${code}.mp4` }] } : {}),
   });
@@ -90,6 +96,7 @@ export const media = (code, username, { following = true, ago = 3600, slides = 1
   };
 };
 const allMedia = {}; // by pk, for the post's own page
+export const commentsOf = {}; // by pk
 // The pk a code spells (as Instagram's codes are their pks in base 64).
 const codePk = (code) => {
   const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -168,10 +175,12 @@ function reset() {
 // The content scripts, in the order the manifest has Firefox load them.
 const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0].js
   .map((f) => `<script src="/test/ext/${f}"></script>`).join('');
+const STYLES = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0].css
+  .map((f) => `<link rel="stylesheet" href="/test/ext/${f}">`).join('');
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Instagram</title>
 <script>window.__tokens = ['"DTSGInitialData",[],{"token":"t-dtsg"}', '"LSD",[],{"token":"t-lsd"}', '"device_id":"t-device"', '"RelayAPIConfigDefaults",[],{"accessToken":"","actorID":"17841400000000001"', '"InstagramSecurityConfig",[],{"csrf_token":"t-csrf"'];</script>
-<link rel="stylesheet" href="/test/ext/content.css">
+${STYLES}
 ${SCRIPTS}
 </head><body><nav><div>${['Home', 'Reels', 'Search', 'Messages', 'Notifications', 'Create']
   .map((n) => `<div><span><a href="${{ Home: '/', Reels: '/reels/', Search: '/explore/' }[n] || `/${n.toLowerCase()}/`}"><svg aria-label="${n}"></svg>${n}</a></span></div>`).join('')}
@@ -307,6 +316,8 @@ export async function freshContext(storage = {}) {
       if (!m) return json({ items: [] });
       return json({ items: [{ media_type: 1, ...m, pk: info[1], music_metadata: songs[m.pk] || null }] });
     }
+    const thread = path.match(/^\/api\/v1\/media\/(\d+)\/comments\/$/);
+    if (thread) return json({ comments: commentsOf[thread[1]] || [], has_more_comments: false, status: 'ok' });
     if (path === '/api/v1/feed/reels_tray/') return json({ tray: acc.tray });
     const seenBy = path.match(/^\/api\/v1\/media\/(\d+)\/list_reel_media_viewer\/$/);
     if (seenBy) {

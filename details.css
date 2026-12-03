@@ -1,0 +1,108 @@
+/* Details of a post that Instagram shows and content.css doesn't style:
+   tagged people (tags.js) and the badges of comments (player.js). */
+
+.st-btn[hidden] {
+  display: none !important;
+}
+
+/* A photo's tags: a layer over its cell, holding a box the photo's shape,
+   fitted as the photo is (cover in the list, contain in the player), with
+   a bubble at each tagged spot. Shown while the track has data-tags. */
+.st-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+  display: none;
+}
+
+[data-tags] > * > .st-layer {
+  display: block;
+}
+
+.st-shape {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.st-contain {
+  width: min(100cqw, 100cqh * var(--r));
+  height: min(100cqh, 100cqw / var(--r));
+}
+
+.st-cover {
+  width: max(100cqw, 100cqh * var(--r));
+  height: max(100cqh, 100cqw / var(--r));
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+
+.st-tag {
+  position: absolute;
+  transform: translate(-50%, 7px);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff !important;
+  font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  text-decoration: none !important;
+  white-space: nowrap;
+  pointer-events: auto;
+  animation: st-in 120ms ease-out;
+}
+
+/* Its pointer up to the tagged spot. */
+.st-tag::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-top: 0;
+  border-bottom-color: rgba(0, 0, 0, 0.8);
+}
+
+@keyframes st-in {
+  from { opacity: 0; }
+}
+
+/* Comments: pinned, liked by the post's author, and GIFs. */
+#sinsta-reel-player .sr-cpin {
+  font-weight: 600;
+}
+
+#sinsta-reel-player .sr-cby {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+#sinsta-reel-player .sr-cby img {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+#sinsta-reel-player .sr-cby svg {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  width: 10px;
+  height: 10px;
+  fill: #ff3040;
+  stroke: none;
+}
+
+#sinsta-reel-player .sr-cgif {
+  display: block;
+  max-width: 200px;
+  max-height: 160px;
+  margin-top: 6px;
+  border-radius: 8px;
+}

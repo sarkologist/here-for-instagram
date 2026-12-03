@@ -1,0 +1,142 @@
+// Details of a post that Instagram's own pages show: the people tagged in
+// its photos, and its comments' badges (pinned, liked by the author, GIFs).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ORIGIN, NOW, accounts, media, page, freshContext, logIn } from './stand-in.mjs';
+
+const LIST = { 'sinsta-surface': { layout: 'list' } };
+const GRID = { 'sinsta-surface': { layout: 'grid', cols: { following: 3 } } };
+
+async function open(storage, posts) {
+  await freshContext(storage);
+  await logIn('111');
+  accounts['111'].feeds.following = posts;
+  await page.goto(`${ORIGIN}/?variant=following`);
+}
+
+const tagged = () => [
+  media('Ctagged', 'alice', { ago: 100, tags: [[{ username: 'bob', x: 0.25, y: 0.75 }, { username: 'dan', x: 0.5, y: 0.5 }]] }),
+  media('Cplain', 'carol', { ago: 200 }),
+  media('Ccarousel', 'erin', { ago: 300, slides: 2, tags: [[], [{ username: 'frank', x: 0.1, y: 0.2 }]] }),
+];
+
+// The tag bubbles showing in `scope`, as names.
+const bubbles = (scope) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} .st-tag`)]
+  .filter((a) => a.offsetParent && a.getBoundingClientRect().width).map((a) => a.textContent), scope);
+
+test('List: a post with tagged people has a button that shows their names on the photo, at their spots', async () => {
+  await open(LIST, tagged());
+  const post = (code) => `#sinsta-surface .sf-post:has(a.sf-act[href="/p/${code}/"])`;
+  await page.waitForSelector(post('Ccarousel'));
+  // Only posts with tags have the button.
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-post')]
+    .map((p) => !p.querySelector('.st-btn').hidden)), [true, false, true]);
+  assert.deepEqual(await bubbles(post('Ctagged')), []);
+
+  await page.hover(post('Ctagged'));
+  await page.click(`${post('Ctagged')} .st-btn`);
+  assert.deepEqual(await bubbles(post('Ctagged')), ['bob', 'dan']);
+  assert.equal(await page.getAttribute(`${post('Ctagged')} .st-btn`, 'data-on'), '');
+  // Each bubble points at its spot on the photo as shown (cropped to fill).
+  const spot = await page.evaluate((sel) => {
+    const a = document.querySelector(`${sel} .st-tag`);
+    const box = a.parentElement.getBoundingClientRect();
+    const cell = a.closest('.sf-cell').getBoundingClientRect();
+    return {
+      x: (parseFloat(getComputedStyle(a).left) / box.width), y: (parseFloat(getComputedStyle(a).top) / box.height),
+      fills: box.width >= cell.width - 1 && box.height >= cell.height - 1,
+      ratio: box.width / box.height,
+    };
+  }, post('Ctagged'));
+  assert.ok(Math.abs(spot.x - 0.25) < 0.01 && Math.abs(spot.y - 0.75) < 0.01, JSON.stringify(spot));
+  assert.ok(spot.fills && Math.abs(spot.ratio - 1080 / 1350) < 0.01, JSON.stringify(spot));
+
+  // Clicking again takes them away.
+  await page.click(`${post('Ctagged')} .st-btn`);
+  assert.deepEqual(await bubbles(post('Ctagged')), []);
+
+  // A name goes to the profile, in place.
+  await page.click(`${post('Ctagged')} .st-btn`);
+  await page.click(`${post('Ctagged')} .st-tag >> text=dan`);
+  await page.waitForFunction(() => location.pathname === '/dan/');
+});
+
+test('List: a carousel\'s tags are on the photo they belong to', async () => {
+  await open(LIST, tagged());
+  const post = '#sinsta-surface .sf-post:has(a.sf-act[href="/p/Ccarousel/"])';
+  await page.waitForSelector(post);
+  await page.hover(post);
+  await page.click(`${post} .st-btn`);
+  assert.deepEqual(await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .sf-cell`)]
+    .map((c) => [...c.querySelectorAll('.st-tag')].map((a) => a.textContent)), post), [[], ['frank']]);
+  // The second photo still loads (a cell holding tags isn't taken as filled).
+  await page.evaluate((sel) => { const t = document.querySelector(`${sel} .sf-track`); t.scrollLeft = t.clientWidth; }, post);
+  await page.waitForFunction((sel) => !!document.querySelectorAll(`${sel} .sf-cell`)[1].querySelector('img'), post);
+});
+
+test('Player: the tags button and T show the names on the photo; a name goes to the profile', async () => {
+  await open(GRID, tagged());
+  await page.click('.sf-tile[href="/p/Ctagged/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-photo');
+  const btn = '#sinsta-reel-player .sr-actions .st-btn';
+  assert.equal(await page.isVisible(btn), true);
+  // The grid's tiles have none.
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-tile .st-tag').length), 0);
+  await page.keyboard.press('t');
+  assert.deepEqual(await bubbles('#sinsta-reel-player'), ['bob', 'dan']);
+  // Fitted within the stage, as the photo is: the box is the photo's shape.
+  const ratio = await page.evaluate(() => {
+    const b = document.querySelector('#sinsta-reel-player .st-shape').getBoundingClientRect();
+    return b.width / b.height;
+  });
+  assert.ok(Math.abs(ratio - 1080 / 1350) < 0.01, String(ratio));
+  await page.click(btn);
+  assert.deepEqual(await bubbles('#sinsta-reel-player'), []);
+
+  // A post without tags: no button. The next post starts with them hidden.
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'carol');
+  assert.equal(await page.isVisible(btn), false);
+  await page.keyboard.press('ArrowUp');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'alice');
+  assert.deepEqual(await bubbles('#sinsta-reel-player'), []);
+  assert.equal(await page.getAttribute(btn, 'data-on'), null);
+
+  await page.click(btn);
+  await page.click('#sinsta-reel-player .st-tag >> text=bob');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  await page.waitForFunction(() => location.pathname === '/bob/');
+});
+
+test('Player: a pinned comment says so; one the author liked has their heart; a GIF comment shows the GIF', async () => {
+  const comment = (pk, username, text, extra = {}) => ({
+    pk, text, created_at: NOW - 600, user: { pk: `u-${username}`, username, profile_pic_url: `${ORIGIN}/test/pic/${username}.jpg` }, ...extra,
+  });
+  await open(GRID, [media('Ctalk', 'alice', {
+    ago: 100,
+    comments: [
+      comment('9001', 'bob', 'pinned one', { is_pinned: true }),
+      comment('9002', 'carol', 'nice', { is_liked_by_media_owner: true }),
+      comment('9003', 'dan', '', { giphy_media_info: { first_party_cdn_proxied_images: { fixed_height: { url: `${ORIGIN}/test/pic/gif.webp`, width: '200', height: '150' } } } }),
+      comment('9004', 'erin', 'plain'),
+    ],
+  })]);
+  await page.click('.sf-tile[href="/p/Ctalk/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-photo');
+  // The comments show beside the post (unless hidden before, with C).
+  if (await page.evaluate(() => document.querySelector('#sinsta-reel-player .sr-comments').hidden)) await page.keyboard.press('c');
+  await page.waitForSelector('#sinsta-reel-player .sr-c[data-pk="9004"]');
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-c')].map((c) => ({
+    pk: c.dataset.pk,
+    pinned: !!c.querySelector('.sr-cpin'),
+    byAuthor: c.querySelector('.sr-cby') ? c.querySelector('.sr-cby').title : null,
+    gif: c.querySelector('.sr-cgif') ? c.querySelector('.sr-cgif').getAttribute('src') : null,
+  })));
+  assert.deepEqual(rows, [
+    { pk: '9001', pinned: true, byAuthor: null, gif: null },
+    { pk: '9002', pinned: false, byAuthor: 'Liked by alice', gif: null },
+    { pk: '9003', pinned: false, byAuthor: null, gif: `${ORIGIN}/test/pic/gif.webp` },
+    { pk: '9004', pinned: false, byAuthor: null, gif: null },
+  ]);
+});

@@ -32,7 +32,7 @@ Effort: S under a few hours, M about a day, L more.
 
 | # | Gap | View | How Instagram does it | Effort | Risk |
 | --- | --- | --- | --- | --- | --- |
-| 1 | **Tagged people** missing | list, player (per carousel slide) | Person icon bottom-left of a photo; click shows name bubbles at the tagged spots, each a profile link. `usertags.in[]` with `position` per slide. Field? | M | none |
+| 1 | ✅ **Tagged people** | list, player (per carousel slide) | Person icon bottom-left of a photo; click shows name bubbles at the tagged spots, each a profile link. `usertags.in[]` with `position` per slide. Field? | M | none |
 | 2 | **Location** missing | list, player | Under the author's name, links to `/explore/locations/<pk>/`. `location`. Field? | S | none |
 | 3 | **Paid partnership** label missing | list, player | "Paid partnership with @brand" under the name. `is_paid_partnership`, `sponsor_tags`. Field? | S | none |
 | 4 | **Alt text** missing (`alt=""`) | list, grid, player | `accessibility_caption` (or the author's own alt text) as the `<img alt>`. | S | none |
@@ -43,9 +43,9 @@ Effort: S under a few hours, M about a day, L more.
 | 9 | **"…" menu** missing | list, player | Report · Unfollow · Add to / Remove from favourites · Go to post · Copy link · Embed · About this account. Proposed: Copy link, Unfollow, Favourite (reuse the card's), About this account and Report as links that open the post on Instagram, where its own menu does them. | M | none–medium (unfollow) |
 | 10 | **Follow beside the name** on posts from accounts you don't follow | list, player (Algo, Explore, search) | "• Follow" after the author's name. Same follow mutation the hover card sends. | S | medium |
 | 11 | **Not interested** missing | Algo, Explore | In "…" on suggested posts: hides it and tunes suggestions. A feedback mutation. We already hide seen posts locally; this would tell Instagram. | M | medium |
-| 12 | **Comments**: pinned label, "liked by author" heart | player | "Pinned" above a pinned comment; a small author-avatar heart under comments the author liked. `is_pinned` / `is_liked_by_media_owner` in the comments response. Field? | S | none |
+| 12 | ✅ **Comments**: pinned label, "liked by author" heart | player | "Pinned" above a pinned comment; a small author-avatar heart under comments the author liked. `is_pinned` / `is_liked_by_media_owner` in the comments response. Field? | S | none |
 | 13 | **Comments**: delete your own, or any on your post; report | player | Hover "…" on a comment: Delete (own or on own post), Report (others). Delete is a mutation; report: avoid, leave to Instagram's page. | M | medium (delete) |
-| 14 | **Comments**: GIF and sticker comments show as empty text | player | Inline GIF (`giphy_media_info`). | S | none |
+| 14 | ✅ **Comments**: GIF comments showed as empty text | player | Inline GIF (`giphy_media_info`). | S | none |
 | 15 | **Comments**: emoji picker | player | Smiley button by the comment box. Local only. | S | none |
 | 16 | **Grid tile hover**: comment count missing | grid | Hover shows ♥ likes and 💬 comments. We show likes and the caption. `comment_count` already loaded. | S | none |
 | 17 | **Pinned posts** not marked, nor first | profile Posts, Reels | Pin icon in the tile's corner; pinned posts come first. `timeline_pinned_user_ids` / `clips_tab_pinned_user_ids`. Field? Check our order matches. | S | none |
@@ -68,4 +68,6 @@ Effort: S under a few hours, M about a day, L more.
 4. Likers list (8).
 5. Ask first: Not interested (11), comment delete (13), translations (20), own posts/stories (21, 24, 25), poll results (27).
 
-Each "Field?" gets a probe first, run by hand in the logged-in browser, recording which fields each view's response carries, before a PR builds on it.
+Probed on 3 December 2026: the home and profile queries carry `usertags` (per carousel item, `position` as fractions), `location`, `accessibility_caption`, `is_paid_partnership`, `latest_reel_media`, `is_verified`, `play_count`; the comments endpoint has `is_pinned` and `is_liked_by_media_owner`. Instagram's likes list is the saved query PolarisPostLikedByListDialogQuery (`media_id`), one page of likers.
+
+✅ marks gaps filled. Each remaining "Field?" gets a probe first, run by hand in the logged-in browser, recording which fields each view's response carries, before a PR builds on it.

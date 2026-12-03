@@ -21,11 +21,13 @@
         "stories.js",
         "content.js",
         "saving.js",
+        "tags.js",
         "player.js",
         "feed.js"
       ],
       "css": [
-        "content.css"
+        "content.css",
+        "details.css"
       ],
       "run_at": "document_start"
     }

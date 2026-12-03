@@ -8,7 +8,7 @@ const SinstaPlayer = (surface) => {
 
   const {
     go, nav, title: setTitle, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, complete, songFor, ago,
-    likeComment, comments, replies, addComment,
+    likeComment, comments, replies, addComment, tagged, tagButton, toggleTags,
   } = Sinsta;
   const {
     home, feed, button, content, root, isPost, schedule, save, render, loadMore, toInstagram, syncSeen, visible,
@@ -102,7 +102,8 @@ const SinstaPlayer = (surface) => {
   const commentBtn = action('Comments (C)', COMMENT);
   const saveBtn = action('Save (S)', BOOKMARK);
   const linkBtn = el('a', { className: 'sr-act', title: 'Open post' }, icon(LINK));
-  const actions = el('div', { className: 'sr-actions' }, likeBtn, commentBtn, saveBtn, linkBtn);
+  const tagsBtn = tagButton(null, 'sr-act'); // shown for a post with tags (see tags.js)
+  const actions = el('div', { className: 'sr-actions' }, likeBtn, commentBtn, saveBtn, linkBtn, tagsBtn);
 
   // Beside the post: its author, its caption in full, then the comments.
   const cList = el('div', { className: 'sr-clist' });
@@ -158,6 +159,13 @@ const SinstaPlayer = (surface) => {
   // back a photo and elsewhere on to the next. Otherwise a click pauses a
   // video.
   stage.addEventListener('click', (e) => {
+    // A tag's name goes to the profile, as the author's does.
+    const tag = e.target.closest('.st-tag');
+    if (tag && plainClick(e)) {
+      e.preventDefault();
+      closePlayer();
+      go(tag.getAttribute('href'));
+    }
     if (e.target.closest('a, button, input, .sr-caption, .sinsta-seekrow')) return;
     const it = list()[pi];
     if (it && it.slides.length > 1) {
@@ -209,6 +217,8 @@ const SinstaPlayer = (surface) => {
   saveBtn.addEventListener('click', () => toggleSave(list()[pi], saveBtn));
   hoverSave(saveBtn, () => list()[pi]);
   cClose.addEventListener('click', toggleComments);
+  const flipTags = () => tagsBtn.toggleAttribute('data-on', toggleTags(strack, list()[pi], 'contain'));
+  tagsBtn.addEventListener('click', flipTags);
   function syncActions() {
     const it = list()[pi];
     if (!it) return;
@@ -219,6 +229,8 @@ const SinstaPlayer = (surface) => {
     saveBtn.toggleAttribute('data-on', it.saved);
     saveBtn.title = it.saved ? 'Remove from saved (S)' : 'Save (S)';
     commentBtn.toggleAttribute('data-on', !panel.hidden);
+    tagsBtn.hidden = !tagged(it);
+    tagsBtn.toggleAttribute('data-on', !!strack && strack.hasAttribute('data-tags'));
   }
 
   function toggleComments() {
@@ -294,12 +306,20 @@ const SinstaPlayer = (surface) => {
   function commentNode(c, parent) {
     const like = button('sr-clike', '', HEART);
     const meta = el('div', { className: 'sr-cmeta' }, el('span', {}, ago(c.at)));
+    if (c.pinned) meta.prepend(el('span', { className: 'sr-cpin' }, 'Pinned'));
     const likes = el('span');
     meta.append(likes);
+    // As on Instagram: the author's picture with a heart, on a comment they liked.
+    const author = list()[pi];
+    if (c.byAuthor && author) {
+      meta.append(el('span', { className: 'sr-cby', title: `Liked by ${author.username}` },
+        el('img', { src: author.pic || '', alt: '' }), icon(HEART)));
+    }
     const reply = el('button', { type: 'button', className: 'sr-clink' }, 'Reply');
     meta.append(reply);
     const body = el('div', { className: 'sr-cbody' },
       el('div', { className: 'sr-ctext' }, el('a', { href: `/${c.username}/`, className: 'sr-cuser' }, c.username), ' ', ...richText(c.text)),
+      ...(c.gif ? [el('img', { className: 'sr-cgif', src: c.gif.url, alt: 'GIF', loading: 'lazy' })] : []),
       meta);
     const node = el('div', { className: 'sr-c' },
       el('a', { href: `/${c.username}/`, className: 'sr-cpic' }, el('img', { src: c.pic, alt: '', loading: 'lazy' })),
@@ -926,6 +946,8 @@ const SinstaPlayer = (surface) => {
       C: toggleComments,
       s: keep,
       S: keep,
+      t: flipTags,
+      T: flipTags,
       '<': () => setSpeed(shiftSpeed(surface.prefs.speed, -1)),
       '>': () => setSpeed(shiftSpeed(surface.prefs.speed, 1)),
       Escape: () => closePlayer(true),
