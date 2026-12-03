@@ -63,13 +63,20 @@ Object.assign(Sinsta, (() => {
     input.focus();
     if (onToggle) onToggle(true);
     shut.addEventListener('click', closeSheet);
+    // A click beside the box closes it; not one that began inside it (a drag
+    // selecting the search text, say).
+    let downOn = null;
+    node.addEventListener('pointerdown', (e) => {
+      downOn = e.target;
+    });
     node.addEventListener('click', (e) => {
-      if (e.target === node) closeSheet();
+      if (e.target === node && downOn === node) closeSheet();
     });
     go.addEventListener('click', () => send(s));
     input.addEventListener('input', () => {
       clearTimeout(s.timer);
-      s.timer = setTimeout(() => search(s, input.value.trim()), SEARCH_MS);
+      const query = input.value.trim();
+      if (query !== s.query) s.timer = setTimeout(() => search(s, query), SEARCH_MS);
     });
     loadRecent().then((got) => {
       if (sheet === s && !s.query) show(s, got);
@@ -164,25 +171,28 @@ Object.assign(Sinsta, (() => {
     s.err.hidden = false;
   }
 
-  let toastNode = null;
+  // A note at the bottom, in place of any other (saving's too).
   function toast(text) {
-    if (toastNode) toastNode.remove();
+    for (const t of document.querySelectorAll('.sf-toast')) t.remove();
     const node = el('div', { className: 'sf-toast', role: 'status' }, el('span', {}, text));
-    toastNode = node;
     onTop(node);
-    setTimeout(() => {
-      if (toastNode === node) toastNode = null;
-      node.remove();
-    }, 5000);
+    setTimeout(() => node.remove(), 5000);
   }
 
   // Registered before the story viewer's and the player's key handlers (this
   // script loads first), so while the sheet is open the keys are its own:
-  // Escape closes it, Enter in the search box sends, the rest type there.
+  // Escape closes it, Enter in the search box sends, the rest type there, and
+  // Tab goes round the sheet's own controls, not out to the page behind it.
   window.addEventListener('keydown', (e) => {
     if (!sheet) return;
     e.stopImmediatePropagation();
-    if (e.key === 'Escape') {
+    if (e.key === 'Tab') {
+      const stops = [...sheet.node.querySelectorAll('input, button:not(:disabled)')];
+      const i = stops.indexOf(document.activeElement);
+      const next = stops[(i < 0 ? 0 : i + (e.shiftKey ? stops.length - 1 : 1)) % stops.length];
+      e.preventDefault();
+      if (next) next.focus();
+    } else if (e.key === 'Escape') {
       e.preventDefault();
       closeSheet();
     } else if (e.key === 'Enter' && e.target === sheet.input && !e.isComposing) {

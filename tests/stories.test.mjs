@@ -574,3 +574,39 @@ test('Send: no paper plane on a story Instagram doesn\'t let you send', async ()
   assert.equal(await page.isVisible('#sinsta-viewer .sv-send'), false);
   assert.ok(await page.isVisible('#sinsta-viewer .sv-like'));
 });
+
+test('Send: the sheet keeps the wheel, Tab and a drag that ends beside it from reaching the viewer or the page', async () => {
+  await freshContext();
+  await logIn('111');
+  shareable();
+  await openFromProfile('carol');
+  await page.hover('#sinsta-viewer .sv-stage');
+  await page.click('#sinsta-viewer .sv-send');
+  await page.waitForSelector('.sd-sheet .sd-row');
+  // A mouse wheel (Firefox: lines) over the list is the list's, not a turn
+  // of the viewer to another account.
+  const taken = await page.evaluate(() => {
+    const e = new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, bubbles: true, cancelable: true });
+    document.querySelector('.sd-list').dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  assert.equal(taken, false);
+  await page.waitForTimeout(600);
+  assert.equal(await page.textContent('#sinsta-viewer .sv-user'), 'carol');
+  // Tab goes round the sheet's controls only.
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('Tab');
+    assert.ok(await page.evaluate(() => !!document.activeElement.closest('.sd-sheet')), `focus left the sheet after ${i + 1} Tabs`);
+  }
+  // Pressing in the search box and letting go beside the box keeps it open.
+  const box = await page.locator('.sd-search').boundingBox();
+  await page.mouse.move(box.x + 10, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(20, 20);
+  await page.mouse.up();
+  assert.ok(await page.$('.sd-sheet'), 'still open');
+  // A click beside it closes it.
+  await page.mouse.click(20, 20);
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+  assert.ok(await page.$('#sinsta-viewer'), 'the viewer stays open');
+});

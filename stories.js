@@ -1303,7 +1303,7 @@ Object.assign(Sinsta, (() => {
   // scroller.
   window.addEventListener('wheel', (e) => {
     if (!open || e.ctrlKey || e.metaKey) return; // zoom
-    if (e.target.closest && e.target.closest('.sv-viewers')) return; // scrolls the list
+    if (e.target.closest && e.target.closest('.sv-viewers, .sd-sheet')) return; // scrolls the list, or the send sheet's
     const mode = e.deltaMode;
     if (mode === 0) {
       if (wheelTimer) {
