@@ -1227,14 +1227,19 @@ test('Player: pinch-zoomed in, two-finger scrolling pans the page rather than mo
   assert.equal(prevented, false);
   await page.waitForTimeout(500);
   assert.equal(await who(), first);
-  // The photos don't scroll under a sideways swipe, so it reaches the page.
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#sinsta-reel-player .sr-track')).overflowX), 'hidden');
+  // The photos don't scroll under a sideways swipe, and nothing holds a
+  // scroll back from the page (overscroll-behavior: contain stops a pan).
+  const styles = () => page.evaluate(() => {
+    const track = getComputedStyle(document.querySelector('#sinsta-reel-player .sr-track'));
+    return [track.overflowX, track.overscrollBehaviorX, getComputedStyle(document.querySelector('#sinsta-surface')).overscrollBehaviorY];
+  });
+  assert.deepEqual(await styles(), ['hidden', 'auto', 'auto']);
   // Back at 1:1, as before.
   await page.evaluate(() => {
     Object.defineProperty(visualViewport, 'scale', { configurable: true, get: () => 1 });
     visualViewport.dispatchEvent(new Event('resize'));
   });
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#sinsta-reel-player .sr-track')).overflowX), 'auto');
+  assert.deepEqual(await styles(), ['auto', 'contain', 'contain']);
 });
 
 test('List: clicking a post opens the player; each post links to itself', async () => {
