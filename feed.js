@@ -16,8 +16,8 @@
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, stillOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, reelsPage, explorePage, profilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor, ago,
-    likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, stillOf, icon, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
+    likeMedia,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
   const home = () => Sinsta.home || null;
@@ -26,8 +26,6 @@
   const OLD_KEY = 'sinsta-reels'; // before Home was drawn here: { grid, columns }
   const MIN_COLS = 1;
   const MAX_COLS = 8;
-  const WHEEL_STEP = 40; // px of scrolling that moves the player one post
-  const WHEEL_IDLE = 200; // ms without scroll events that ends a gesture
   const SETTLE_MS = 150; // ms without scrolling after which a carousel has come to rest
   const SEEN_MS = 1000; // as in content.js: on screen this long counts as seen
   const RUN_LIMIT = 120; // seen posts in a row before pausing, as in content.js
@@ -51,12 +49,8 @@
   const PLUS = ['M6 12h12', 'M12 6v12'];
   const HEART = ['M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'];
   const CLOSE = ['M6 6l12 12M18 6L6 18'];
-  const UP = ['M6 15l6-6 6 6'];
-  const DOWN = ['M6 9l6 6 6-6'];
   const COMMENT = ['M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z'];
   const LINK = ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'];
-  const SOUND_OFF = ['M4 9v6h4l5 4V5L8 9z', 'M16.5 9.5l5 5M21.5 9.5l-5 5'];
-  const SOUND_ON = ['M4 9v6h4l5 4V5L8 9z', 'M16.5 8.5a5 5 0 0 1 0 7'];
   const PLAY = ['M8 5v14l11-7z'];
   const CHECK = ['M6.5 12.5l3.5 3.5 7.5-8'];
   const BOOKMARK = ['M6 3.5h12v17l-6-4.6-6 4.6z'];
@@ -164,13 +158,6 @@
     if (view.startsWith('profile:')) return { user: view.slice(8).split('/')[0] };
     const q = view.startsWith('search:') && view.slice(7);
     return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
-  }
-
-  // The player's: the author, and the caption's first line, cut short.
-  function postTitle(it) {
-    const chars = [...((it.caption || '').split('\n').find((l) => l.trim()) || '').trim()]; // (whole emoji)
-    const text = chars.length > 60 ? `${chars.slice(0, 59).join('').trimEnd()}…` : chars.join('');
-    return text ? `${it.username}: ${text}` : `${it.username}'s ${it.kind}`;
   }
 
   // Each view's feed survives leaving it (the script lives across Instagram's
@@ -377,34 +364,6 @@
     }
     return n;
   }
-
-  // One wheel gesture, a trackpad's momentum tail included, acts once: `act`
-  // gets the direction once it has gone far enough. A gesture keeps the `key`
-  // it started with (an axis), which it returns; events for another key are
-  // ignored.
-  function wheelGesture() {
-    let sum = 0;
-    let last = 0;
-    let acted = false;
-    let key = null;
-    return (delta, k, act) => {
-      const now = Date.now();
-      if (now - last > WHEEL_IDLE) {
-        sum = 0;
-        acted = false;
-        key = k;
-      }
-      last = now;
-      if (acted || k !== key || !act) return key;
-      sum += delta;
-      if (Math.abs(sum) < WHEEL_STEP) return key;
-      acted = true;
-      act(Math.sign(sum));
-      return key;
-    };
-  }
-
-  const wheelScale = (e) => (e.deltaMode === 1 ? 16 : 1); // lines to px
 
   // ---- Rendering --------------------------------------------------------------
 
@@ -868,7 +827,7 @@
   // ---- List: seen posts and videos ----------------------------------------
 
   // The player or the story viewer is over the surface.
-  const covered = () => playerOpen || document.documentElement.classList.contains('sinsta-viewing');
+  const covered = () => postPlayer.open || document.documentElement.classList.contains('sinsta-viewing');
 
   // A post counts as seen once half of it, or half the screen, has shown it
   // for a second, as on Instagram's page (content.js). In the grid, see
@@ -889,7 +848,7 @@
         }, SEEN_MS));
       }
       // Videos play, silently, while mostly on screen.
-      if (e.intersectionRatio >= 0.6 && !playerOpen) {
+      if (e.intersectionRatio >= 0.6 && !postPlayer.open) {
         art.dataset.onScreen = '1';
         startListVideo(art);
         nearCells(art, true);
@@ -980,337 +939,18 @@
     if (art && art.matches('.sf-post')) syncPost(art, it);
     const kept = art && art.querySelector('.sf-tsaved');
     if (kept) kept.hidden = !it.saved;
-    if (playerOpen && list()[pi] === it) syncActions();
+    if (postPlayer.open && list()[postPlayer.pi] === it) syncActions();
   }
 
   const plainClick = (e) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-  // ---- Saving -------------------------------------------------------------
+  // ---- Saving (saving.js) --------------------------------------------------
 
-  // As on Instagram: saving puts a post in "All posts" and opens a list of
-  // your collections beside the button, to put it in one too or make a new
-  // one; a note at the bottom says where it went. The pointer resting on the
-  // button opens the list too, saved or not. The collections the post is in
-  // are ticked, and clicking one puts it in or takes it out, so a saved post
-  // can be moved between them without being unsaved.
-  const saving = new WeakSet(); // posts whose save is on its way
-
-  // `from`: the button it was saved with, for the collections to open by.
-  async function toggleSave(it, from) {
-    if (!it || saving.has(it)) return;
-    const on = !it.saved;
-    const flip = (v) => {
-      it.saved = v;
-      syncEverywhere(it);
-    };
-    saving.add(it);
-    flip(on);
-    // Saving with the list already open by the button (from hovering) keeps it.
-    const kept = on && saveTo && saveTo.it === it && saveTo.from === from;
-    if (!kept) closeSaveTo();
-    const picking = on && from && from.isConnected;
-    if (picking && !kept) openSaveTo(it, from);
-    const ok = await savePost(it.pk, on);
-    saving.delete(it);
-    if (!ok) {
-      flip(!on);
-      closeSaveTo();
-      toast(on ? "Couldn't save the post." : "Couldn't remove the post from saved.");
-    } else if (!on) {
-      it.inCollections = []; // unsaving takes it out of them all
-      toast('Removed from saved.');
-    } else if (!picking) {
-      toast('Saved.', 'View saved', savedHref(null));
-    }
-  }
-
-  // Your collections, loaded once a page (and more as the list scrolls).
-  let colls = null; // { items, after }
-  let collsJob = null;
-  function loadCollections(more = false) {
-    if (collsJob) return collsJob;
-    if (colls && !(more && colls.after)) return Promise.resolve(colls);
-    const prev = colls;
-    collsJob = collections(prev ? prev.after : null).then((got) => {
-      collsJob = null;
-      if (!got) return prev; // null if nothing could be loaded
-      colls = { items: [...(prev ? prev.items : []), ...got.items], after: got.after };
-      return colls;
-    });
-    return collsJob;
-  }
-
-  // Your username, from the sidebar's Saved link (or Profile's).
-  function myName() {
-    for (const a of document.querySelectorAll('nav a[href], a[href$="/saved/"]')) {
-      const m = (a.getAttribute('href') || '').match(/^\/([\w.]+)\/saved\/$/);
-      if (m) return m[1];
-    }
-    return null;
-  }
-  function savedHref(col) {
-    const me = myName();
-    if (!me) return null;
-    if (!col || !col.id) return `/${me}/saved/`;
-    // Instagram goes by the id; the name part is only for show.
-    const slug = col.name.toLowerCase().replace(/[^a-z0-9_]+/g, '-').replace(/^-+|-+$/g, '') || 'collection';
-    return `/${me}/saved/${slug}/${col.id}/`;
-  }
-
-  // Leave for a page of Instagram's, closing the player if it's open.
-  function leave(href) {
-    closeSaveTo();
-    closeNewCollection();
-    if (playerOpen) closePlayer();
-    go(href);
-  }
-
-  let saveTo = null; // { node, it, from }
-  let hoverTimer = 0; // till the list opens for the button under the pointer
-  let leaveTimer = 0; // till it closes, the pointer having left both
-
-  // The pointer resting on `btn` opens the list for the post `itemFor` gives;
-  // leaving the button and the list closes it (after a moment, to cross the
-  // gap between them).
-  function hoverSave(btn, itemFor) {
-    btn.addEventListener('pointerenter', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      clearTimeout(leaveTimer);
-      clearTimeout(hoverTimer);
-      if (saveTo && saveTo.from === btn) return;
-      hoverTimer = setTimeout(() => {
-        const it = itemFor();
-        if (!it || !btn.isConnected || !btn.matches(':hover') || newCol || (saveTo && saveTo.from === btn)) return;
-        closeSaveTo();
-        openSaveTo(it, btn);
-      }, 300);
-    });
-    btn.addEventListener('pointerleave', () => {
-      clearTimeout(hoverTimer);
-      leaveSave();
-    });
-  }
-  function leaveSave() {
-    clearTimeout(leaveTimer);
-    if (saveTo) leaveTimer = setTimeout(closeSaveTo, 300);
-  }
-
-  function openSaveTo(it, from) {
-    const listNode = el('div', { className: 'sf-saveto-list' }, el('div', { className: 'sf-saveto-note' }, 'Loading…'));
-    const add = button('sf-saveto-add', 'New collection', PLUS);
-    const node = el('div', { className: 'sf-saveto', role: 'dialog', ariaLabel: 'Collections' },
-      el('div', { className: 'sf-saveto-head' }, el('span', {}, 'Collections'), add), listNode);
-    saveTo = { node, it, from };
-    node.addEventListener('pointerenter', () => clearTimeout(leaveTimer));
-    node.addEventListener('pointerleave', leaveSave);
-    onTop(node);
-    placeSaveTo();
-    add.addEventListener('click', () => {
-      closeSaveTo();
-      openNewCollection(it);
-    });
-    const fill = (got) => {
-      if (!saveTo || saveTo.node !== node) return;
-      if (!got) {
-        listNode.replaceChildren(el('div', { className: 'sf-saveto-note' }, "Couldn't load your collections."));
-        return;
-      }
-      if (!got.items.length) {
-        listNode.replaceChildren(el('div', { className: 'sf-saveto-note' }, 'No collections yet.'));
-        return;
-      }
-      listNode.replaceChildren(...got.items.map((c) => {
-        const tick = icon(CHECK);
-        tick.classList.add('sf-saveto-tick');
-        const row = el('button', { type: 'button', className: 'sf-saveto-row' },
-          c.cover ? el('img', { src: c.cover, alt: '' }) : el('span', { className: 'sf-saveto-blank' }),
-          el('span', { className: 'sf-saveto-name' }, c.name), tick);
-        markIn(row, isIn(it, c));
-        row.addEventListener('click', () => toggleIn(it, c, row));
-        return row;
-      }));
-      placeSaveTo(); // taller now
-    };
-    loadCollections().then(fill);
-    listNode.addEventListener('scroll', () => {
-      if (listNode.scrollTop + listNode.clientHeight < listNode.scrollHeight - 40) return;
-      if (colls && colls.after && !collsJob) loadCollections(true).then(fill);
-    });
-  }
-
-  function placeSaveTo() {
-    if (!saveTo) return;
-    const { node, from } = saveTo;
-    const r = from.getBoundingClientRect();
-    const w = node.offsetWidth;
-    const h = node.offsetHeight;
-    // Above the button if there's room, else below; inside the window.
-    let top = r.top - h - 8;
-    if (top < 8) top = Math.min(r.bottom + 8, window.innerHeight - h - 8);
-    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
-    node.style.setProperty('top', `${Math.max(8, top)}px`, 'important');
-    node.style.setProperty('left', `${left}px`, 'important');
-  }
-
-  function closeSaveTo() {
-    clearTimeout(leaveTimer);
-    if (!saveTo) return;
-    saveTo.node.remove();
-    saveTo = null;
-  }
-
-  // As on Instagram, putting a post in a collection saves it too.
-  async function ensureSaved(it) {
-    if (it.saved) return true;
-    saving.add(it);
-    it.saved = true;
-    syncEverywhere(it);
-    const ok = await savePost(it.pk, true);
-    saving.delete(it);
-    if (!ok) {
-      it.saved = false;
-      syncEverywhere(it);
-      toast("Couldn't save the post.");
-    }
-    return ok;
-  }
-
-  const isIn = (it, col) => (it.inCollections || []).includes(col.id);
-  function markIn(row, on) {
-    row.toggleAttribute('data-on', on);
-    row.setAttribute('aria-pressed', String(on));
-    row.title = on ? 'Remove from this collection' : 'Save to this collection';
-  }
-
-  // Put the post in the collection, or take it out if it's in. The list
-  // stays open, to change others too.
-  async function toggleIn(it, col, row) {
-    if (row.dataset.busy) return;
-    const on = !isIn(it, col);
-    const set = (v) => {
-      const rest = (it.inCollections || []).filter((id) => id !== col.id);
-      it.inCollections = v ? [...rest, col.id] : rest;
-      markIn(row, v);
-    };
-    row.dataset.busy = '1';
-    set(on);
-    const ok = (!on || (await ensureSaved(it))) && (await (on ? addToCollection : removeFromCollection)(col.id, it.pk));
-    delete row.dataset.busy;
-    if (!ok) {
-      set(!on);
-      toast(on ? `Couldn't save to "${col.name}".` : `Couldn't remove from "${col.name}".`);
-    } else {
-      toast(on ? `Saved to "${col.name}".` : `Removed from "${col.name}".`, 'View collection', savedHref(col));
-    }
-  }
-
-  let newCol = null; // { node, it }
-
-  function openNewCollection(it) {
-    const input = el('input', { type: 'text', className: 'sf-newcol-name', placeholder: 'Collection name', maxLength: 64 });
-    const ok = el('button', { type: 'button', className: 'sf-newcol-save', disabled: true }, 'Save');
-    const shut = button('sf-newcol-close', 'Close', CLOSE);
-    const err = el('div', { className: 'sf-newcol-error', hidden: true });
-    const thumb = it.thumbs && it.thumbs.length ? it.thumbs[it.thumbs.length - 1].url : '';
-    const box = el('div', { className: 'sf-newcol-box', role: 'dialog', ariaLabel: 'New collection' },
-      el('div', { className: 'sf-newcol-head' }, shut, el('span', {}, 'New collection'), el('span')),
-      thumb ? el('img', { className: 'sf-newcol-pic', src: thumb, alt: '' }) : '',
-      input, err, ok);
-    const node = el('div', { className: 'sf-newcol' }, box);
-    newCol = { node, it, input, submit };
-    onTop(node);
-    input.focus();
-    input.addEventListener('input', () => {
-      ok.disabled = !input.value.trim();
-    });
-    shut.addEventListener('click', closeNewCollection);
-    node.addEventListener('click', (e) => {
-      if (e.target === node) closeNewCollection();
-    });
-    ok.addEventListener('click', submit);
-    async function submit() {
-      const name = input.value.trim();
-      if (!name || ok.dataset.busy) return;
-      ok.dataset.busy = '1';
-      ok.disabled = true;
-      err.hidden = true;
-      const id = (await ensureSaved(it)) ? await newCollection(name, it.pk) : null;
-      delete ok.dataset.busy;
-      if (id === null) {
-        ok.disabled = false;
-        err.textContent = "Couldn't make the collection. Try again.";
-        err.hidden = false;
-        return;
-      }
-      closeNewCollection();
-      colls = null; // list it next time
-      if (id) it.inCollections = [...(it.inCollections || []), id];
-      toast(`Saved to "${name}".`, id ? 'View collection' : 'View saved', savedHref(id ? { id, name } : null));
-    }
-  }
-
-  function closeNewCollection() {
-    if (!newCol) return;
-    newCol.node.remove();
-    newCol = null;
-  }
-
-  let toastNode = null;
-  function toast(text, label, href) {
-    if (toastNode) toastNode.remove();
-    const node = el('div', { className: 'sf-toast', role: 'status' }, el('span', {}, text));
-    if (label && href) {
-      const a = el('a', { href }, label);
-      a.addEventListener('click', (e) => {
-        if (!plainClick(e)) return;
-        e.preventDefault();
-        node.remove();
-        leave(href);
-      });
-      node.append(a);
-    }
-    toastNode = node;
-    onTop(node);
-    setTimeout(() => {
-      if (toastNode === node) toastNode = null;
-      node.remove();
-    }, 5000);
-  }
-
-  // The collections close on a click elsewhere, a scroll, or another post.
-  document.addEventListener('pointerdown', (e) => {
-    if (saveTo && !saveTo.node.contains(e.target) && !saveTo.from.contains(e.target)) closeSaveTo();
-  }, true);
-  window.addEventListener('resize', closeSaveTo);
-  window.addEventListener('scroll', (e) => {
-    if (saveTo && !saveTo.node.contains(e.target)) closeSaveTo();
-  }, true);
-
-  // Keys for the collections and the new collection's box: Escape closes
-  // them, and typing a name stays in the box. Whether the key was theirs.
-  function onSaveKey(e) {
-    if (newCol) {
-      e.stopPropagation();
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeNewCollection();
-      } else if (e.key === 'Enter' && e.target === newCol.input && !e.isComposing) {
-        e.preventDefault();
-        newCol.submit();
-      }
-      return true;
-    }
-    if (saveTo && e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      closeSaveTo();
-      return true;
-    }
-    return false;
-  }
-  window.addEventListener('keydown', (e) => {
-    if ((saveTo || newCol) && !playerOpen) onSaveKey(e);
-  }, true);
+  const { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey } = SinstaSaving({
+    button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK,
+    playerOpen: () => postPlayer.open,
+    closePlayer: () => closePlayer(),
+  });
 
   content.addEventListener('click', (e) => {
     const node = e.target.closest('[data-pk]');
@@ -1516,7 +1156,7 @@
     openLinkedPost();
     if (view === cur) syncStatus();
     fill();
-    if (playerOpen && view === cur) grow();
+    if (postPlayer.open && view === cur) grow();
   }
 
   // A link to one reel (/reels/<code>/) puts it first in the grid and
@@ -1545,7 +1185,7 @@
   // to the post's author: see closePlayer).
   let linkedPost = null; // { view, back }
   function openLinkedPost() {
-    if (!linkedPost || linkedPost.view !== cur || !active || playerOpen || !shown.length) return;
+    if (!linkedPost || linkedPost.view !== cur || !active || postPlayer.open || !shown.length) return;
     const { back } = linkedPost;
     linkedPost = null;
     openPlayer(0, { replace: true, back });
@@ -1695,886 +1335,47 @@
   window.addEventListener('resize', () => {
     measuredAt = 0;
     for (const img of content.querySelectorAll('.sf-tile img')) img.sizes = tileWidth();
-    if (playerOpen) sizeStage();
+    if (postPlayer.open) sizeStage();
     schedule();
   });
 
-  // ---- Player -------------------------------------------------------------
+  // ---- Player (player.js) -------------------------------------------------
 
-  let playerOpen = false;
-  let replaceEntry = false; // the player's first entry takes over Instagram's (openLinkedPost)
-  let backOnClose = false; // closing goes Back, to the page the post was linked from
-  let pendingPlayer = null; // an entry of the player's to show (restorePlayer)
-  let pi = 0; // index into list()
-  let si = 0; // slide of the post on screen
-  let video = null;
-  let strack = null; // the post's photos, side by side (see trackOf)
-  let slideTarget = null; // the photo a click or key is scrolling to
-  let preload = null; // { index, video } for the next post
-  let song = null; // { it, audio, held } the open post's song (see loadSong)
-  const playerWheel = wheelGesture();
-  let playing = []; // what the player goes through: the view's posts as they were when it opened
-
-  const list = () => playing;
-
-  const stage = el('div', { className: 'sr-stage' });
-  const seek = seekbar();
-  const stageAvatar = el('img', { className: 'sr-avatar', alt: '' });
-  const userLink = el('a', { className: 'sr-user' });
-  const songLabel = el('span', { className: 'sr-song', hidden: true });
-  const muteBtn = button('sr-btn', 'Sound (M)', SOUND_ON);
-  const slider = el('input', { type: 'range', min: 0, max: 1, step: 0.05, title: 'Volume' });
-  const volumeBox = el('div', { className: 'sr-volume' }, muteBtn, slider);
-  const speedBtn = el('button', { className: 'sr-btn sinsta-speed', type: 'button', title: 'Speed (< >)' });
-  const userMore = el('span');
-  const head = el('div', { className: 'sr-head' }, stageAvatar, el('span', { className: 'sr-names' }, userLink, userMore), songLabel, el('span', { className: 'sr-gap' }), speedBtn, volumeBox);
-  const caption = el('div', { className: 'sr-caption' });
-  const foot = el('div', { className: 'sr-foot' }, caption, seek.row);
-  const dots = el('div', { className: 'sr-dots' });
-  stage.append(head, foot, dots);
-
-  // Like, comments and a link to the post, beside it as in the app.
-  function action(title, paths) {
-    const b = button('sr-act', title, paths);
-    b.append(el('span'));
-    return b;
-  }
-  const likeBtn = action('Like (L)', HEART);
-  const commentBtn = action('Comments (C)', COMMENT);
-  const saveBtn = action('Save (S)', BOOKMARK);
-  const linkBtn = el('a', { className: 'sr-act', title: 'Open post' }, icon(LINK));
-  const actions = el('div', { className: 'sr-actions' }, likeBtn, commentBtn, saveBtn, linkBtn);
-
-  // Beside the post: its author, its caption in full, then the comments.
-  const cList = el('div', { className: 'sr-clist' });
-  const cClose = button('sr-btn', 'Hide (C)', CLOSE);
-  const cPic = el('img', { className: 'sr-avatar', alt: '' });
-  const cUser = el('a', { className: 'sr-cuser' });
-  const cTime = el('span', { className: 'sr-ctime' });
-  const cMore = el('span');
-  const cTitle = el('div', { className: 'sr-ctitle' }, cPic, el('span', { className: 'sr-names' }, cUser, cMore), cTime);
-  const replyText = el('span');
-  const replyCancel = button('sr-btn', 'Cancel reply', CLOSE);
-  const replyBar = el('div', { className: 'sr-replying', hidden: true }, replyText, replyCancel);
-  const cInput = el('textarea', { className: 'sr-cinput', rows: 1, placeholder: 'Add a comment…', maxLength: 2200 });
-  const cPost = el('button', { type: 'button', className: 'sr-cpost', disabled: true }, 'Post');
-  const cError = el('div', { className: 'sr-cerror', hidden: true });
-  const cForm = el('div', { className: 'sr-cform' }, cInput, cPost);
-  const cOff = el('div', { className: 'sr-coff', hidden: true }, 'Comments are turned off.');
-  const panel = el('div', { className: 'sr-comments', hidden: true },
-    el('div', { className: 'sr-chead' }, cTitle, cClose), cList, replyBar, cError, cForm, cOff);
-  const prevBtn = button('sr-arrow', 'Previous (↑)', UP);
-  const nextBtn = button('sr-arrow', 'Next (↓)', DOWN);
-  const arrows = el('div', { className: 'sr-arrows' }, prevBtn, nextBtn);
-  const closeBtn = button('sr-close', 'Close (Esc)', CLOSE);
-  const player = el('div', { id: 'sinsta-reel-player' }, stage, actions, panel, arrows, closeBtn);
-
-  closeBtn.addEventListener('click', () => closePlayer(true));
-  prevBtn.addEventListener('click', () => step(-1));
-  nextBtn.addEventListener('click', () => step(1));
-  muteBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleMute();
-  });
-  speedBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setSpeed(cycleSpeed(prefs.speed));
-  });
-  slider.addEventListener('input', () => setVolume(Number(slider.value)));
-  slider.addEventListener('click', (e) => e.stopPropagation());
-  for (const box of [userLink, cUser, linkBtn, userMore, cMore]) {
-    box.addEventListener('click', (e) => {
-      const a = e.target.closest('a');
-      if (!a) return;
-      e.stopPropagation();
-      if (!plainClick(e)) return;
-      e.preventDefault();
-      const href = a.getAttribute('href');
-      if (a === linkBtn) toInstagram(href);
-      closePlayer();
-      go(href);
-    });
-  }
-  // In a carousel, as in the story viewer, a click on the left third goes
-  // back a photo and elsewhere on to the next. Otherwise a click pauses a
-  // video.
-  stage.addEventListener('click', (e) => {
-    if (e.target.closest('a, button, input, .sr-caption, .sinsta-seekrow')) return;
-    const it = list()[pi];
-    if (it && it.slides.length > 1) {
-      const box = stage.getBoundingClientRect();
-      slide(e.clientX - box.left < box.width * 0.3 ? -1 : 1);
-    } else {
-      togglePause();
-    }
-  });
-  watchTracks(stage, (t, i) => {
-    const it = list()[pi];
-    syncDots(dots, i, 'sr-on');
-    if (it) fillCells(t, it, i, bigPhoto, it.slides.length);
-  }, (t, i) => {
-    slideTarget = null;
-    if (i === si) return;
-    si = i;
-    showMedia(null);
-  });
-  player.addEventListener('click', (e) => {
-    if (e.target === player) closePlayer(true);
-  });
-  player.addEventListener('wheel', (e) => {
-    if (e.ctrlKey || e.metaKey) return; // a pinch (or Ctrl + wheel) zooms the page
-    if (panel.contains(e.target)) return; // scrolls the comments
-    // Over the volume control, scrolling sets the volume instead.
-    if (volumeBox.contains(e.target)) {
-      e.preventDefault();
-      const v = prefs.muted ? 0 : prefs.volume;
-      setVolume(Math.round((v - Math.sign(e.deltaY) * 0.05) * 20) / 20);
-      return;
-    }
-    // Up and down moves between posts; sideways, a carousel scrolls itself.
-    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    const key = playerWheel(e.deltaY * wheelScale(e), sideways ? 'x' : 'y', sideways ? null : step);
-    const it = list()[pi];
-    if (key !== 'x' || !it || it.slides.length < 2) e.preventDefault();
-  }, { passive: false });
-
-  // ---- Like and comments ----------------------------------------------------
-
-  likeBtn.addEventListener('click', () => {
-    const it = list()[pi];
-    toggleLike(it, () => syncEverywhere(it));
-  });
-  commentBtn.addEventListener('click', toggleComments);
-  saveBtn.addEventListener('click', () => toggleSave(list()[pi], saveBtn));
-  hoverSave(saveBtn, () => list()[pi]);
-  cClose.addEventListener('click', toggleComments);
-  function syncActions() {
-    const it = list()[pi];
-    if (!it) return;
-    likeBtn.toggleAttribute('data-on', it.liked);
-    likeBtn.title = it.liked ? 'Unlike (L)' : 'Like (L)';
-    likeBtn.lastChild.textContent = it.likes != null ? compact(it.likes) : '';
-    commentBtn.lastChild.textContent = it.comments ? compact(it.comments) : '';
-    saveBtn.toggleAttribute('data-on', it.saved);
-    saveBtn.title = it.saved ? 'Remove from saved (S)' : 'Save (S)';
-    commentBtn.toggleAttribute('data-on', !panel.hidden);
-  }
-
-  function toggleComments() {
-    panel.hidden = !panel.hidden;
-    prefs.comments = !panel.hidden;
-    save();
-    player.classList.toggle('sr-with-comments', !panel.hidden);
-    syncFoot();
-    sizeStage();
-    syncActions();
-    if (!panel.hidden) loadComments();
-  }
-
-  // Comments of the post on screen: { pk, next, loading, done }.
-  let thread = null;
-  let replyTo = null; // { pk, username, box } of the comment being replied to
-
-  function captionBlock(it) {
-    if (!it.caption) return null;
-    return el('div', { className: 'sr-cap' }, ...richText(it.caption));
-  }
-
-  function loadComments() {
-    const it = list()[pi];
-    if (!it || (thread && thread.pk === it.pk)) return;
-    thread = { pk: it.pk, token: it.token, next: null, loading: false, done: false };
-    setReply(null);
-    cError.hidden = true;
-    const cap = captionBlock(it);
-    cList.replaceChildren(...(cap ? [cap] : []));
-    cList.scrollTop = 0;
-    cOff.hidden = !it.commentsOff;
-    cForm.hidden = it.commentsOff;
-    if (it.commentsOff && !it.comments) return;
-    moreComments();
-  }
-
-  async function moreComments() {
-    const t = thread;
-    if (!t || t.loading || t.done) return;
-    t.loading = true;
-    const spinner = el('div', { className: 'sr-cstatus' }, el('span', { className: 'sr-spinner' }));
-    cList.append(spinner);
-    const page = await comments(t.pk, t.next);
-    spinner.remove();
-    if (t !== thread) return;
-    t.loading = false;
-    if (!page) {
-      const retry = el('button', { type: 'button', className: 'sr-clink' }, 'Couldn\'t load comments. Try again');
-      retry.addEventListener('click', () => {
-        retry.parentElement.remove();
-        moreComments();
-      });
-      cList.append(el('div', { className: 'sr-cstatus' }, retry));
-      return;
-    }
-    const seen = new Set([...cList.querySelectorAll('.sr-c')].map((n) => n.dataset.pk));
-    cList.append(...page.comments.filter((c) => !seen.has(c.pk)).map((c) => commentNode(c, null)));
-    t.next = page.next;
-    t.done = !page.next || !page.comments.length;
-    if (t.done && !cList.querySelector('.sr-c')) {
-      cList.append(el('div', { className: 'sr-cstatus' }, 'No comments yet.'));
-    }
-    fillComments();
-  }
-
-  function fillComments() {
-    if (cList.scrollHeight - cList.scrollTop - cList.clientHeight < cList.clientHeight) moreComments();
-  }
-  cList.addEventListener('scroll', fillComments, { passive: true });
-
-  // `parent`: the top-level comment a reply belongs to.
-  function commentNode(c, parent) {
-    const like = button('sr-clike', '', HEART);
-    const meta = el('div', { className: 'sr-cmeta' }, el('span', {}, ago(c.at)));
-    const likes = el('span');
-    meta.append(likes);
-    const reply = el('button', { type: 'button', className: 'sr-clink' }, 'Reply');
-    meta.append(reply);
-    const body = el('div', { className: 'sr-cbody' },
-      el('div', { className: 'sr-ctext' }, el('a', { href: `/${c.username}/`, className: 'sr-cuser' }, c.username), ' ', ...richText(c.text)),
-      meta);
-    const node = el('div', { className: 'sr-c' },
-      el('a', { href: `/${c.username}/`, className: 'sr-cpic' }, el('img', { src: c.pic, alt: '', loading: 'lazy' })),
-      body, like);
-    node.dataset.pk = c.pk;
-    const box = parent ? parent.box : el('div', { className: 'sr-creplies' });
-    const syncLike = () => {
-      like.toggleAttribute('data-on', c.liked);
-      like.title = c.liked ? 'Unlike' : 'Like';
-      likes.textContent = c.likes ? `${c.likes.toLocaleString('en')} like${c.likes === 1 ? '' : 's'}` : '';
-      likes.hidden = !c.likes;
-    };
-    syncLike();
-    like.addEventListener('click', async () => {
-      if (like.dataset.busy) return;
-      const flip = (v) => {
-        c.liked = v;
-        c.likes += v ? 1 : -1;
-        syncLike();
-      };
-      const on = !c.liked;
-      flip(on);
-      like.dataset.busy = '';
-      const ok = await likeComment(c.pk, on);
-      delete like.dataset.busy;
-      if (!ok) flip(!on);
-    });
-    // Replies to a reply go to the thread's top comment, as on Instagram.
-    const top = parent || { pk: c.pk, box };
-    reply.addEventListener('click', () => setReply({ pk: top.pk, username: c.username, box: top.box }));
-    if (parent) return node;
-    body.append(box);
-    if (c.replies) {
-      let next = null;
-      let count = 0;
-      const moreBtn = el('button', { type: 'button', className: 'sr-clink sr-cmore' });
-      const label = () => {
-        moreBtn.textContent = count ? `View more replies (${c.replies - count})` : `View replies (${c.replies})`;
-      };
-      label();
-      moreBtn.addEventListener('click', async () => {
-        if (moreBtn.disabled) return;
-        moreBtn.disabled = true;
-        const page = await replies(thread.pk, c.pk, next);
-        moreBtn.disabled = false;
-        if (!page) {
-          moreBtn.textContent = 'Couldn\'t load replies. Try again';
-          return;
-        }
-        const have = new Set([...box.children].map((n) => n.dataset.pk));
-        const fresh = page.comments.filter((r) => !have.has(r.pk));
-        box.append(...fresh.map((r) => commentNode(r, top)));
-        count += fresh.length;
-        next = page.next;
-        if (!next || !fresh.length) moreBtn.remove();
-        else label();
-      });
-      body.append(moreBtn);
-    }
-    return node;
-  }
-
-  function setReply(r) {
-    replyTo = r;
-    replyBar.hidden = !r;
-    if (!r) return;
-    replyText.textContent = `Replying to @${r.username}`;
-    if (!cInput.value.trim()) cInput.value = `@${r.username} `;
-    syncInput();
-    cInput.focus();
-    cInput.setSelectionRange(cInput.value.length, cInput.value.length);
-  }
-  replyCancel.addEventListener('click', () => {
-    if (replyTo && cInput.value.trim() === `@${replyTo.username}`) cInput.value = '';
-    setReply(null);
-    syncInput();
-  });
-
-  function syncInput() {
-    cPost.disabled = !cInput.value.trim() || !!cPost.dataset.busy;
-    cInput.style.height = 'auto';
-    cInput.style.height = `${Math.min(cInput.scrollHeight, 120)}px`;
-  }
-  cInput.addEventListener('input', () => {
-    cError.hidden = true;
-    syncInput();
-  });
-  cPost.addEventListener('click', postComment);
-
-  async function postComment() {
-    const text = cInput.value.trim();
-    const t = thread;
-    if (!text || !t || cPost.dataset.busy) return;
-    const r = replyTo;
-    cPost.dataset.busy = '';
-    cInput.disabled = true;
-    syncInput();
-    const c = await addComment(t.pk, text, r && r.pk, t.token);
-    delete cPost.dataset.busy;
-    cInput.disabled = false;
-    if (!c) {
-      cError.textContent = 'Couldn\'t post your comment. Try again.';
-      cError.hidden = false;
-      syncInput();
-      return;
-    }
-    cInput.value = '';
-    setReply(null);
-    syncInput();
-    const it = list().find((i) => i.pk === t.pk);
-    if (it) it.comments++;
-    syncActions();
-    if (t !== thread) return;
-    const empty = cList.querySelector('.sr-cstatus');
-    if (empty && !empty.querySelector('*')) empty.remove();
-    if (r) {
-      const node = commentNode(c, r);
-      r.box.append(node);
-      node.scrollIntoView({ block: 'nearest' });
-    } else {
-      const node = commentNode(c, null);
-      const cap = cList.querySelector('.sr-cap');
-      if (cap) cap.after(node);
-      else cList.prepend(node);
-      cList.scrollTop = 0;
-    }
-  }
-
-  // Links in the caption and comments close the player and open in place.
-  panel.addEventListener('click', (e) => {
-    const a = e.target.closest('a[href]');
-    if (!a || !plainClick(e)) return;
-    e.preventDefault();
-    const href = a.getAttribute('href');
-    closePlayer();
-    go(href);
-  });
-
-  function setMuted(m) {
-    prefs.muted = m;
-    // Unmuting at zero volume would still be silent.
-    if (!m && prefs.volume === 0) prefs.volume = 0.5;
-    save();
-    syncSound();
-  }
-
-  function toggleMute() {
-    setMuted(!prefs.muted);
-  }
-
-  function setVolume(v) {
-    v = Math.max(0, Math.min(1, v));
-    prefs.muted = v === 0;
-    if (v > 0) prefs.volume = v;
-    save();
-    syncSound();
-  }
-
-  // The caption (while comments are closed, where it shows instead) and a
-  // video's seekbar, along the bottom of the stage.
-  function syncFoot() {
-    const it = list()[pi];
-    caption.hidden = !it || !it.caption || !panel.hidden;
-    foot.hidden = caption.hidden && seek.row.hidden;
-  }
-
-  function setSpeed(rate) {
-    prefs.speed = rate;
-    save();
-    syncSpeed();
-  }
-
-  function syncSpeed() {
-    if (video) setRate(video, prefs.speed);
-    speedBtn.textContent = speedLabel(prefs.speed);
-  }
-
-  function syncSound() {
-    for (const m of [video, song && song.audio]) {
-      if (!m) continue;
-      m.muted = prefs.muted;
-      m.volume = prefs.volume;
-    }
-    muteBtn.replaceChildren(icon(prefs.muted ? SOUND_OFF : SOUND_ON));
-    // Writing the value during a press on the slider can cancel it in Firefox.
-    const v = String(prefs.muted ? 0 : prefs.volume);
-    if (slider.value !== v) slider.value = v;
-  }
-
-  function makeVideo(s) {
-    const v = shadowVideo({ loop: true, playsInline: true, preload: 'auto', src: s.video }, 'contain');
-    if (s.thumbs.length) v.poster = s.thumbs[0].url;
-    return v;
-  }
-
-  // The stage takes the post's shape, as large as the window allows beside
-  // the buttons and the panel.
-  function sizeStage() {
-    const it = list()[pi];
-    if (!it) return;
-    const s = it.slides[0];
-    const ar = Math.min(1.91, Math.max(9 / 16, s.w / s.h));
-    const maxH = window.innerHeight - 32;
-    const maxW = window.innerWidth - 220 - (panel.hidden ? 0 : 376);
-    const h = Math.max(120, Math.min(maxH, maxW / ar));
-    stage.style.height = `${Math.round(h)}px`;
-    stage.style.width = `${Math.round(h * ar)}px`;
-    // The panel as tall as the post, unless that leaves it cramped.
-    panel.style.height = `${Math.round(Math.max(h, Math.min(maxH, 480)))}px`;
-  }
-
-  // The current slide: its video (`handoff`: one already playing it, the
-  // tile's hover preview, which carries on from where it is) or its photo.
-  function showMedia(handoff) {
-    const it = list()[pi];
-    const s = it.slides[si];
-    if (video) unload(video);
-    video = null;
-    fillCells(strack, it, si, bigPhoto);
-    if (s.video) {
-      video = handoff || (preload && preload.index === pi && si === 0 ? preload.video : makeVideo(s));
-      if (preload && preload.video === video) preload = null;
-      hostOf(video).className = 'sr-video';
-      video.style.objectFit = 'contain';
-      video.autoplay = false;
-      syncSound();
-      syncSpeed();
-      strack.children[si].append(hostOf(video));
-      const started = video.play();
-      // Sound needs a recent click or key press; without one, play muted.
-      if (started) started.catch(() => {
-        if (!video || video.muted) return;
-        prefs.muted = true;
-        syncSound();
-        video.play().catch(() => {});
-      });
-    }
-    seek.attach(video);
-    seek.row.hidden = speedBtn.hidden = !s.video;
-    syncSong();
-    syncFoot();
-    const many = it.slides.length > 1;
-    dots.hidden = !many;
-    if (many) dots.replaceChildren(...it.slides.map((_, i) => el('i', { className: i === si ? 'sr-on' : '' })));
-  }
-
-  // Space, or a click on a post that isn't a carousel: pause or go on with
-  // the video, else the song.
-  function togglePause() {
-    if (video) {
-      if (video.paused) video.play().catch(() => {});
-      else video.pause();
-    } else if (song && song.audio) {
-      song.held = !song.held;
-      syncSong();
-    }
-  }
-
-  // The post's song (`it` null: none), once it's known: it plays the part
-  // its author chose, over and over, while a photo shows, as on Instagram.
-  function loadSong(it) {
-    if (song && song.audio) {
-      song.audio.pause();
-      song.audio.removeAttribute('src');
-      song.audio.load();
-    }
-    song = it && it.song !== null ? { it, audio: null, held: false } : null;
-    songLabel.hidden = true;
-    if (!song) return;
-    const mine = song;
-    songFor(it).then((s) => {
-      if (song !== mine || !s || !playerOpen) return;
-      const a = el('audio', { preload: 'auto', src: s.url });
-      // From the start of the part on, and back there at its end.
-      const restart = () => {
-        a.currentTime = s.start;
-      };
-      a.addEventListener('loadedmetadata', restart, { once: true });
-      a.addEventListener('timeupdate', () => {
-        if (s.end && a.currentTime >= s.end) restart();
-      });
-      a.addEventListener('ended', () => {
-        restart();
-        syncSong();
-      });
-      mine.audio = a;
-      songLabel.textContent = s.title ? `♪ ${s.title}` : '♪';
-      songLabel.title = s.title;
-      songLabel.hidden = false;
-      syncSound();
-      syncSong();
-    });
-  }
-
-  // The song plays while a photo of its post shows, unless paused.
-  function syncSong() {
-    const it = list()[pi];
-    const s = it && it.slides[si];
-    const a = song && song.audio;
-    volumeBox.hidden = !(s && s.video) && !a;
-    if (!a) return;
-    if (s && !s.video && !song.held) {
-      if (!a.paused) return;
-      const started = a.play();
-      // Sound needs a recent click or key press; without one, play muted.
-      if (started) started.catch(() => {
-        if (!song || song.audio !== a || a.muted) return;
-        prefs.muted = true;
-        syncSound();
-        a.play().catch(() => {});
-      });
-    } else {
-      a.pause();
-    }
-  }
-
-  // The post's photos in place of the last's. With `hold`, the last's stay
-  // under them until the photo it opens on is in, or its video has a frame
-  // (see letGo), rather than the stage showing black in between: the photo
-  // comes in over them as it loads, blurry then sharp (Instagram's are
-  // progressive JPEGs).
-  let leaving = null;
-  function stageTrack(it, hold) {
-    // Stepping on again before the last post's photo is in, the one still
-    // held under stays.
-    if (!hold) dropLeaving();
-    const old = leaving ? null : strack;
-    if (leaving && strack) strack.remove();
-    const under = leaving || old;
-    strack = trackOf(it, bigPhoto(it.slides[0]));
-    strack.classList.add('sr-track');
-    if (under) under.after(strack);
-    else stage.prepend(strack);
-    strack.scrollLeft = si * strack.clientWidth;
-    if (!old) return;
-    if (!hold) return old.remove();
-    old.classList.add('sr-leaving');
-    leaving = old;
-  }
-
-  function dropLeaving() {
-    if (leaving) leaving.remove();
-    leaving = null;
-  }
-
-  function letGo() {
-    const old = leaving;
-    const mine = strack;
-    if (!old) return;
-    const go = () => {
-      if (leaving === old && strack === mine) dropLeaving();
-    };
-    const img = strack.children[si] && strack.children[si].querySelector('img');
-    if (!img || img.complete || (video && video.readyState >= 2)) return go();
-    img.decode().catch(() => {}).then(go);
-    if (video) video.addEventListener('loadeddata', go, { once: true });
-  }
-
-  function bigPhoto(sl) {
-    const img = el('img', { className: 'sr-photo', alt: '', decoding: 'async' });
-    if (sl.thumbs[0]) img.src = sl.thumbs[0].url;
-    return img;
-  }
-
-  // `hold`: moving on from a post on screen (see stageTrack).
-  function show(handoff, start = 0, hold = false) {
-    const it = list()[pi];
-    si = start;
-    slideTarget = null;
-    if (preload && preload.index !== pi) {
-      unload(preload.video);
-      preload = null;
-    }
-    sizeStage();
-    if (video) unload(video);
-    video = null;
-    stageTrack(it, hold);
-    if (!song || song.it !== it) loadSong(it);
-    showMedia(handoff);
-    letGo();
-
-    stageAvatar.src = it.pic || '';
-    userLink.textContent = it.username;
-    userLink.href = `/${it.username}/`;
-    userMore.replaceChildren(...others(it));
-    linkBtn.href = link(it);
-    cPic.src = it.pic || '';
-    cUser.textContent = it.username;
-    cUser.href = `/${it.username}/`;
-    cMore.replaceChildren(...others(it, { all: true }));
-    cTime.textContent = it.takenAt ? ago(it.takenAt) : '';
-    caption.textContent = it.caption;
-    syncFoot();
-    syncActions();
-    thread = null;
-    if (!panel.hidden) loadComments();
-    syncPlayerArrows();
-    nav.at('player', link(it), { view: cur, pk: it.pk, back: backOnClose }, replaceEntry ? 'replace' : undefined);
-    setTitle('player', postTitle(it));
-    replaceEntry = false;
-    // Opening a post counts as seeing it.
-    const h = home();
-    if (h && cur !== 'reels') {
-      h.setSeen(it.code, true);
-      syncSeen(nodeOf(it.pk), it);
-    }
-
-    // A post that came without its videos' files or caption (a profile's
-    // Reels, Reposts and Tagged tabs) shows its cover until the rest comes.
-    if (it.partial) complete(it).then((ok) => {
-      if (ok && playerOpen && list()[pi] === it) restage(it);
-    });
-
-    const next = list()[pi + 1];
-    if (next && next.slides[0].video) preload = { index: pi + 1, video: makeVideo(next.slides[0]) };
-    else if (next && next.slides[0].thumbs.length) new Image().src = next.slides[0].thumbs[0].url;
-    if (next && next.partial) complete(next, { background: true });
-    else if (next && next.song === undefined) songFor(next, { background: true });
-    if (list().length - pi < 6) {
-      loadMore();
-      grow();
-    }
-  }
-
-  // The post on stage again, once the rest of it has come (see show).
-  function restage(it) {
-    if (video) unload(video);
-    video = null;
-    stageTrack(it, true);
-    showMedia(false);
-    letGo();
-    caption.textContent = it.caption;
-    syncFoot();
-    syncActions();
-  }
-
-  // The player goes on into posts that load while it's open.
-  function grow() {
-    if (!cur) return;
-    const f = feed(cur);
-    for (const it of f.items) if (visible(cur, it) && !playing.includes(it)) playing.push(it);
-    syncPlayerArrows();
-  }
-
-  // Scrolls the carousel there; it plays once it lands (see watchTracks).
-  function slide(delta) {
-    const it = list()[pi];
-    const n = (slideTarget == null ? si : slideTarget) + delta;
-    if (!it || n < 0 || n >= it.slides.length) return false;
-    slideTarget = n;
-    fillCells(strack, it, n, bigPhoto);
-    strack.scrollTo({ left: n * strack.clientWidth, behavior: 'smooth' });
-    return true;
-  }
-
-  function syncPlayerArrows() {
-    if (!playerOpen) return;
-    prevBtn.disabled = pi <= 0;
-    nextBtn.disabled = pi >= list().length - 1;
-  }
-
-  function step(delta) {
-    const n = pi + delta;
-    if (n < 0 || n >= list().length) return;
-    closeSaveTo();
-    pi = n;
-    show(null, 0, true);
-  }
-
-  // `comments`: open with the panel showing, whatever it was last time.
-  // `replace`, `back`: see openLinkedPost.
-  function openPlayer(index, opts = {}) {
-    const it = shown[index];
-    if (!it) return;
-    pendingPlayer = null;
-    replaceEntry = !!opts.replace;
-    backOnClose = !!opts.back;
-    // It opens on the photo the tile or post shows, carrying on with the
-    // video playing there.
-    const tileNode = nodeOf(it.pk);
-    const start = tileNode ? cellAt(tileNode.querySelector('.sf-track')) : 0;
-    // (Not if scrubbing has just moved on and the video is still the last one's.)
-    const same = tileNode && slideOf(tileNode) === start;
-    const host = same && previewTile === tileNode && tileNode.querySelector('.sr-preview');
-    let preview = host && previews.get(host);
-    // A smaller video than the player's is left behind, for stopPreview.
-    if (preview && preview.getAttribute('src') !== it.slides[start].video) preview = null;
-    else if (host) host.remove();
-    stopPreview();
-    if (!preview && same && listVideos.has(tileNode)) {
-      preview = listVideos.get(tileNode);
-      listVideos.delete(tileNode);
-      hostOf(preview).remove();
-      tileNode.classList.remove('sf-video');
-    }
-    for (const art of content.querySelectorAll('.sf-post')) stopListVideo(art);
-    playing = shown.slice();
-    pi = index;
-    playerOpen = true;
-    thread = null;
-    panel.hidden = !(prefs.comments || opts.comments);
-    player.classList.toggle('sr-with-comments', !panel.hidden);
-    document.documentElement.classList.add('sinsta-viewing');
-    onTop(player);
-    show(preview || null, start);
-    grow();
-  }
-
-  // `step`: closed by the person (see nav.done).
-  function closePlayer(step = false) {
-    if (!playerOpen) return;
-    playerOpen = false;
-    const back = step && backOnClose && !!nav.data('player');
-    // On a post's own page, opened afresh, there's nothing to go back to:
-    // closing goes on to its author's profile (and Back returns to it).
-    const author = step && !back && isPost(cur) && list()[pi] ? list()[pi].username : null;
-    backOnClose = false;
-    closeSaveTo();
-    closeNewCollection();
-    nav.done('player', step && !back && !author);
-    setTitle('player', null);
-    if (video) unload(video);
-    if (preload) unload(preload.video);
-    video = null;
-    dropLeaving();
-    loadSong(null);
-    seek.attach(null);
-    preload = null;
-    thread = null;
-    setReply(null);
-    player.remove();
-    document.documentElement.classList.remove('sinsta-viewing');
-    // Land the view on the post the player stopped at.
-    const it = list()[pi];
-    playing = [];
-    render();
-    const n = it && root.isConnected && nodeOf(it.pk);
-    if (n) {
-      n.scrollIntoView({ block: 'nearest' });
-      n.focus({ preventScroll: true });
-    }
-    // Posts on screen are judged afresh (seen, and their videos play again).
-    for (const art of content.querySelectorAll('.sf-post')) {
-      listWatch.unobserve(art);
-      listWatch.observe(art);
-    }
-    for (const a of content.querySelectorAll('.sf-tile')) {
-      gridWatch.unobserve(a);
-      gridWatch.observe(a);
-    }
-    if (back) history.back();
-    else if (author) go(`/${author}/`);
-  }
-
-  // Back or Forward to one of the player's entries: the post it showed,
-  // once its view is showing (after Back from a page Instagram went on to,
-  // it comes back first).
-  function restorePlayer(d, later = true) {
-    if (cur !== d.view || !active) {
-      pendingPlayer = d;
-      if (later) schedule();
-      return;
-    }
-    pendingPlayer = null;
-    const n = (playerOpen ? playing : shown).findIndex((it) => it.pk === d.pk);
-    if (n < 0) return;
-    if (!playerOpen) openPlayer(n, { back: d.back });
-    else if (n !== pi) {
-      pi = n;
-      show(null, 0, true);
-    }
-  }
-  // (Not the ones go() sends, which follow links.)
-  window.addEventListener('popstate', (e) => {
-    if (e.isTrusted) popped = true;
-  }, true);
-
-  nav.own('player', {
-    restore: restorePlayer,
-    leave() {
-      pendingPlayer = null;
-      closePlayer();
+  const postPlayer = SinstaPlayer({
+    get cur() {
+      return cur;
     },
+    get active() {
+      return active;
+    },
+    get shown() {
+      return shown;
+    },
+    get prefs() {
+      return prefs;
+    },
+    get listWatch() {
+      return listWatch;
+    },
+    get gridWatch() {
+      return gridWatch;
+    },
+    get previewTile() {
+      return previewTile;
+    },
+    get popped() {
+      return popped;
+    },
+    set popped(v) {
+      popped = v;
+    },
+    home, feed, button, content, root, isPost, schedule, save, render, loadMore, toInstagram, syncSeen, visible,
+    link, compact, others, richText, slideOf, trackOf, cellAt, fillCells, syncDots, watchTracks, listVideos, stopListVideo, nodeOf,
+    previews, stopPreview, unload, toggleLike, syncEverywhere, plainClick,
+    toggleSave, hoverSave, closeSaveTo, closeNewCollection, onSaveKey,
+    HEART, CLOSE, COMMENT, LINK, BOOKMARK,
   });
-
-  // Registered once, at document start, so it runs before Instagram's own
-  // key handlers, which could otherwise swallow the keys.
-  window.addEventListener('keydown', (e) => {
-    if (playerOpen && !onSaveKey(e)) onPlayerKey(e);
-  }, true);
-
-  function onPlayerKey(e) {
-    // Typing a comment: keep the keys from the player and from Instagram.
-    if (panel.contains(e.target) && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) {
-      e.stopPropagation();
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.target.blur();
-      } else if (e.target === cInput && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-        e.preventDefault();
-        postComment();
-      }
-      return;
-    }
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const it = list()[pi];
-    const like = () => toggleLike(it, () => syncEverywhere(it));
-    const keep = () => toggleSave(it, saveBtn);
-    // Sideways keys go through a carousel's photos, else to the next post.
-    const side = (d) => () => (it && it.slides.length > 1 ? slide(d) : step(d));
-    const keys = {
-      ArrowDown: () => step(1),
-      ArrowRight: side(1),
-      j: () => step(1),
-      ArrowUp: () => step(-1),
-      ArrowLeft: side(-1),
-      k: () => step(-1),
-      ' ': togglePause,
-      m: toggleMute,
-      M: toggleMute,
-      l: like,
-      L: like,
-      c: toggleComments,
-      C: toggleComments,
-      s: keep,
-      S: keep,
-      '<': () => setSpeed(shiftSpeed(prefs.speed, -1)),
-      '>': () => setSpeed(shiftSpeed(prefs.speed, 1)),
-      Escape: () => closePlayer(true),
-    };
-    const act = keys[e.key];
-    if (!act) return;
-    e.preventDefault();
-    e.stopPropagation();
-    act();
-  }
+  const { openPlayer, closePlayer, list, syncActions, sizeStage, grow, restorePlayer } = postPlayer;
 
   // ---- Surface keys -------------------------------------------------------
 
@@ -3011,8 +1812,8 @@
     }
     if (linked && want) openLinked(linked[1]);
     openLinkedPost();
-    if (pendingPlayer && !nav.data('player')) pendingPlayer = null;
-    if (pendingPlayer) restorePlayer(pendingPlayer, false);
+    if (postPlayer.pending && !nav.data('player')) postPlayer.pending = null;
+    if (postPlayer.pending) restorePlayer(postPlayer.pending, false);
     syncControls();
   }
 

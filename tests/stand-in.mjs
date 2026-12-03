@@ -5,7 +5,7 @@
 //
 // EXT_SRC=dir runs the scripts from dir instead (e.g. an older version).
 
-import { before, after } from 'node:test';
+import { before, after, afterEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -165,10 +165,14 @@ function reset() {
   };
 }
 
+// The content scripts, in the order the manifest has Firefox load them.
+const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0].js
+  .map((f) => `<script src="/test/ext/${f}"></script>`).join('');
+
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Instagram</title>
 <script>window.__tokens = ['"DTSGInitialData",[],{"token":"t-dtsg"}', '"LSD",[],{"token":"t-lsd"}', '"device_id":"t-device"', '"RelayAPIConfigDefaults",[],{"accessToken":"","actorID":"17841400000000001"', '"InstagramSecurityConfig",[],{"csrf_token":"t-csrf"'];</script>
 <link rel="stylesheet" href="/test/ext/content.css">
-<script src="/test/ext/stories.js"></script><script src="/test/ext/content.js"></script><script src="/test/ext/feed.js"></script>
+${SCRIPTS}
 </head><body><nav><div>${['Home', 'Reels', 'Search', 'Messages', 'Notifications', 'Create']
   .map((n) => `<div><span><a href="${{ Home: '/', Reels: '/reels/', Search: '/explore/' }[n] || `/${n.toLowerCase()}/`}"><svg aria-label="${n}"></svg>${n}</a></span></div>`).join('')}
 <div><a href="/me/"><div><img src="/test/pic/me.jpg"></div><div class="label" style="display: none; opacity: 0;"><span>Profile</span></div></a></div></div></nav>
@@ -232,6 +236,17 @@ let browser;
 let context;
 export let page;
 
+// An exception in the extension's scripts fails a test, even when what the
+// test looks at still came out right: the one it was thrown in or, if it came
+// from async work a test left running, the next one to end (or, after a
+// file's last test, the file).
+const pageErrors = [];
+const checkPageErrors = (where) => {
+  const errors = pageErrors.splice(0);
+  if (errors.length) throw new Error(`page error, ${where}: ${errors[0].stack || errors[0]}`);
+};
+afterEach(() => checkPageErrors('in this test or left over from the one before'));
+
 before(async () => {
   browser = await firefox.launch();
 });
@@ -241,6 +256,7 @@ const quiet = () => page && page.unrouteAll({ behavior: 'ignoreErrors' });
 after(async () => {
   await quiet();
   if (browser) await browser.close();
+  checkPageErrors("after this file's last test");
 });
 
 // A new browser profile. `storage`: localStorage to start with (the
@@ -258,7 +274,10 @@ export async function freshContext(storage = {}) {
     for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v));
   }, storage);
   page = await context.newPage();
-  page.on('pageerror', (e) => console.error('page error:', e));
+  page.on('pageerror', (e) => {
+    console.error('page error:', e);
+    pageErrors.push(e);
+  });
   await page.route(`${ORIGIN}/**`, async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;

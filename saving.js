@@ -1,0 +1,335 @@
+// Saving posts, from the surface and from the player. feed.js makes this
+// once, giving it the parts of the surface it uses (`surface`).
+const SinstaSaving = (surface) => {
+  'use strict';
+
+  const { go, el, icon, onTop, savePost, collections, addToCollection, removeFromCollection, newCollection } = Sinsta;
+  const { button, plainClick, syncEverywhere, playerOpen, closePlayer, PLUS, CLOSE, CHECK } = surface;
+
+  // As on Instagram: saving puts a post in "All posts" and opens a list of
+  // your collections beside the button, to put it in one too or make a new
+  // one; a note at the bottom says where it went. The pointer resting on the
+  // button opens the list too, saved or not. The collections the post is in
+  // are ticked, and clicking one puts it in or takes it out, so a saved post
+  // can be moved between them without being unsaved.
+  const saving = new WeakSet(); // posts whose save is on its way
+
+  // `from`: the button it was saved with, for the collections to open by.
+  async function toggleSave(it, from) {
+    if (!it || saving.has(it)) return;
+    const on = !it.saved;
+    const flip = (v) => {
+      it.saved = v;
+      syncEverywhere(it);
+    };
+    saving.add(it);
+    flip(on);
+    // Saving with the list already open by the button (from hovering) keeps it.
+    const kept = on && saveTo && saveTo.it === it && saveTo.from === from;
+    if (!kept) closeSaveTo();
+    const picking = on && from && from.isConnected;
+    if (picking && !kept) openSaveTo(it, from);
+    const ok = await savePost(it.pk, on);
+    saving.delete(it);
+    if (!ok) {
+      flip(!on);
+      closeSaveTo();
+      toast(on ? "Couldn't save the post." : "Couldn't remove the post from saved.");
+    } else if (!on) {
+      it.inCollections = []; // unsaving takes it out of them all
+      toast('Removed from saved.');
+    } else if (!picking) {
+      toast('Saved.', 'View saved', savedHref(null));
+    }
+  }
+
+  // Your collections, loaded once a page (and more as the list scrolls).
+  let colls = null; // { items, after }
+  let collsJob = null;
+  function loadCollections(more = false) {
+    if (collsJob) return collsJob;
+    if (colls && !(more && colls.after)) return Promise.resolve(colls);
+    const prev = colls;
+    collsJob = collections(prev ? prev.after : null).then((got) => {
+      collsJob = null;
+      if (!got) return prev; // null if nothing could be loaded
+      colls = { items: [...(prev ? prev.items : []), ...got.items], after: got.after };
+      return colls;
+    });
+    return collsJob;
+  }
+
+  // Your username, from the sidebar's Saved link (or Profile's).
+  function myName() {
+    for (const a of document.querySelectorAll('nav a[href], a[href$="/saved/"]')) {
+      const m = (a.getAttribute('href') || '').match(/^\/([\w.]+)\/saved\/$/);
+      if (m) return m[1];
+    }
+    return null;
+  }
+  function savedHref(col) {
+    const me = myName();
+    if (!me) return null;
+    if (!col || !col.id) return `/${me}/saved/`;
+    // Instagram goes by the id; the name part is only for show.
+    const slug = col.name.toLowerCase().replace(/[^a-z0-9_]+/g, '-').replace(/^-+|-+$/g, '') || 'collection';
+    return `/${me}/saved/${slug}/${col.id}/`;
+  }
+
+  // Leave for a page of Instagram's, closing the player if it's open.
+  function leave(href) {
+    closeSaveTo();
+    closeNewCollection();
+    if (playerOpen()) closePlayer();
+    go(href);
+  }
+
+  let saveTo = null; // { node, it, from }
+  let hoverTimer = 0; // till the list opens for the button under the pointer
+  let leaveTimer = 0; // till it closes, the pointer having left both
+
+  // The pointer resting on `btn` opens the list for the post `itemFor` gives;
+  // leaving the button and the list closes it (after a moment, to cross the
+  // gap between them).
+  function hoverSave(btn, itemFor) {
+    btn.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      clearTimeout(leaveTimer);
+      clearTimeout(hoverTimer);
+      if (saveTo && saveTo.from === btn) return;
+      hoverTimer = setTimeout(() => {
+        const it = itemFor();
+        if (!it || !btn.isConnected || !btn.matches(':hover') || newCol || (saveTo && saveTo.from === btn)) return;
+        closeSaveTo();
+        openSaveTo(it, btn);
+      }, 300);
+    });
+    btn.addEventListener('pointerleave', () => {
+      clearTimeout(hoverTimer);
+      leaveSave();
+    });
+  }
+  function leaveSave() {
+    clearTimeout(leaveTimer);
+    if (saveTo) leaveTimer = setTimeout(closeSaveTo, 300);
+  }
+
+  function openSaveTo(it, from) {
+    const listNode = el('div', { className: 'sf-saveto-list' }, el('div', { className: 'sf-saveto-note' }, 'Loading…'));
+    const add = button('sf-saveto-add', 'New collection', PLUS);
+    const node = el('div', { className: 'sf-saveto', role: 'dialog', ariaLabel: 'Collections' },
+      el('div', { className: 'sf-saveto-head' }, el('span', {}, 'Collections'), add), listNode);
+    saveTo = { node, it, from };
+    node.addEventListener('pointerenter', () => clearTimeout(leaveTimer));
+    node.addEventListener('pointerleave', leaveSave);
+    onTop(node);
+    placeSaveTo();
+    add.addEventListener('click', () => {
+      closeSaveTo();
+      openNewCollection(it);
+    });
+    const fill = (got) => {
+      if (!saveTo || saveTo.node !== node) return;
+      if (!got) {
+        listNode.replaceChildren(el('div', { className: 'sf-saveto-note' }, "Couldn't load your collections."));
+        return;
+      }
+      if (!got.items.length) {
+        listNode.replaceChildren(el('div', { className: 'sf-saveto-note' }, 'No collections yet.'));
+        return;
+      }
+      listNode.replaceChildren(...got.items.map((c) => {
+        const tick = icon(CHECK);
+        tick.classList.add('sf-saveto-tick');
+        const row = el('button', { type: 'button', className: 'sf-saveto-row' },
+          c.cover ? el('img', { src: c.cover, alt: '' }) : el('span', { className: 'sf-saveto-blank' }),
+          el('span', { className: 'sf-saveto-name' }, c.name), tick);
+        markIn(row, isIn(it, c));
+        row.addEventListener('click', () => toggleIn(it, c, row));
+        return row;
+      }));
+      placeSaveTo(); // taller now
+    };
+    loadCollections().then(fill);
+    listNode.addEventListener('scroll', () => {
+      if (listNode.scrollTop + listNode.clientHeight < listNode.scrollHeight - 40) return;
+      if (colls && colls.after && !collsJob) loadCollections(true).then(fill);
+    });
+  }
+
+  function placeSaveTo() {
+    if (!saveTo) return;
+    const { node, from } = saveTo;
+    const r = from.getBoundingClientRect();
+    const w = node.offsetWidth;
+    const h = node.offsetHeight;
+    // Above the button if there's room, else below; inside the window.
+    let top = r.top - h - 8;
+    if (top < 8) top = Math.min(r.bottom + 8, window.innerHeight - h - 8);
+    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    node.style.setProperty('top', `${Math.max(8, top)}px`, 'important');
+    node.style.setProperty('left', `${left}px`, 'important');
+  }
+
+  function closeSaveTo() {
+    clearTimeout(leaveTimer);
+    if (!saveTo) return;
+    saveTo.node.remove();
+    saveTo = null;
+  }
+
+  // As on Instagram, putting a post in a collection saves it too.
+  async function ensureSaved(it) {
+    if (it.saved) return true;
+    saving.add(it);
+    it.saved = true;
+    syncEverywhere(it);
+    const ok = await savePost(it.pk, true);
+    saving.delete(it);
+    if (!ok) {
+      it.saved = false;
+      syncEverywhere(it);
+      toast("Couldn't save the post.");
+    }
+    return ok;
+  }
+
+  const isIn = (it, col) => (it.inCollections || []).includes(col.id);
+  function markIn(row, on) {
+    row.toggleAttribute('data-on', on);
+    row.setAttribute('aria-pressed', String(on));
+    row.title = on ? 'Remove from this collection' : 'Save to this collection';
+  }
+
+  // Put the post in the collection, or take it out if it's in. The list
+  // stays open, to change others too.
+  async function toggleIn(it, col, row) {
+    if (row.dataset.busy) return;
+    const on = !isIn(it, col);
+    const set = (v) => {
+      const rest = (it.inCollections || []).filter((id) => id !== col.id);
+      it.inCollections = v ? [...rest, col.id] : rest;
+      markIn(row, v);
+    };
+    row.dataset.busy = '1';
+    set(on);
+    const ok = (!on || (await ensureSaved(it))) && (await (on ? addToCollection : removeFromCollection)(col.id, it.pk));
+    delete row.dataset.busy;
+    if (!ok) {
+      set(!on);
+      toast(on ? `Couldn't save to "${col.name}".` : `Couldn't remove from "${col.name}".`);
+    } else {
+      toast(on ? `Saved to "${col.name}".` : `Removed from "${col.name}".`, 'View collection', savedHref(col));
+    }
+  }
+
+  let newCol = null; // { node, it }
+
+  function openNewCollection(it) {
+    const input = el('input', { type: 'text', className: 'sf-newcol-name', placeholder: 'Collection name', maxLength: 64 });
+    const ok = el('button', { type: 'button', className: 'sf-newcol-save', disabled: true }, 'Save');
+    const shut = button('sf-newcol-close', 'Close', CLOSE);
+    const err = el('div', { className: 'sf-newcol-error', hidden: true });
+    const thumb = it.thumbs && it.thumbs.length ? it.thumbs[it.thumbs.length - 1].url : '';
+    const box = el('div', { className: 'sf-newcol-box', role: 'dialog', ariaLabel: 'New collection' },
+      el('div', { className: 'sf-newcol-head' }, shut, el('span', {}, 'New collection'), el('span')),
+      thumb ? el('img', { className: 'sf-newcol-pic', src: thumb, alt: '' }) : '',
+      input, err, ok);
+    const node = el('div', { className: 'sf-newcol' }, box);
+    newCol = { node, it, input, submit };
+    onTop(node);
+    input.focus();
+    input.addEventListener('input', () => {
+      ok.disabled = !input.value.trim();
+    });
+    shut.addEventListener('click', closeNewCollection);
+    node.addEventListener('click', (e) => {
+      if (e.target === node) closeNewCollection();
+    });
+    ok.addEventListener('click', submit);
+    async function submit() {
+      const name = input.value.trim();
+      if (!name || ok.dataset.busy) return;
+      ok.dataset.busy = '1';
+      ok.disabled = true;
+      err.hidden = true;
+      const id = (await ensureSaved(it)) ? await newCollection(name, it.pk) : null;
+      delete ok.dataset.busy;
+      if (id === null) {
+        ok.disabled = false;
+        err.textContent = "Couldn't make the collection. Try again.";
+        err.hidden = false;
+        return;
+      }
+      closeNewCollection();
+      colls = null; // list it next time
+      if (id) it.inCollections = [...(it.inCollections || []), id];
+      toast(`Saved to "${name}".`, id ? 'View collection' : 'View saved', savedHref(id ? { id, name } : null));
+    }
+  }
+
+  function closeNewCollection() {
+    if (!newCol) return;
+    newCol.node.remove();
+    newCol = null;
+  }
+
+  let toastNode = null;
+  function toast(text, label, href) {
+    if (toastNode) toastNode.remove();
+    const node = el('div', { className: 'sf-toast', role: 'status' }, el('span', {}, text));
+    if (label && href) {
+      const a = el('a', { href }, label);
+      a.addEventListener('click', (e) => {
+        if (!plainClick(e)) return;
+        e.preventDefault();
+        node.remove();
+        leave(href);
+      });
+      node.append(a);
+    }
+    toastNode = node;
+    onTop(node);
+    setTimeout(() => {
+      if (toastNode === node) toastNode = null;
+      node.remove();
+    }, 5000);
+  }
+
+  // The collections close on a click elsewhere, a scroll, or another post.
+  document.addEventListener('pointerdown', (e) => {
+    if (saveTo && !saveTo.node.contains(e.target) && !saveTo.from.contains(e.target)) closeSaveTo();
+  }, true);
+  window.addEventListener('resize', closeSaveTo);
+  window.addEventListener('scroll', (e) => {
+    if (saveTo && !saveTo.node.contains(e.target)) closeSaveTo();
+  }, true);
+
+  // Keys for the collections and the new collection's box: Escape closes
+  // them, and typing a name stays in the box. Whether the key was theirs.
+  function onSaveKey(e) {
+    if (newCol) {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeNewCollection();
+      } else if (e.key === 'Enter' && e.target === newCol.input && !e.isComposing) {
+        e.preventDefault();
+        newCol.submit();
+      }
+      return true;
+    }
+    if (saveTo && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSaveTo();
+      return true;
+    }
+    return false;
+  }
+  window.addEventListener('keydown', (e) => {
+    if ((saveTo || newCol) && !playerOpen()) onSaveKey(e);
+  }, true);
+
+  return { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey };
+};

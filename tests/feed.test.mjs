@@ -1211,6 +1211,27 @@ test('List: clicking a post opens the player; each post links to itself', async 
   assert.equal(await page.getAttribute('#sinsta-reel-player a.sr-act', 'href'), '/p/Calice1/');
 });
 
+test('Player: a carousel that comes to rest after the player closed does nothing', async () => {
+  await open('following', GRID);
+  await page.click('.sf-tile[href="/p/Ccarol1/"]');
+  await page.waitForFunction(() => {
+    const t = document.querySelector('#sinsta-reel-player .sr-track');
+    return t && t.clientWidth > 0 && t.scrollWidth >= 3 * t.clientWidth;
+  });
+  // Step to its next photo, and close the player before it settles.
+  await page.evaluate(() => {
+    const t = document.querySelector('#sinsta-reel-player .sr-track');
+    window.__scrolled = new Promise((r) => t.addEventListener('scroll', r, { once: true }));
+  });
+  await page.keyboard.press('ArrowRight');
+  await page.evaluate(async () => {
+    await Promise.race([window.__scrolled, new Promise((_, no) => setTimeout(() => no(new Error('the photos never scrolled')), 2000))]);
+    document.querySelector('#sinsta-reel-player').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  await page.waitForTimeout(500); // past the carousel's settle time (a page error fails the test)
+});
+
 test('Grid: moving the pointer across a carousel flips through it; leaving puts it back', async () => {
   {
     const node = '.sf-tile[href="/p/Ccarol1/"]';

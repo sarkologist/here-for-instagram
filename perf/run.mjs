@@ -45,7 +45,7 @@ const opt = (name, dflt) => {
   const i = args.indexOf(`--${name}`);
   return i < 0 ? dflt : args[i + 1];
 };
-const ROOT = resolve(opt('src', join(HERE, '..'))); // where stories.js and content.css come from
+const ROOT = resolve(opt('src', join(HERE, '..'))); // where the manifest, its scripts and content.css come from
 const RUNS = Number(opt('runs', 3));
 const ONLY = opt('only', '') ? opt('only').split(',') : null;
 const HEADLESS = args.includes('--headless');
@@ -202,17 +202,16 @@ function makeVideos() {
 
 // ---- Page -----------------------------------------------------------------
 
+// The content scripts as the manifest has Firefox load them, at document start.
+const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0].js;
 const FILES = {
-  '/perf/stories.js': [join(ROOT, 'stories.js'), 'text/javascript'],
-  '/perf/content.js': [join(ROOT, 'content.js'), 'text/javascript'],
-  '/perf/feed.js': [join(ROOT, 'feed.js'), 'text/javascript'],
+  ...Object.fromEntries(SCRIPTS.map((f) => [`/perf/${f}`, [join(ROOT, f), 'text/javascript']])),
   '/perf/content.css': [join(ROOT, 'content.css'), 'text/css'],
   '/perf/probe.js': [join(HERE, 'probe.js'), 'text/javascript'],
   '/perf/feed-app.js': [join(HERE, 'feed-app.js'), 'text/javascript'],
 };
-// The content scripts as the manifest has Firefox load them, at document start.
-const EXTENSION = '<link rel="stylesheet" href="/perf/content.css"><script src="/perf/stories.js"></script>'
-  + '<script src="/perf/content.js"></script><script src="/perf/feed.js"></script>';
+const EXTENSION = '<link rel="stylesheet" href="/perf/content.css">'
+  + SCRIPTS.map((f) => `<script src="/perf/${f}"></script>`).join('');
 
 // One page for the whole session (one window, so it takes the foreground only
 // once); load() reloads it with the given accounts.
