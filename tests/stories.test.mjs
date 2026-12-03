@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, reel, videoReel, highlight, storyViewers, page, freshContext, logIn, settled, requestLog } from './stand-in.mjs';
+import { ORIGIN, accounts, reel, videoReel, highlight, storyViewers, page, freshContext, logIn, settled, requestLog, queryLog, media, FAVS, sendCalls, shareUser, shareGroup } from './stand-in.mjs';
 
 // The usernames in the stories row once it has settled, watched ones marked.
 async function row(view) {
@@ -17,7 +17,7 @@ async function row(view) {
 }
 
 test('Following: unwatched first, then watched, favourites left out', async () => {
-  await freshContext();
+  await freshContext(FAVS);
   await logIn('111');
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
 });
@@ -29,7 +29,7 @@ test('Favourites: only the favourites', async () => {
 });
 
 test('Following keeps a watched account after the tray drops it', async () => {
-  await freshContext();
+  await freshContext(FAVS);
   await logIn('111');
   await row('following');
   accounts['111'].tray = accounts['111'].tray.filter((r) => r.username !== 'alice');
@@ -37,7 +37,7 @@ test('Following keeps a watched account after the tray drops it', async () => {
 });
 
 test('Switching accounts: each sees only its own stories', async () => {
-  await freshContext();
+  await freshContext(FAVS);
   await logIn('111');
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
   await logIn('222');
@@ -47,6 +47,49 @@ test('Switching accounts: each sees only its own stories', async () => {
   accounts['111'].tray = accounts['111'].tray.filter((r) => r.username !== 'alice');
   await logIn('111');
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
+});
+
+// Instagram lists your favourites nowhere: the list is kept from what the
+// home feeds' posts say (favourites.js).
+test('Favourites list: one never started comes from a page of Favourites, asked for once', async () => {
+  await freshContext();
+  await logIn('111');
+  // Following's own posts say carol is no favourite: the list still starts.
+  accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 })];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const favPages = () => queryLog.filter((q) => q.vars && q.vars.variant === 'favorites').length;
+  for (let i = 0; i < 100 && !favPages(); i++) await page.waitForTimeout(100);
+  assert.equal(favPages(), 1);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('sinsta-favourites-started') || '{}')['111']);
+  assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
+  // Started, it is kept: a reload asks no more.
+  await page.waitForTimeout(4000);
+  assert.equal(favPages(), 1);
+  assert.ok(!requestLog.some((r) => r.path.includes('feed_favorites')));
+});
+
+test('Favourites list: what the posts in Following say about their authors updates it', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  // Made carol a favourite and fav_of_a not, in Instagram's app.
+  accounts['111'].favourites = ['2'];
+  accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 }), media('Cf1', 'fav_of_a', { ago: 200 })];
+  assert.deepEqual(await row('following'), ['fav_of_a', 'alice (watched)']);
+  assert.deepEqual(await row('favorites'), ['carol']);
+});
+
+test('Favourites list: only the home feeds and profile cards are believed, not Explore', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  // Explore's posts may say "not a favourite" whatever the truth.
+  const m = media('Ex1', 'fav_of_a', { ago: 100 });
+  m.user.friendship_status.is_feed_favorite = false;
+  accounts['111'].explore = [m];
+  await page.goto(`${ORIGIN}/explore/`);
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  await page.waitForTimeout(500);
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-favourites-by-account'))['111']);
+  assert.deepEqual(kept, { 3: 'fav_of_a' });
 });
 
 // Clicks the profile picture on a profile; what the viewer then shows.
@@ -110,10 +153,11 @@ test('Pinch-zoomed in, scrolling pans the page rather than turning the carousel'
   });
   const viewer = () => page.evaluate(() => {
     const v = document.querySelector('#sinsta-viewer');
-    return { overflowX: getComputedStyle(v).overflowX, left: v.scrollLeft };
+    return { overflowX: getComputedStyle(v).overflowX, overscroll: getComputedStyle(v).overscrollBehaviorX, left: v.scrollLeft };
   });
   const before = await viewer();
   assert.equal(before.overflowX, 'hidden');
+  assert.equal(before.overscroll, 'auto'); // contain would stop the pan
   // A mouse wheel (in lines), which the viewer otherwise turns itself.
   const prevented = await page.evaluate(() => {
     const e = new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, bubbles: true, cancelable: true });
@@ -495,7 +539,7 @@ test('A highlight the query answers with no stories goes to Instagram\'s viewer'
 // The row's stories reload every minute or so, also while the viewer is
 // open; what comes back may not know yet about the stories just watched.
 test('Watched accounts show as watched on closing the viewer, though the row reloaded meanwhile', async () => {
-  await freshContext();
+  await freshContext(FAVS);
   await logIn('111');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=' /* 16px grey */, 'base64');
   await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png }));
@@ -519,4 +563,119 @@ test('Watched accounts show as watched on closing the viewer, though the row rel
   const now = await settled(() => page.evaluate(() => [...document.querySelectorAll('.sinsta-story')]
     .map((a) => a.title + (a.classList.contains('sinsta-seen') ? ' (watched)' : ''))), 3000);
   assert.deepEqual(now, ['carol (watched)', 'alice (watched)']);
+});
+
+// Sending a story to people in your DMs: the paper plane beside the heart.
+function shareable() {
+  accounts['111'].tray[1].items[0].can_reshare = true; // carol's story
+  accounts['111'].shareTo = [shareUser('71', 'fran'), shareGroup('9001', 'Climbing', ['72', '73']), shareUser('74', 'gus', { recent: false })];
+}
+const sheetNames = () => page.evaluate(() => [...document.querySelectorAll('.sd-sheet .sd-name')].map((n) => n.textContent));
+
+test('Send: a story goes to the people and groups picked, one message each, and the story waits meanwhile', async () => {
+  await freshContext();
+  await logIn('111');
+  shareable();
+  accounts['111'].sendDelay = 300;
+  await openFromProfile('carol');
+  await page.hover('#sinsta-viewer .sv-stage');
+  await page.click('#sinsta-viewer .sv-send');
+  await page.waitForSelector('.sd-sheet .sd-row');
+  assert.deepEqual(await sheetNames(), ['FRAN', 'Climbing']);
+  assert.ok(await page.$('#sinsta-viewer.sv-paused'), 'paused while the sheet is open');
+  await page.click('.sd-row:has-text("Climbing")');
+  // A search finds someone you haven't messaged; the pick so far is kept.
+  // Typing there doesn't drive the viewer (L would like the story).
+  await page.click('.sd-search');
+  await page.keyboard.type('l');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('gu');
+  await page.waitForFunction(() => document.querySelector('.sd-sheet .sd-name')?.textContent === 'GUS');
+  await page.click('.sd-row:has-text("GUS")');
+  assert.equal(await page.textContent('.sd-to'), 'To: Climbing, GUS');
+  assert.equal(await page.textContent('.sd-go'), 'Send separately');
+  assert.ok(!queryLog.some((q) => q.doc === '26938887309082050'), 'no like sent');
+  await page.click('.sd-go');
+  await page.waitForSelector('.sd-go:has-text("Sending…")');
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+  await page.waitForSelector('.sf-toast:has-text("Sent separately.")');
+  assert.equal(await page.$('#sinsta-viewer.sv-paused'), null, 'plays on once the sheet closes');
+  const story = { is_shh_mode: false, nullable_text: null, reel_id: '2', sampled: false, story_media_id: '2001', story_share_type: null };
+  assert.deepEqual(sendCalls.map((c) => ({ ...c, data: { ...c.data, mutation_token: undefined, share_client_context: undefined }, send: { ...c.send, offline_threading_id: undefined } })), [
+    { kind: 'story', data: { ...story, mutation_token: undefined, share_client_context: undefined },
+      send: { forwarded_from_thread_id: null, is_forwarded_from_own_message: null, offline_threading_id: undefined, recipient_users: null, thread_id: '9001', reply_to_message_id: null } },
+    { kind: 'story', data: { ...story, mutation_token: undefined, share_client_context: undefined },
+      send: { forwarded_from_thread_id: null, is_forwarded_from_own_message: null, offline_threading_id: undefined, recipient_users: '["74"]', thread_id: null, reply_to_message_id: null } },
+  ]);
+  // Each message carries its own threading id, the same in both its parts.
+  for (const c of sendCalls) assert.ok(/^\d+$/.test(c.send.offline_threading_id) && c.data.mutation_token === c.send.offline_threading_id);
+  assert.notEqual(sendCalls[0].send.offline_threading_id, sendCalls[1].send.offline_threading_id);
+});
+
+test('Send: a failed send keeps the sheet open on whom it failed for; Escape closes the sheet, not the viewer', async () => {
+  await freshContext();
+  await logIn('111');
+  shareable();
+  accounts['111'].sendFails = ['71'];
+  await openFromProfile('carol');
+  await page.hover('#sinsta-viewer .sv-stage');
+  await page.click('#sinsta-viewer .sv-send');
+  await page.click('.sd-row:has-text("FRAN")');
+  await page.click('.sd-row:has-text("Climbing")');
+  await page.click('.sd-go');
+  await page.waitForSelector('.sd-error:has-text("Couldn\'t send to FRAN. Try again.")');
+  // Climbing got it and is unpicked; FRAN is still picked, to try again.
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.sd-row[data-on] .sd-name')].map((n) => n.textContent)), ['FRAN']);
+  assert.equal(await page.textContent('.sd-go'), 'Send');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+  assert.ok(await page.$('#sinsta-viewer'), 'the viewer stays open');
+  assert.equal(sendCalls.length, 2);
+});
+
+test('Send: no paper plane on a story Instagram doesn\'t let you send', async () => {
+  await freshContext();
+  await logIn('111');
+  shareable();
+  accounts['111'].tray[1].items[0].can_reshare = false;
+  await openFromProfile('carol');
+  await page.hover('#sinsta-viewer .sv-stage');
+  assert.equal(await page.isVisible('#sinsta-viewer .sv-send'), false);
+  assert.ok(await page.isVisible('#sinsta-viewer .sv-like'));
+});
+
+test('Send: the sheet keeps the wheel, Tab and a drag that ends beside it from reaching the viewer or the page', async () => {
+  await freshContext();
+  await logIn('111');
+  shareable();
+  await openFromProfile('carol');
+  await page.hover('#sinsta-viewer .sv-stage');
+  await page.click('#sinsta-viewer .sv-send');
+  await page.waitForSelector('.sd-sheet .sd-row');
+  // A mouse wheel (Firefox: lines) over the list is the list's, not a turn
+  // of the viewer to another account.
+  const taken = await page.evaluate(() => {
+    const e = new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, bubbles: true, cancelable: true });
+    document.querySelector('.sd-list').dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  assert.equal(taken, false);
+  await page.waitForTimeout(600);
+  assert.equal(await page.textContent('#sinsta-viewer .sv-user'), 'carol');
+  // Tab goes round the sheet's controls only.
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('Tab');
+    assert.ok(await page.evaluate(() => !!document.activeElement.closest('.sd-sheet')), `focus left the sheet after ${i + 1} Tabs`);
+  }
+  // Pressing in the search box and letting go beside the box keeps it open.
+  const box = await page.locator('.sd-search').boundingBox();
+  await page.mouse.move(box.x + 10, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(20, 20);
+  await page.mouse.up();
+  assert.ok(await page.$('.sd-sheet'), 'still open');
+  // A click beside it closes it.
+  await page.mouse.click(20, 20);
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+  assert.ok(await page.$('#sinsta-viewer'), 'the viewer stays open');
 });

@@ -32,6 +32,10 @@ const Sinsta = (() => {
   const DOC_STORY_LIKE = '26938887309082050'; // usePolarisStoriesV4LikeMutationLikeMutation
   const DOC_STORY_UNLIKE = '26510485515280697'; // usePolarisStoriesV4LikeMutationUnlikeMutation
   const DOC_STORY_REPLY = '29327482173525974'; // IGDirectStoryShareReplyMutation
+  const DOC_STORY_SHARE = '29148462828171666'; // IGDirectStoryShareMutation
+  const DOC_MEDIA_SHARE = '29164221929874709'; // IGDirectMediaShareMutation
+  const DOC_SHARE_RECENT = '36651079954537487'; // PolarisShareSheetV3NullStateQuery
+  const DOC_SHARE_SEARCH = '27644281435195796'; // PolarisShareSheetV3SearchResultsListQuery
   const DOC_USER_CARD = '28949219061332276'; // PolarisUserHoverCardContentV2Query
   const DOC_FOLLOW = '30480713304862233'; // usePolarisFollowUserFollowMutation
   const DOC_UNFOLLOW = '25174972798866458'; // usePolarisFollowUserUnfollowMutation
@@ -338,6 +342,11 @@ const Sinsta = (() => {
       const conn = res && res.data && res.data.xdt_api__v1__feed__timeline__connection;
       if (conn) {
         feedDoc = i;
+        for (const e of conn.edges || []) {
+          const m = e && e.node && (e.node.media || (e.node.explore_story && e.node.explore_story.media));
+          if (!m) continue;
+          for (const u of [m.user, ...(Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])]) noteFavourite(u, variant);
+        }
         return conn;
       }
     }
@@ -350,8 +359,8 @@ const Sinsta = (() => {
   // One page of a home feed's posts and reels, as { items, after } where
   // `after` is null at the end, or null on failure. `first`: see
   // feedConnection.
-  async function feedPage(variant, after, first) {
-    const conn = await feedConnection(variant, after, undefined, first);
+  async function feedPage(variant, after, first, opts) {
+    const conn = await feedConnection(variant, after, opts, first);
     if (!conn) return null;
     const items = [];
     for (const e of conn.edges || []) {
@@ -383,6 +392,7 @@ const Sinsta = (() => {
       for (const e of conn.edges || []) {
         const m = e.node && e.node.media;
         if (!m || !m.user || !m.code || !m.taken_at) continue;
+        noteId(m.user);
         if (m.taken_at < since) {
           older = true;
           continue;
@@ -978,11 +988,23 @@ const Sinsta = (() => {
   const highlightOwners = new Map(); // highlight reel id -> user id
   const ownerOf = (reel) => (reel.highlight ? highlightOwners.get(reel.id) || '' : reel.id);
 
+  // An "offline threading id", which a message sent to the DMs carries: the
+  // time in ms shifted left 22 bits, plus random bits.
+  const otid = () => String((BigInt(Date.now()) << 22n) | BigInt(Math.floor(Math.random() * 4194304)));
+  // Where a message goes: a person (`to.id`, their user id) or a group
+  // (`to.thread`, `to.id` its thread id), as Instagram's share sheet sends it.
+  const sendData = (to, id) => ({
+    forwarded_from_thread_id: null,
+    is_forwarded_from_own_message: null,
+    offline_threading_id: id,
+    recipient_users: to.thread ? null : JSON.stringify([String(to.id)]),
+    thread_id: to.thread ? String(to.id) : null,
+  });
+
   // Reply to a story in the author's DMs, with text or a reaction emoji,
   // as Instagram's own viewer does. Resolves to whether it was sent.
   async function replyToStory(pk, reelId, userId, text, emoji) {
-    // An "offline threading id": the time in ms shifted left 22 bits, plus random bits.
-    const otid = String((BigInt(Date.now()) << 22n) | BigInt(Math.floor(Math.random() * 4194304)));
+    const id = otid();
     const variables = {
       data: {
         is_shh_mode: false,
@@ -990,18 +1012,62 @@ const Sinsta = (() => {
         reaction_emoji: emoji || null,
         reel_id: reelId,
         sampled: false,
-        share_client_context: otid,
+        share_client_context: id,
         text: text ? { sensitive_string_value: text } : null,
       },
-      send_data: {
-        forwarded_from_thread_id: null,
-        is_forwarded_from_own_message: null,
-        offline_threading_id: otid,
-        recipient_users: JSON.stringify([String(userId)]),
-        thread_id: null,
-      },
+      send_data: sendData({ id: userId }, id),
     };
     return !!mutated(await gql(DOC_STORY_REPLY, variables, true));
+  }
+
+  // Send a story (`pk`, of reel `reelId`) or a post to someone's DMs, as the
+  // paper plane in Instagram's viewer and feed does. `to`: a recipient as
+  // shareRecipients lists them. Resolves to whether it was sent.
+  async function sendStory(pk, reelId, to) {
+    const id = otid();
+    return !!mutated(await gql(DOC_STORY_SHARE, {
+      data: {
+        is_shh_mode: false,
+        mutation_token: id,
+        nullable_text: null,
+        reel_id: reelId,
+        sampled: false,
+        share_client_context: id,
+        story_media_id: pk,
+        story_share_type: null,
+      },
+      send_data: { ...sendData(to, id), reply_to_message_id: null },
+    }, true));
+  }
+  async function sendPost(pk, to) {
+    const id = otid();
+    return !!mutated(await gql(DOC_MEDIA_SHARE, { data: { media_id: pk }, send_data: sendData(to, id) }, true));
+  }
+
+  // Whom you can send to, as Instagram's share sheet lists them: the people
+  // and groups you message most (shareRecipients), or those matching a search
+  // (searchRecipients). Each { id, thread, name, sub, pics }: a group
+  // (`thread`) has its thread id and up to two members' pictures, a person
+  // their user id, name, username (`sub`) and picture. Null on failure.
+  function recipientOf(x) {
+    if (x && x.thread_id) {
+      const pics = (x.users || []).map((u) => u && u.profile_pic_url).filter(Boolean).slice(0, 2);
+      return { id: String(x.thread_id), thread: true, name: x.thread_title || 'Group', sub: '', pics: pics.length ? pics : [x.thread_image_url || ''] };
+    }
+    if (x && x.pk && x.username) {
+      return { id: String(x.pk), thread: false, name: x.full_name || x.username, sub: x.username, pics: [x.profile_pic_url || ''] };
+    }
+    return null;
+  }
+  async function shareRecipients() {
+    const res = await gql(DOC_SHARE_RECENT, { input: { count_per_page: 20, is_private_share: false, views: ['RESHARE_SHARE_SHEET'] } }, true);
+    const got = res && res.data && res.data.get_paginated_share_sheet_ranked_items;
+    return got ? (got.ranked_items || []).map(recipientOf).filter(Boolean) : null;
+  }
+  async function searchRecipients(text) {
+    const res = await gql(DOC_SHARE_SEARCH, { search_text: text }, true);
+    const got = res && res.data && res.data.xfb_combinedIGSearchQuery;
+    return got ? [...(got.search_messenger_contact_v2 || []), ...(got.search_thread_metadata_v2 || [])].map(recipientOf).filter(Boolean) : null;
   }
 
   // ---- Account ids --------------------------------------------------------
@@ -1013,6 +1079,24 @@ const Sinsta = (() => {
   function noteId(user) {
     const id = user && (user.pk || user.id);
     if (user && user.username && id && !userIds.has(user.username)) userIds.set(user.username, String(id));
+  }
+
+  // Whether you made an account a favourite. Instagram's web app has no list
+  // of them any more (/api/v1/friendships/feed_favorites/ is gone), but it
+  // says so with every post in the home feeds (each author of a collab post)
+  // and on a profile card. Only those are passed on, as other responses may
+  // say false by default: to the listeners, as (id, username, on, from),
+  // `from` being the feed's variant (or 'card'), for favourites.js to keep a
+  // list from.
+  const favListeners = [];
+  const watchFavourites = (fn) => {
+    favListeners.push(fn);
+  };
+  function noteFavourite(user, from) {
+    const fs = user && user.friendship_status;
+    if (!fs || typeof fs.is_feed_favorite !== 'boolean' || !user.username || !(user.pk || user.pk_id || user.id)) return;
+    const id = idOf(user);
+    for (const fn of favListeners) fn(id, user.username, fs.is_feed_favorite, from);
   }
 
   // What Instagram's hover card on a name shows: the account, its counts,
@@ -1031,6 +1115,7 @@ const Sinsta = (() => {
     }
     const u = got && got.user_dict;
     if (!u || !u.username) return null;
+    noteFavourite(u, 'card');
     const fs = u.friendship_status || {};
     // Square crops, a little larger than the card shows them.
     const thumb = (cands) => {
@@ -1058,7 +1143,7 @@ const Sinsta = (() => {
     };
   }
 
-  // Favourites' ids come with the favourites list. For anyone else, the only
+  // Ids come with the posts in a feed (noteId). For anyone else, the only
   // lookup left on the web (web_profile_info is gone) is the profile page,
   // which is large, so it is fetched on click rather than on hover.
   async function lookUpId(user, opts) {
@@ -1076,7 +1161,8 @@ const Sinsta = (() => {
 
   return {
     api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
-    userIds, lookUpId, userCard, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
+    userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
+    sendStory, sendPost, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
 })();

@@ -274,9 +274,8 @@ const SinstaSaving = (surface) => {
     newCol = null;
   }
 
-  let toastNode = null;
   function toast(text, label, href) {
-    if (toastNode) toastNode.remove();
+    for (const t of document.querySelectorAll('.sf-toast')) t.remove(); // sending's too
     const node = el('div', { className: 'sf-toast', role: 'status' }, el('span', {}, text));
     if (label && href) {
       const a = el('a', { href }, label);
@@ -288,12 +287,8 @@ const SinstaSaving = (surface) => {
       });
       node.append(a);
     }
-    toastNode = node;
     onTop(node);
-    setTimeout(() => {
-      if (toastNode === node) toastNode = null;
-      node.remove();
-    }, 5000);
+    setTimeout(() => node.remove(), 5000);
   }
 
   // The collections close on a click elsewhere, a scroll, or another post.

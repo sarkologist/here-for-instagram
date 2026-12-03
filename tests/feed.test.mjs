@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite } from './stand-in.mjs';
+import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser } from './stand-in.mjs';
 
 const LIST = { 'sinsta-surface': { layout: 'list' } };
 const GRID = { 'sinsta-surface': { layout: 'grid', cols: { following: 3 } } };
@@ -206,7 +206,7 @@ test('Feed pages are paced: 2.5 s apart, three on their own, then more only as y
   accounts['111'].feeds.following = codes.map((c, i) => media(c, 'fav_of_a', { ago: 100 + i }));
   await page.goto(`${ORIGIN}/?variant=following`);
   const FEED = ['40856843000596438', '29639616438977013'];
-  const pages = () => queryLog.filter((q) => FEED.includes(q.doc));
+  const pages = () => queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following');
   await page.waitForFunction(() => /Scroll for more/.test(document.querySelector('#sinsta-surface').innerText), null, { timeout: 15000 });
   await page.waitForTimeout(3000); // nothing more comes on its own
   assert.equal(pages().length, 4); // the first page, then three to fill the screen
@@ -233,7 +233,7 @@ test('Hide seen: past a run of seen posts, one deep first page reaches the posts
   assert.deepEqual(await posts(), ['carol', 'carol', 'carol']);
   const FEED = ['40856843000596438', '29639616438977013'];
   // A page of 12 seen posts, then the top again, 100 further.
-  assert.deepEqual(queryLog.filter((q) => FEED.includes(q.doc)).map((q) => [q.vars.after, q.vars.first]), [[null, 12], [null, 112]]);
+  assert.deepEqual(queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following').map((q) => [q.vars.after, q.vars.first]), [[null, 12], [null, 112]]);
   assert.match(await page.textContent('#sinsta-surface .sr-status'), /that's as far back as this feed goes/);
 });
 
@@ -661,7 +661,7 @@ test('Profile card: Following asks before unfollowing; Follow follows; the grid 
   await page.click('.sinsta-card .sinsta-card-follow');
   await page.click('.sinsta-confirm-yes');
   for (let i = 0; i < 100 && !followCalls.length; i++) await page.waitForTimeout(50);
-  assert.deepEqual(followCalls, [{ kind: 'unfollow', id: 'u-alice' }]);
+  assert.deepEqual(followCalls, [{ kind: 'unfollow', id: '1' }]);
   // Her posts leave Following at once, without waiting on the feed to reload.
   await page.waitForFunction(() => ![...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].some((a) => a.textContent === 'alice'));
   assert.deepEqual(await posts(), ['carol']);
@@ -685,8 +685,6 @@ test('Profile card: unfollowing a favourite takes them out of Favourites', async
   await freshContext(LIST);
   await logIn('111');
   feeds111();
-  // Her posts under the id the favourites list knows her by.
-  for (const m of accounts['111'].feeds.favorites) m.user.pk = '3';
   await page.goto(`${ORIGIN}/?variant=favorites`);
   assert.deepEqual(await posts(), ['fav_of_a']);
   await page.hover('.sf-post');
@@ -777,6 +775,46 @@ test('Save: the button saves a post and opens your collections; one of them or a
   await page.keyboard.press('Escape');
   await page.waitForSelector('.sf-saveto', { state: 'detached' });
   assert.ok(await page.$('#sinsta-reel-player'));
+});
+
+test('Send: the paper plane sends a post from the list and from the player', async () => {
+  await open('following', LIST);
+  accounts['111'].shareTo = [shareUser('71', 'fran'), shareUser('72', 'hal')];
+  await posts();
+  const first = await page.getAttribute('.sf-post', 'data-pk');
+  await page.hover('.sf-post');
+  await page.click('.sf-post .sf-act[title="Send"]');
+  await page.waitForSelector('.sd-sheet .sd-row');
+  assert.equal(await page.$('#sinsta-reel-player'), null, "the click doesn't open the post");
+  await page.click('.sd-row:has-text("HAL")');
+  // Enter in the search box sends.
+  await page.click('.sd-search');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.sf-toast:has-text("Sent.")');
+  assert.equal(await page.$('.sd-sheet'), null);
+  const sent = (pk, to) => ({ kind: 'post', data: { media_id: pk }, send: { forwarded_from_thread_id: null, is_forwarded_from_own_message: null, recipient_users: `["${to}"]`, thread_id: null } });
+  const calls = () => sendCalls.map((c) => ({ ...c, send: { ...c.send, offline_threading_id: undefined } }));
+  assert.deepEqual(calls(), [{ ...sent(first, '72'), send: { ...sent(first, '72').send, offline_threading_id: undefined } }]);
+
+  // In the player: Send there sends the post it shows; Escape closes the
+  // sheet and leaves the player open.
+  await page.click('.sf-post .sf-media');
+  await page.waitForSelector('#sinsta-reel-player .sr-act[title="Send"]');
+  const firstPath = await page.evaluate(() => location.pathname);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction((path) => location.pathname !== path, firstPath);
+  const second = await page.$$eval('.sf-post', (ns) => ns[1].dataset.pk);
+  await page.click('#sinsta-reel-player .sr-act[title="Send"]');
+  await page.waitForSelector('.sd-sheet .sd-row');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+  assert.ok(await page.$('#sinsta-reel-player'), 'the player stays open');
+  await page.click('#sinsta-reel-player .sr-act[title="Send"]');
+  await page.click('.sd-row:has-text("FRAN")');
+  await page.click('.sd-go');
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+  assert.equal(sendCalls.length, 2);
+  assert.deepEqual(calls()[1], { ...sent(second, '71'), send: { ...sent(second, '71').send, offline_threading_id: undefined } });
 });
 
 test('Save: resting on the button opens your collections, ticking the ones the post is in; a click takes it out of one or puts it in', async () => {
@@ -1227,14 +1265,19 @@ test('Player: pinch-zoomed in, two-finger scrolling pans the page rather than mo
   assert.equal(prevented, false);
   await page.waitForTimeout(500);
   assert.equal(await who(), first);
-  // The photos don't scroll under a sideways swipe, so it reaches the page.
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#sinsta-reel-player .sr-track')).overflowX), 'hidden');
+  // The photos don't scroll under a sideways swipe, and nothing holds a
+  // scroll back from the page (overscroll-behavior: contain stops a pan).
+  const styles = () => page.evaluate(() => {
+    const track = getComputedStyle(document.querySelector('#sinsta-reel-player .sr-track'));
+    return [track.overflowX, track.overscrollBehaviorX, getComputedStyle(document.querySelector('#sinsta-surface')).overscrollBehaviorY];
+  });
+  assert.deepEqual(await styles(), ['hidden', 'auto', 'auto']);
   // Back at 1:1, as before.
   await page.evaluate(() => {
     Object.defineProperty(visualViewport, 'scale', { configurable: true, get: () => 1 });
     visualViewport.dispatchEvent(new Event('resize'));
   });
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#sinsta-reel-player .sr-track')).overflowX), 'auto');
+  assert.deepEqual(await styles(), ['auto', 'contain', 'contain']);
 });
 
 test('List: clicking a post opens the player; each post links to itself', async () => {
@@ -1944,7 +1987,7 @@ test('Profile Reels: reels in 9:16 tiles in place of Instagram\'s; opening one f
   // The account's id came from its posts' first page; the tab's own query
   // asked by it.
   assert.equal(tabCalls[0].kind, 'reels');
-  assert.equal(tabCalls[0].vars.user_id, 'u-alice');
+  assert.equal(tabCalls[0].vars.user_id, '1');
   // Nothing fetched per tile until one is opened.
   assert.equal(songLookups.length, 0);
   await page.click('#sinsta-surface .sf-tile[href*="Ra1"]');
@@ -1970,7 +2013,7 @@ test('Profile Reels: later pages ask with the connection query and its cursor', 
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length === 14, null, { timeout: 10000 });
   const more = tabCalls.find((c) => c.more);
   assert.equal(more.vars.after, '12');
-  assert.equal(more.vars.id, 'u-alice');
+  assert.equal(more.vars.id, '1');
 });
 
 test('Profile Reposts and Tagged: other accounts\' posts in the same tiles', async () => {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Here for Instagram",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "permissions": [
     "storage"
   ],
@@ -18,6 +18,8 @@
       "js": [
         "api.js",
         "page.js",
+        "favourites.js",
+        "sending.js",
         "stories.js",
         "content.js",
         "saving.js",
@@ -28,7 +30,8 @@
       "css": [
         "content.css",
         "zoom.css",
-        "details.css"
+        "details.css",
+        "sending.css"
       ],
       "run_at": "document_start"
     }

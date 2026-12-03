@@ -59,7 +59,7 @@ Here for Instagram works with Instagram's English interface. It is not affiliate
 
 ## Permissions
 
-- **Storage:** remembers which posts and stories you've seen (for 60 days) and your view settings, in your browser only.
+- **Storage:** remembers which posts and stories you've seen (for 60 days), which accounts are your favourites, and your view settings, in your browser only.
 
 It collects no data (`data_collection_permissions.required = ["none"]`), so no privacy policy is needed. Confirm this in the "Data collection" step of the submission form.
 
@@ -89,6 +89,16 @@ Captions, in order:
 - Paste [reviewer-notes.md](reviewer-notes.md) into "Notes to reviewer". The code isn't minified, so no source zip is needed.
 
 ## Release notes
+
+### 2.2.0
+
+- Favourites: Instagram stopped listing your favourites, so the extension now learns them from the stars on posts and profile cards in your feeds. The Favourites stories row and the star on profile cards work again, and favourites stay out of Following. A favourite who hasn't posted lately shows up once a post or card of theirs comes by.
+- Collab posts name every author ("alice and bob", or "alice and 3 others"), each with a link and a profile card. Following and Favourites keep one while any of its authors belongs there.
+- Photos come in blurry, then sharp, over the one before, when scrubbing a grid carousel or a story card, stepping through the player, and in the story viewer, so the next one shows sooner.
+- The tab's title says what it shows: the view, the search, the post's author and caption, or whose story it is. A profile keeps its name in the title.
+- Pinch to zoom works over the player and story viewer, and once zoomed in, scrolling pans the page instead of turning posts or stories.
+- Following or unfollowing from a profile card moves the account's posts between views at once.
+- Stories watched in the viewer stay marked as watched in the row after it closes.
 
 ### 2.1.0
 
