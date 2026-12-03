@@ -27,6 +27,7 @@
       ],
       "css": [
         "content.css",
+        "zoom.css",
         "details.css"
       ],
       "run_at": "document_start"
