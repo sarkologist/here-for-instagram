@@ -338,6 +338,11 @@ const Sinsta = (() => {
       const conn = res && res.data && res.data.xdt_api__v1__feed__timeline__connection;
       if (conn) {
         feedDoc = i;
+        for (const e of conn.edges || []) {
+          const m = e && e.node && (e.node.media || (e.node.explore_story && e.node.explore_story.media));
+          if (!m) continue;
+          for (const u of [m.user, ...(Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])]) noteFavourite(u, variant);
+        }
         return conn;
       }
     }
@@ -384,7 +389,6 @@ const Sinsta = (() => {
         const m = e.node && e.node.media;
         if (!m || !m.user || !m.code || !m.taken_at) continue;
         noteId(m.user);
-        for (const u of Array.isArray(m.coauthor_producers) ? m.coauthor_producers : []) noteId(u);
         if (m.taken_at < since) {
           older = true;
           continue;
@@ -992,24 +996,24 @@ const Sinsta = (() => {
   function noteId(user) {
     const id = user && (user.pk || user.id);
     if (user && user.username && id && !userIds.has(user.username)) userIds.set(user.username, String(id));
-    noteFavourite(user);
   }
 
   // Whether you made an account a favourite. Instagram's web app has no list
   // of them any more (/api/v1/friendships/feed_favorites/ is gone), but it
-  // says so with the account wherever its friendship status comes along:
-  // every post in the home feeds (each author of a collab post), a profile
-  // card. Each is passed on to the listeners as (id, username, on), for
-  // content.js to keep a list from.
+  // says so with every post in the home feeds (each author of a collab post)
+  // and on a profile card. Only those are passed on, as other responses may
+  // say false by default: to the listeners, as (id, username, on, from),
+  // `from` being the feed's variant (or 'card'), for favourites.js to keep a
+  // list from.
   const favListeners = [];
   const watchFavourites = (fn) => {
     favListeners.push(fn);
   };
-  function noteFavourite(user) {
+  function noteFavourite(user, from) {
     const fs = user && user.friendship_status;
     if (!fs || typeof fs.is_feed_favorite !== 'boolean' || !user.username || !(user.pk || user.pk_id || user.id)) return;
     const id = idOf(user);
-    for (const fn of favListeners) fn(id, user.username, fs.is_feed_favorite);
+    for (const fn of favListeners) fn(id, user.username, fs.is_feed_favorite, from);
   }
 
   // What Instagram's hover card on a name shows: the account, its counts,
@@ -1028,7 +1032,7 @@ const Sinsta = (() => {
     }
     const u = got && got.user_dict;
     if (!u || !u.username) return null;
-    noteFavourite(u);
+    noteFavourite(u, 'card');
     const fs = u.friendship_status || {};
     // Square crops, a little larger than the card shows them.
     const thumb = (cands) => {

@@ -54,10 +54,13 @@ test('Switching accounts: each sees only its own stories', async () => {
 test('Favourites list: one never started comes from a page of Favourites, asked for once', async () => {
   await freshContext();
   await logIn('111');
+  // Following's own posts say carol is no favourite: the list still starts.
+  accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 })];
   await page.goto(`${ORIGIN}/?variant=following`);
   const favPages = () => queryLog.filter((q) => q.vars && q.vars.variant === 'favorites').length;
   for (let i = 0; i < 100 && !favPages(); i++) await page.waitForTimeout(100);
   assert.equal(favPages(), 1);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('sinsta-favourites-started') || '{}')['111']);
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
   // Started, it is kept: a reload asks no more.
   await page.waitForTimeout(4000);
@@ -73,6 +76,20 @@ test('Favourites list: what the posts in Following say about their authors updat
   accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 }), media('Cf1', 'fav_of_a', { ago: 200 })];
   assert.deepEqual(await row('following'), ['fav_of_a', 'alice (watched)']);
   assert.deepEqual(await row('favorites'), ['carol']);
+});
+
+test('Favourites list: only the home feeds and profile cards are believed, not Explore', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  // Explore's posts may say "not a favourite" whatever the truth.
+  const m = media('Ex1', 'fav_of_a', { ago: 100 });
+  m.user.friendship_status.is_feed_favorite = false;
+  accounts['111'].explore = [m];
+  await page.goto(`${ORIGIN}/explore/`);
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  await page.waitForTimeout(500);
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-favourites-by-account'))['111']);
+  assert.deepEqual(kept, { 3: 'fav_of_a' });
 });
 
 // Clicks the profile picture on a profile; what the viewer then shows.

@@ -132,7 +132,10 @@ export const suggested = (m) => ({ explore_story: { media: m } });
 export const accounts = {};
 // As freshContext's storage: each account's favourites list, already started
 // (see favourites.js).
-export const FAVS = { 'sinsta-favourites-by-account': { 111: { 3: 'fav_of_a' }, 222: { 5: 'fav_of_b' } } };
+export const FAVS = {
+  'sinsta-favourites-by-account': { 111: { 3: 'fav_of_a' }, 222: { 5: 'fav_of_b' } },
+  'sinsta-favourites-started': { 111: true, 222: true },
+};
 export const songLookups = []; // pks of the posts asked for their song
 // Saving: { doc, input } of each save, unsave, add-to-collection and
 // new-collection mutation, in order.
