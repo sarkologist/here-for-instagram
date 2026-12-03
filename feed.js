@@ -488,7 +488,7 @@
     const keep = button('sf-act sf-save', 'Save (S)', BOOKMARK);
     keep.dataset.act = 'save';
     hoverSave(keep, () => itemOf(art) || it);
-    const acts = el('div', { className: 'sf-acts' }, like, cmt, open, keep, tagButton(it, 'sf-act', 'tags'));
+    const acts = el('div', { className: 'sf-acts' }, like, cmt, open, tagButton(it, 'sf-act', 'tags'), keep);
     const likes = el('div', { className: 'sf-likes' });
     const foot = el('div', { className: 'sf-foot' }, acts, likes);
     if (it.caption) foot.append(el('div', { className: 'sf-cap' }, ...richText(it.caption)));

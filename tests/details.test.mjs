@@ -60,6 +60,8 @@ test('List: a post with tagged people has a button that shows their names on the
   await page.click(`${post('Ctagged')} .st-btn`);
   await page.click(`${post('Ctagged')} .st-tag >> text=dan`);
   await page.waitForFunction(() => location.pathname === '/dan/');
+  // It doesn't open the post in the player as well.
+  assert.equal(await page.$('#sinsta-reel-player .sr-photo'), null);
 });
 
 test('List: a carousel\'s tags are on the photo they belong to', async () => {
@@ -91,6 +93,12 @@ test('Player: the tags button and T show the names on the photo; a name goes to 
     return b.width / b.height;
   });
   assert.ok(Math.abs(ratio - 1080 / 1350) < 0.01, String(ratio));
+  const at = await page.evaluate(() => {
+    const a = document.querySelector('#sinsta-reel-player .st-tag');
+    const b = a.parentElement.getBoundingClientRect();
+    return [parseFloat(getComputedStyle(a).left) / b.width, parseFloat(getComputedStyle(a).top) / b.height];
+  });
+  assert.ok(Math.abs(at[0] - 0.25) < 0.01 && Math.abs(at[1] - 0.75) < 0.01, String(at));
   await page.click(btn);
   assert.deepEqual(await bubbles('#sinsta-reel-player'), []);
 

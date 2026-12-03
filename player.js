@@ -310,7 +310,7 @@ const SinstaPlayer = (surface) => {
     const likes = el('span');
     meta.append(likes);
     // As on Instagram: the author's picture with a heart, on a comment they liked.
-    const author = list()[pi];
+    const author = thread && list().find((i) => i.pk === thread.pk);
     if (c.byAuthor && author) {
       meta.append(el('span', { className: 'sr-cby', title: `Liked by ${author.username}` },
         el('img', { src: author.pic || '', alt: '' }), icon(HEART)));
