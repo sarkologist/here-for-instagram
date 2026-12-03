@@ -240,7 +240,6 @@ async function route(r, browser) {
     return body ? r.fulfill({ status: 200, contentType: "image/svg+xml", body }) : r.fulfill({ status: 404 });
   }
   if (path === "/api/v1/feed/reels_tray/") return json(r, { tray: data.tray });
-  if (path === "/api/v1/friendships/feed_favorites/") return json(r, { users: data.favourites.map((u) => ({ pk_id: u.id, username: u.username })) });
   if (/^\/api\/v1\/media\/\d+\/comments\/$/.test(path)) return json(r, { comments: data.comments, has_more_comments: false });
   if (path === "/api/graphql" || path === "/graphql/query") return graphql(r);
   if (req.resourceType() === "document") return r.fulfill({ status: 200, contentType: "text/html", body: page(url) });
@@ -254,6 +253,9 @@ mkdirSync(home, { recursive: true });
 const browser = await firefox.launch({ env: { ...process.env, CFFIXED_USER_HOME: home } });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "light", locale: "en-US" });
 await context.route("https://www.instagram.com/**", (r) => route(r, browser));
+// The favourites list the extension has kept (favourites.js), for the
+// account logged in, which here has no id.
+await context.addInitScript({ content: `localStorage.setItem('sinsta-favourites-by-account', ${JSON.stringify(JSON.stringify({ "": Object.fromEntries(data.favourites.map((u) => [u.id, u.username])) }))});` });
 await context.addInitScript({ content: SCRIPTS });
 const tab = await context.newPage();
 tab.on("pageerror", (e) => console.error("page error:", e.message));

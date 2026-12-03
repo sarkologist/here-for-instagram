@@ -18,6 +18,7 @@
       "js": [
         "api.js",
         "page.js",
+        "favourites.js",
         "stories.js",
         "content.js",
         "saving.js",

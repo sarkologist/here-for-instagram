@@ -60,10 +60,13 @@ export const videoReel = (id, username) => {
 // with the owner listed first among them (which the extension leaves out).
 let pks = 1000;
 export const songs = {};
+// The ids of the accounts in the stories trays (see reset), which their posts
+// carry too.
+const TRAY_IDS = { alice: '1', carol: '2', fav_of_a: '3', dave: '4', fav_of_b: '5' };
 export const media = (code, username, { following = true, ago = 3600, slides = 1, video = false, caption = '', song = null, saved = false, inCollections = null, coauthors = [] } = {}) => {
   const pk = String(pks++);
   const user = (name, follows) => ({
-    pk: `u-${name}`, username: name, profile_pic_url: `${ORIGIN}/test/pic/${name}.jpg`,
+    pk: TRAY_IDS[name] || `u-${name}`, username: name, profile_pic_url: `${ORIGIN}/test/pic/${name}.jpg`,
     ...(follows == null ? {} : { friendship_status: { following: follows } }),
   });
   if (song) {
@@ -90,6 +93,12 @@ export const media = (code, username, { following = true, ago = 3600, slides = 1
   };
 };
 const allMedia = {}; // by pk, for the post's own page
+// A post as the home feeds send it: each author says whether you made them a
+// favourite.
+const withFavs = (acc, m) => {
+  const fav = (u) => u && { ...u, friendship_status: { ...(u.friendship_status || {}), is_feed_favorite: acc.favourites.includes(u.pk) } };
+  return { ...m, user: fav(m.user), ...(m.coauthor_producers ? { coauthor_producers: m.coauthor_producers.map(fav) } : {}) };
+};
 // The pk a code spells (as Instagram's codes are their pks in base 64).
 const codePk = (code) => {
   const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -114,11 +123,16 @@ export const ad = (m) => ({ ad: true, media: m });
 export const suggested = (m) => ({ explore_story: { media: m } });
 
 // What Instagram tells each logged-in account: its stories tray, its
-// favourites, its home feeds (`feeds[variant]`: edges, newest first;
-// null makes the query fail), Explore's grid (`explore`: media, or
+// favourites (by user id: Instagram says so with each of their posts in the
+// home feeds, and on their profile card, but lists them nowhere), its home
+// feeds (`feeds[variant]`: edges, newest first; null makes the query fail;
+// Favourites, unset, has a post by each favourite in the tray), Explore's grid (`explore`: media, or
 // { ad: media }; null fails) and search results (`search[query]`: media;
 // missing fails). `searchCalls`: the variables of each search query.
 export const accounts = {};
+// As freshContext's storage: each account's favourites list, already started
+// (see favourites.js).
+export const FAVS = { 'sinsta-favourites-by-account': { 111: { 3: 'fav_of_a' }, 222: { 5: 'fav_of_b' } } };
 export const songLookups = []; // pks of the posts asked for their song
 // Saving: { doc, input } of each save, unsave, add-to-collection and
 // new-collection mutation, in order.
@@ -154,14 +168,14 @@ function reset() {
   accounts['111'] = {
     tray: [reel('1', 'alice', { watched: true }), reel('2', 'carol', { ago: 600 }), reel('3', 'fav_of_a', { ago: 900 })],
     favourites: ['3'],
-    feeds: { following: null, favorites: null, home: null },
+    feeds: { following: null, favorites: undefined, home: null },
     explore: null,
     collections: [{ id: 'c1', name: 'trips' }, { id: 'c2', name: 'recipes' }],
   };
   accounts['222'] = {
     tray: [reel('4', 'dave'), reel('5', 'fav_of_b', { ago: 1200 })],
     favourites: ['5'],
-    feeds: { following: null, favorites: null, home: null },
+    feeds: { following: null, favorites: undefined, home: null },
   };
 }
 
@@ -324,10 +338,6 @@ export async function freshContext(storage = {}) {
         })),
       });
     }
-    if (path === '/api/v1/friendships/feed_favorites/') {
-      const all = Object.values(accounts).flatMap((a) => a.tray);
-      return json({ users: acc.favourites.map((id) => all.find((r) => r.id === id).user) });
-    }
     if (path === '/api/v1/discover/web/explore_grid/') {
       if (!acc.explore) return route.fulfill({ status: 500, body: '' });
       // Pages of 6, in sections of 3, max_id being the page's number.
@@ -404,7 +414,7 @@ export async function freshContext(storage = {}) {
               user_dict: {
                 pk: user.pk, username: user.username, full_name: user.username.toUpperCase(), profile_pic_url: user.profile_pic_url,
                 is_verified: false, is_private: false, media_count: ((acc.posts && acc.posts[user.username]) || theirs).length, follower_count: 65600, following_count: 418,
-                friendship_status: { following, followed_by: false, is_feed_favorite: false },
+                friendship_status: { following, followed_by: false, is_feed_favorite: acc.favourites.includes(user.pk) },
               },
               polaris_ordered_timeline_connection: {
                 edges: theirs.slice(0, 3).map((m) => ({ node: { media_dict: { code: m.code, image_versions2: m.image_versions2 } } })),
@@ -474,7 +484,11 @@ export async function freshContext(storage = {}) {
         if (acc.feedDocs && !acc.feedDocs.includes(form.get('doc_id'))) {
           return json({ errors: [{ message: 'execution error', severity: 'CRITICAL' }] });
         }
-        const edges = acc.feeds[vars.variant];
+        let edges = acc.feeds[vars.variant];
+        if (edges === undefined && vars.variant === 'favorites') {
+          edges = acc.favFeed || (acc.favFeed = acc.tray.filter((r) => acc.favourites.includes(r.id))
+            .map((r) => media(`Cfav-${r.id}`, r.user.username, { ago: NOW - r.latest_reel_media })));
+        }
         // As on Instagram: the home feed fails with a pagination source, the
         // others need theirs.
         const source = vars.data.pagination_source;
@@ -489,7 +503,11 @@ export async function freshContext(storage = {}) {
         return json({
           data: {
             xdt_api__v1__feed__timeline__connection: {
-              edges: page.map((e) => (e.media || e.explore_story ? { node: e } : { node: { media: e } })),
+              edges: page.map((e) => ({
+                node: e.media ? { ...e, media: withFavs(acc, e.media) }
+                  : e.explore_story ? { ...e, explore_story: { ...e.explore_story, media: withFavs(acc, e.explore_story.media) } }
+                    : { media: withFavs(acc, e) },
+              })),
               page_info: { has_next_page: more, end_cursor: more ? String(start + size) : null },
             },
           },

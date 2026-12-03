@@ -37,12 +37,16 @@ function makePosts(run, view) {
 }
 
 // What the extension finds in its storage: a seen history, the posts given
-// by `seen` among them (seen before this visit), and its preferences.
-function makeStore(posts, seen, view, now) {
+// by `seen` among them (seen before this visit), its preferences, and the
+// favourites list it kept, for the account logged in (here, none: no id).
+function makeStore(posts, seen, view, now, favourites) {
   const history = {};
   for (let i = 0; i < HISTORY; i++) history[`C${i.toString(36).padStart(10, '0')}`] = now - 3600 - i * 250;
   for (const v of Object.values(posts)) v.forEach((p, n) => seen(n, v) && (history[p.id] = now - 600));
-  return { 'sinsta-seen': history, 'sinsta-prefs': { hideSeen: true, lastView: view }, 'sinsta-seen-reels': {} };
+  return {
+    'sinsta-seen': history, 'sinsta-prefs': { hideSeen: true, lastView: view }, 'sinsta-seen-reels': {},
+    'sinsta-favourites-by-account': { '': Object.fromEntries(favourites.map((u) => [u.pk, u.username])) },
+  };
 }
 
 // browser.storage.local as the extension sees it: asynchronous, and every
@@ -68,11 +72,12 @@ export const storageScript = `window.browser = { storage: { local: (() => {
 
 export function makeFeed(run, view, seen, now) {
   const posts = { following: makePosts(run, 'following'), favorites: makePosts(run, 'favorites'), algo: makePosts(run, 'algo') };
+  const favourites = Array.from({ length: FAVS }, (_, i) => ({ pk: String(1000 + i), username: `account_${i}` }));
   return {
     view,
-    store: makeStore(posts, seen, view, now),
+    store: makeStore(posts, seen, view, now, favourites),
     page: (v, k) => ({ posts: (posts[v] || []).slice(k * PAGE, (k + 1) * PAGE), more: (k + 1) * PAGE < PAGE * PAGES }),
-    favourites: Array.from({ length: FAVS }, (_, i) => ({ pk: String(1000 + i), username: `account_${i}` })),
+    favourites,
   };
 }
 

@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, reel, videoReel, highlight, storyViewers, page, freshContext, logIn, settled, requestLog } from './stand-in.mjs';
+import { ORIGIN, accounts, reel, videoReel, highlight, storyViewers, page, freshContext, logIn, settled, requestLog, queryLog, media, FAVS } from './stand-in.mjs';
 
 // The usernames in the stories row once it has settled, watched ones marked.
 async function row(view) {
@@ -17,7 +17,7 @@ async function row(view) {
 }
 
 test('Following: unwatched first, then watched, favourites left out', async () => {
-  await freshContext();
+  await freshContext(FAVS);
   await logIn('111');
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
 });
@@ -29,7 +29,7 @@ test('Favourites: only the favourites', async () => {
 });
 
 test('Following keeps a watched account after the tray drops it', async () => {
-  await freshContext();
+  await freshContext(FAVS);
   await logIn('111');
   await row('following');
   accounts['111'].tray = accounts['111'].tray.filter((r) => r.username !== 'alice');
@@ -37,7 +37,7 @@ test('Following keeps a watched account after the tray drops it', async () => {
 });
 
 test('Switching accounts: each sees only its own stories', async () => {
-  await freshContext();
+  await freshContext(FAVS);
   await logIn('111');
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
   await logIn('222');
@@ -47,6 +47,32 @@ test('Switching accounts: each sees only its own stories', async () => {
   accounts['111'].tray = accounts['111'].tray.filter((r) => r.username !== 'alice');
   await logIn('111');
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
+});
+
+// Instagram lists your favourites nowhere: the list is kept from what the
+// home feeds' posts say (favourites.js).
+test('Favourites list: one never started comes from a page of Favourites, asked for once', async () => {
+  await freshContext();
+  await logIn('111');
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const favPages = () => queryLog.filter((q) => q.vars && q.vars.variant === 'favorites').length;
+  for (let i = 0; i < 100 && !favPages(); i++) await page.waitForTimeout(100);
+  assert.equal(favPages(), 1);
+  assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
+  // Started, it is kept: a reload asks no more.
+  await page.waitForTimeout(4000);
+  assert.equal(favPages(), 1);
+  assert.ok(!requestLog.some((r) => r.path.includes('feed_favorites')));
+});
+
+test('Favourites list: what the posts in Following say about their authors updates it', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  // Made carol a favourite and fav_of_a not, in Instagram's app.
+  accounts['111'].favourites = ['2'];
+  accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 }), media('Cf1', 'fav_of_a', { ago: 200 })];
+  assert.deepEqual(await row('following'), ['fav_of_a', 'alice (watched)']);
+  assert.deepEqual(await row('favorites'), ['carol']);
 });
 
 // Clicks the profile picture on a profile; what the viewer then shows.
@@ -495,7 +521,7 @@ test('A highlight the query answers with no stories goes to Instagram\'s viewer'
 // The row's stories reload every minute or so, also while the viewer is
 // open; what comes back may not know yet about the stories just watched.
 test('Watched accounts show as watched on closing the viewer, though the row reloaded meanwhile', async () => {
-  await freshContext();
+  await freshContext(FAVS);
   await logIn('111');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=' /* 16px grey */, 'base64');
   await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png }));
