@@ -341,5 +341,18 @@ Object.assign(Sinsta, (() => {
     return `${Math.floor(mins / 60 / 24 / 7)}w`;
   }
 
-  return { go, nav, title, mark, el, stillOf, shadowVideo, hostOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
+  // ---- Zoom ----------------------------------------------------------------
+
+  // Pinch-zoomed in, two-finger scrolling pans the page. The wheel handlers
+  // (the feed's carousels, the player, the story viewer) leave it alone, and
+  // the sideways scrollers stop scrolling so that it reaches the page
+  // (zoom.css). Clicks, keys and dots still turn photos and stories.
+  const zoomed = () => !!window.visualViewport && visualViewport.scale > 1.01;
+  if (window.visualViewport) {
+    const sync = () => document.documentElement.toggleAttribute('data-sinsta-zoomed', zoomed());
+    visualViewport.addEventListener('resize', sync);
+    sync();
+  }
+
+  return { zoomed, go, nav, title, mark, el, stillOf, shadowVideo, hostOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
 })());

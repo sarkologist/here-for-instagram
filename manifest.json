@@ -25,7 +25,8 @@
         "feed.js"
       ],
       "css": [
-        "content.css"
+        "content.css",
+        "zoom.css"
       ],
       "run_at": "document_start"
     }
