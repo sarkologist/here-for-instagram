@@ -23,12 +23,14 @@
         "stories.js",
         "content.js",
         "saving.js",
+        "tags.js",
         "player.js",
         "feed.js"
       ],
       "css": [
         "content.css",
         "zoom.css",
+        "details.css",
         "sending.css"
       ],
       "run_at": "document_start"

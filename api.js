@@ -422,7 +422,8 @@ const Sinsta = (() => {
   }
 
   // One photo or video of a post: its sizes of picture (largest first), its
-  // video if any (and its sizes of video, smallest first), and its shape.
+  // video if any (and its sizes of video, smallest first), its shape, and
+  // the people tagged in it.
   function slideOf(o) {
     const thumbs = ((o.image_versions2 && o.image_versions2.candidates) || []).slice().sort((a, b) => b.width - a.width);
     const video = (o.video_versions || [])[0];
@@ -437,7 +438,17 @@ const Sinsta = (() => {
       videos,
       w: o.original_width || big.width || 1,
       h: o.original_height || big.height || 1,
+      tags: tagsOf(o),
     };
+  }
+
+  // The people tagged in a photo or video, as { username, x, y }, where x
+  // and y place the tag as fractions of its width and height (Instagram's
+  // `usertags`: on each of a carousel's items, else on the post).
+  function tagsOf(o) {
+    return ((o.usertags && o.usertags.in) || [])
+      .filter((t) => t && t.user && t.user.username && Array.isArray(t.position))
+      .map((t) => ({ username: t.user.username, x: Number(t.position[0]) || 0, y: Number(t.position[1]) || 0 }));
   }
 
   // The song a photo post plays: the part its author chose, as { url,
@@ -897,7 +908,19 @@ const Sinsta = (() => {
       likes: c.comment_like_count || 0,
       liked: !!c.has_liked_comment,
       replies: c.child_comment_count || 0,
+      pinned: !!c.is_pinned,
+      // The post's author liked it (Instagram's "by author" heart).
+      byAuthor: !!c.is_liked_by_media_owner,
+      gif: gifOf(c.giphy_media_info),
     };
+  }
+
+  // A GIF comment's picture, as { url, w, h }, or null.
+  function gifOf(g) {
+    const sizes = g && (g.first_party_cdn_proxied_images || g.images);
+    const pick = sizes && (sizes.fixed_height || sizes.fixed_width || sizes.original);
+    const url = pick && (pick.webp || pick.url);
+    return url && /^https:\/\//.test(url) ? { url, w: Number(pick.width) || 0, h: Number(pick.height) || 0 } : null;
   }
 
   // A page of a post's comments, as { comments, next } where `next` is the

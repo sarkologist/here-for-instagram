@@ -17,7 +17,7 @@
 
   const {
     go, nav, title: setTitle, el, shadowVideo, hostOf, stillOf, icon, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
-    likeMedia, sendButton,
+    likeMedia, sendButton, tagButton, toggleTags,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
   const home = () => Sinsta.home || null;
@@ -184,9 +184,7 @@
   // ---- DOM ----------------------------------------------------------------
 
   function button(cls, title, paths) {
-    const b = el('button', { className: cls, type: 'button', title });
-    b.append(icon(paths));
-    return b;
+    return el('button', { className: cls, type: 'button', title }, icon(paths));
   }
 
   // List / Grid and the column count, which go in the tab bar.
@@ -490,7 +488,7 @@
     const keep = button('sf-act sf-save', 'Save (S)', BOOKMARK);
     keep.dataset.act = 'save';
     hoverSave(keep, () => itemOf(art) || it);
-    const acts = el('div', { className: 'sf-acts' }, like, cmt, sendButton('sf-act', () => ({ post: (itemOf(art) || it).pk })), open, keep);
+    const acts = el('div', { className: 'sf-acts' }, like, cmt, sendButton('sf-act', () => ({ post: (itemOf(art) || it).pk })), open, tagButton(it, 'sf-act', 'tags'), keep);
     const likes = el('div', { className: 'sf-likes' });
     const foot = el('div', { className: 'sf-foot' }, acts, likes);
     if (it.caption) foot.append(el('div', { className: 'sf-cap' }, ...richText(it.caption)));
@@ -547,7 +545,7 @@
   function fillCells(t, it, i, make, span = 1) {
     for (let j = Math.max(0, i - span); j <= Math.min(it.slides.length - 1, i + span); j++) {
       const c = t.children[j];
-      if (c.firstChild) continue;
+      if (c.querySelector('img')) continue; // (a cell may hold tags before its photo)
       const img = make(it.slides[j]);
       img.loading = 'eager';
       c.append(img);
@@ -963,6 +961,7 @@
       const a = act.dataset.act;
       if (a === 'like') toggleLike(it, () => syncEverywhere(it));
       else if (a === 'save') toggleSave(it, act);
+      else if (a === 'tags') act.toggleAttribute('data-on', toggleTags(node.querySelector('.sf-track'), it, 'cover'));
       else if (a === 'seen') {
         const h = home();
         if (h) h.setSeen(it.code, h.seenAt(it.code) === undefined);
