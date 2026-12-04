@@ -976,6 +976,53 @@ test('Player: the next post\'s photo not in yet, it comes in over the last one\'
   assert.deepEqual(await tracks(), [c]);
 });
 
+test('Player: a post opens, and the next comes on, at once in the picture its tile has, the full-size photo coming in over it', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  // Each photo in two sizes: the tiles load the smaller; the full-size ones
+  // are held back until let go.
+  accounts['111'].feeds.following = ['Ca', 'Cb', 'Cc'].map((c, i) => {
+    const m = media(c, `u${i}`, { ago: 100 * (i + 1) });
+    m.image_versions2.candidates.push({ width: 640, height: 800, url: `${ORIGIN}/test/pic/${c}-0-s.jpg` });
+    return m;
+  });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const gates = {};
+  const gate = (f) => gates[f] || (gates[f] = (() => { let go; const p = new Promise((r) => { go = r; }); p.go = go; return p; })());
+  await page.route('**/test/pic/**', async (route) => {
+    const f = route.request().url().split('/').pop();
+    if (/^C\w-0\.jpg$/.test(f)) await gate(f);
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForFunction(() => [...document.querySelectorAll('.sf-cell img')].length === 3
+    && [...document.querySelectorAll('.sf-cell img')].every((i) => i.complete && i.naturalWidth));
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll('.sf-cell img')].every((i) => i.currentSrc.endsWith('-0-s.jpg'))));
+  // What the stage's current post shows: [its picture in, which file].
+  const stage = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-track')].map((t) => {
+    const sub = t.querySelector('.sr-standin');
+    const photo = t.querySelector('.sr-photo');
+    const shown = photo.complete && photo.naturalWidth ? photo : sub;
+    return `${t.classList.contains('sr-leaving') ? 'leaving ' : ''}${shown && shown.complete ? shown.getAttribute('src').split('/').pop() : 'nothing'}`;
+  }));
+  await page.click('.sf-tile[href="/p/Ca/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-track');
+  assert.deepEqual(await stage(), ['Ca-0-s.jpg']);
+  gate('Ca-0.jpg').go();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-reel-player .sr-standin'));
+  assert.deepEqual(await stage(), ['Ca-0.jpg']);
+  // On to the next: its tile's picture at once, the last post gone.
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser')?.textContent === 'u1'
+    && !document.querySelector('#sinsta-reel-player .sr-leaving'), null, { timeout: 2000 });
+  assert.deepEqual(await stage(), ['Cb-0-s.jpg']);
+  gate('Cb-0.jpg').go();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-reel-player .sr-standin'));
+  assert.deepEqual(await stage(), ['Cb-0.jpg']);
+  gate('Cc-0.jpg').go();
+  await page.keyboard.press('Escape');
+});
+
 test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid', async () => {
   await open('following', LIST);
   await posts();
