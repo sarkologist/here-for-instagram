@@ -1582,12 +1582,18 @@ html[data-sinsta-surface] {
   object-fit: cover;
 }
 
+/* Until it plays, not painted at all: Firefox paints a video above a fixed
+   layer that is animating, its opacity aside, so a tile's video made ahead
+   (videosAhead in page.js) showed over Instagram's sidebar as it widened
+   (bugzilla.mozilla.org/show_bug.cgi?id=1041179). */
 .sr-preview {
+  visibility: hidden;
   opacity: 0;
   transition: opacity 0.15s;
 }
 
 .sr-preview.sr-on {
+  visibility: visible;
   opacity: 1;
 }
 
