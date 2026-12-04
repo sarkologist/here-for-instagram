@@ -20,7 +20,8 @@ Sinsta.seenStore = (() => {
     remove: (keys) => { for (const k of [].concat(keys)) localStorage.removeItem(k); },
   };
   const store = ext ? ext.local : local;
-  const tryTo = (f) => { try { return Promise.resolve(f()).catch(() => {}); } catch (_) { return Promise.resolve(); } };
+  // Whether it worked.
+  const tryTo = (f) => { try { return Promise.resolve(f()).then(() => true, () => false); } catch (_) { return Promise.resolve(false); } };
 
   // Map code -> unix seconds; empty if storage can't be read.
   async function load() {
@@ -43,8 +44,9 @@ Sinsta.seenStore = (() => {
         split[PREFIX + code] = t;
       }
     }
-    if (Object.keys(split).length) await tryTo(() => store.set(split));
-    if (OLD_KEY in all) stale.push(OLD_KEY);
+    // The old list goes once its marks are stored the new way, not before.
+    const moved = !Object.keys(split).length || await tryTo(() => store.set(split));
+    if (OLD_KEY in all && moved) stale.push(OLD_KEY);
     if (stale.length) tryTo(() => store.remove(stale));
     return seen;
   }
