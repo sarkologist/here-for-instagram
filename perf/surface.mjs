@@ -19,6 +19,9 @@
 //             answers the pointer at once: its caption)
 //   waits     opening: the extension's own share of the time to the first
 //             screen (the rest is the link's)
+//   layout    another view's posts are in place on screen, pictures or not
+//             (what is known of it drawn: no wait on the network)
+//   shown     ... all showing their pictures
 //
 // Runs the extension's own scripts and styles in Firefox on an
 // instagram.com origin whose requests are answered here: Instagram's feed
@@ -78,6 +81,8 @@ const LIMITS = {
   sharp: 250,
   complete: 250,
   waits: 50,
+  layout: 100,
+  shown: 250,
   playing: 250,
   blank: 0.02,
   stall: 0.02,
@@ -155,12 +160,12 @@ function loadVideos() {
 // carousels of 3, a fifth videos (never the first four), the rest photos;
 // Following has a favourite's post every fifth (the extension takes those
 // out).
-function makePosts(run, view, videos) {
+function makePosts(run, view, videos, only = null) {
   const out = [];
-  const tag = { following: 1, favorites: 2, home: 3 }[view];
-  for (let n = 0; n < POSTS; n++) {
+  const tag = only ? `4${only.slice(5)}` : { following: 1, favorites: 2, home: 3 }[view];
+  for (let n = 0; n < (only ? 36 : POSTS); n++) {
     const pk = `${run + 1}${tag}${String(n).padStart(5, '0')}`;
-    const user = view === 'favorites' || (view === 'following' && n % 5 === 4) ? FAVS[n % FAVS.length] : `acct_${n % 41}`;
+    const user = only || (view === 'favorites' || (view === 'following' && n % 5 === 4) ? FAVS[n % FAVS.length] : `acct_${n % 41}`);
     const userPk = FAVS.includes(user) ? `9${FAVS.indexOf(user)}` : `8${n % 41}`;
     const video = videos && n >= 4 && n % 5 === 2;
     const slides = !video && n % 4 === 1 ? 3 : 1;
@@ -186,14 +191,45 @@ function makePosts(run, view, videos) {
 
 const TOKENS = `<script>window.__tokens = ['"DTSGInitialData",[],{"token":"t-dtsg"}', '"LSD",[],{"token":"t-lsd"}', '"device_id":"t-device"', '"RelayAPIConfigDefaults",[],{"accessToken":"","actorID":"17841400000000001"', '"InstagramSecurityConfig",[],{"csrf_token":"t-csrf"'];</script>`;
 
-// Instagram's page, as far as the extension needs it: its sidebar and an
-// (empty) main.
+// Instagram's own pages and router, as far as the extension needs them:
+// Home's main (empty), and a profile's (/acct_<n>/), which Instagram fills in
+// as its own queries answer: the header and tabs after IG_HEADER_MS, the grid
+// after IG_GRID_MS (the same query as the extension's), each time it's gone
+// to (as for a profile it hasn't cached).
+const IG_HEADER_MS = LATENCY_MS + SERVER_MS / 2;
+const IG_GRID_MS = LATENCY_MS + SERVER_MS;
+const IG_ROUTER = `<script>(() => {
+  const home = '<main><div><div class="col"><article><a href="/p/Dnative/">post</a></article></div></div></main>';
+  const head = (u) => '<header><section><img alt=""><h2>' + u + '</h2></section></header><div class="tabs">'
+    + ['', 'reels/', 'tagged/'].map((t) => '<a role="link" aria-selected="' + (t === '') + '" href="/' + u + '/' + t + '">' + (t || 'posts') + '</a>').join('') + '</div>';
+  let gen = 0;
+  function route() {
+    const g = ++gen;
+    const m = location.pathname.match(/^\\/(acct_\\d+)\\/$/);
+    if (!m) {
+      if (location.pathname === '/') document.querySelector('main').outerHTML = home;
+      return;
+    }
+    document.querySelector('main').outerHTML = '<main><div class="profile"><div data-visualcompletion="loading-state"></div></div></main>';
+    const box = () => g === gen && document.querySelector('main .profile');
+    setTimeout(() => box() && box().insertAdjacentHTML('afterbegin', head(m[1])), ${IG_HEADER_MS});
+    setTimeout(() => {
+      if (!box()) return;
+      box().querySelector('[data-visualcompletion]').remove();
+      box().insertAdjacentHTML('beforeend', '<div class="grid"><div><a href="/p/Pnative/"><img alt=""></a></div></div>');
+    }, ${IG_GRID_MS});
+  }
+  addEventListener('popstate', route);
+  if (location.pathname !== '/') document.addEventListener('DOMContentLoaded', route);
+})();</script>`;
 function pageHtml() {
   const content = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0];
   return `<!doctype html><html><head><meta charset="utf-8"><title>Instagram</title>${TOKENS}
 <script src="/perf/x/surface-probe.js"></script>
 ${content.css.map((f) => `<link rel="stylesheet" href="/perf/x/${f}">`).join('')}
 ${content.js.map((f) => `<script src="/perf/x/${f}"></script>`).join('')}
+${IG_ROUTER}
+<style>/* A profile's page: the sidebar fixed beside it. */ body:has(main .profile) nav { position: fixed; top: 0; left: 0; width: 72px; height: 100vh; overflow: hidden; } main:has(.profile) { margin-left: 72px; }</style>
 </head><body><nav><div>${['Home', 'Reels', 'Search', 'Messages', 'Notifications', 'Create']
     .map((n) => `<div><span><a href="${{ Home: '/', Reels: '/reels/', Search: '/explore/' }[n] || `/${n.toLowerCase()}/`}"><svg aria-label="${n}"></svg>${n}</a></span></div>`).join('')}
 <div><a href="/me/"><div><img src="/perf/img/r0/me_0_150.jpg"></div><div class="label" style="display: none; opacity: 0;"><span>Profile</span></div></a></div></div></nav>
@@ -219,7 +255,7 @@ async function openPage(page, images, videos) {
     const path = url.pathname;
     const json = (body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/perf/blank') return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
-    if (path === '/') {
+    if (path === '/' || /^\/acct_\d+\/$/.test(path)) {
       await delay(LATENCY_MS);
       return route.fulfill({ contentType: 'text/html', body: pageHtml() });
     }
@@ -276,6 +312,25 @@ async function openPage(page, images, videos) {
       const form = new URLSearchParams(req.postData() || '');
       let vars = {};
       try { vars = JSON.parse(form.get('variables') || '{}'); } catch (_) {}
+      if (vars.username && vars.data && feeds) {
+        // A profile's posts, in pages of 12.
+        const asked = Date.now();
+        const all = page.profiles[vars.username] || (page.profiles[vars.username] = makePosts(page.run, 'profile', videos, vars.username));
+        const start = Number(vars.after || 0);
+        const more = start + 12 < all.length;
+        const body = JSON.stringify({
+          data: {
+            xdt_api__v1__feed__user_timeline_graphql_connection: {
+              edges: all.slice(start, start + 12).map((m) => ({ node: m })),
+              page_info: { has_next_page: more, end_cursor: more ? String(start + 12) : null },
+            },
+          },
+        });
+        await delay(SERVER_MS);
+        await transfer(body.length);
+        page.netlog.push({ kind: 'profile', user: vars.username, asked, done: Date.now() });
+        return route.fulfill({ contentType: 'application/json', body });
+      }
       if (vars.variant && vars.data && feeds) {
         const asked = Date.now();
         const edges = feeds[vars.variant] || [];
@@ -306,9 +361,22 @@ async function openPage(page, images, videos) {
   });
 
   // Loads `view` afresh with run `run`'s posts and the given layout.
-  page.open = async (run, view, prefs) => {
-    page.feeds = { following: makePosts(run, 'following', videos), favorites: makePosts(run, 'favorites', videos), home: makePosts(run, 'home', videos) };
+  // `again`: as reopening the tab, the same posts and what the extension
+  // stored last time kept (and the browser's cache).
+  page.open = async (run, view, prefs, { again = false } = {}) => {
+    if (!again) {
+      page.run = run;
+      page.feeds = { following: makePosts(run, 'following', videos), favorites: makePosts(run, 'favorites', videos), home: makePosts(run, 'home', videos) };
+      page.profiles = {};
+    }
     await page.goto('https://www.instagram.com/perf/blank');
+    if (again) {
+      page.netlog = [];
+      page.navAt = Date.now();
+      await page.goto(`https://www.instagram.com/${view === 'algo' ? '' : view.startsWith('acct_') ? `${view}/` : `?variant=${view}`}`);
+      await page.waitForFunction(() => window.__perf && window.__perf.load.complete > 0, null, { timeout: 30000 });
+      return;
+    }
     await page.evaluate((prefs) => {
       localStorage.clear();
       localStorage.setItem('sinsta-surface', JSON.stringify(prefs));
@@ -360,6 +428,13 @@ const watch = (page, conds, o) => page.evaluateHandle(([conds, o]) => {
   window.__w = window.__perf.watch(conds, o);
 }, [conds, o || {}]);
 const result = (page) => page.evaluate(() => window.__w);
+// Instagram's router to `path`, as the extension's own links go; `conds`
+// watched from then.
+const toPage = (page, path, conds) => page.evaluate(([path, conds]) => {
+  window.__w = window.__perf.watch(conds, { now: true });
+  history.pushState({}, '', path);
+  dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+}, [path, conds]);
 
 // A trackpad flick: the surface scrolled frame by frame, decelerating,
 // about `px` in all.
@@ -573,6 +648,80 @@ const SCENARIOS = {
       const r = await result(page);
       ms.push(view === 'favorites' && !ms.length ? { input: r.input } : r); // the first visit waits on the server
       await pause(page, 1500);
+    }
+    return { ms };
+  },
+
+  // Reopening the tab on Following: what the extension stored and the
+  // browser's cache kept from the time before. From navigation: the posts in
+  // place (`layout`), then the first and all of the screen's pictures.
+  async reopen(page, run) {
+    await page.open(run, 'following', GRID);
+    await pause(page, 1500);
+    await page.open(run, 'following', GRID, { again: true });
+    const { layout, first, complete } = await page.evaluate(() => window.__perf.load);
+    return { m: { layout, first, complete } };
+  },
+
+  // The first visit to Favourites in this page, after it was loaded in the
+  // one before.
+  async 'switch-stored'(page, run) {
+    await page.open(run, 'favorites', GRID);
+    await pause(page, 1500);
+    await page.open(run, 'following', GRID, { again: true });
+    await pause(page, 1000);
+    await watch(page, ['input', 'layout', 'shown'], { types: ['click'] });
+    await page.click('.sinsta-tab[href*="favorites"]');
+    return { ms: [await result(page)] };
+  },
+
+  // From Following to a profile (Instagram's router), the first time.
+  async 'profile-open'(page, run) {
+    await page.open(run, 'following', GRID);
+    await pause(page, 1500);
+    const ms = [];
+    for (const u of ['acct_1', 'acct_2']) {
+      await toPage(page, `/${u}/`, ['layout', 'shown']);
+      ms.push(await result(page));
+      await pause(page, 1000);
+      await toPage(page, '/?variant=following', []);
+      await pause(page, 1000);
+    }
+    return { ms };
+  },
+
+  // To a profile again, its posts known from the time before (Instagram
+  // asking for its grid again).
+  async 'profile-again'(page, run) {
+    await page.open(run, 'following', GRID);
+    await pause(page, 1500);
+    await toPage(page, '/acct_1/', []);
+    await pause(page, 2500);
+    const ms = [];
+    for (let i = 0; i < 2; i++) {
+      await toPage(page, '/?variant=following', []);
+      await pause(page, 1000);
+      await toPage(page, '/acct_1/', ['layout', 'shown']);
+      ms.push(await result(page));
+      await pause(page, 1000);
+    }
+    return { ms };
+  },
+
+  // Back from a profile to Following.
+  async 'back-home'(page, run) {
+    await page.open(run, 'following', GRID);
+    await pause(page, 1500);
+    const ms = [];
+    for (const u of ['acct_1', 'acct_2']) {
+      await toPage(page, `/${u}/`, []);
+      await pause(page, 2500);
+      await page.evaluate(() => {
+        window.__w = window.__perf.watch(['layout', 'shown'], { now: true });
+        history.back();
+      });
+      ms.push(await result(page));
+      await pause(page, 1000);
     }
     return { ms };
   },

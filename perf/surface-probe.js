@@ -91,7 +91,7 @@
   // The posts of the view on screen: [{ rect, shows }].
   function onScreen() {
     const s = surface();
-    if (!s || !s.offsetHeight) return [];
+    if (!s || !s.offsetHeight || getComputedStyle(s).visibility === 'hidden') return [];
     const inl = getComputedStyle(s).overflowY !== 'auto' && getComputedStyle(s).overflowY !== 'scroll';
     const box = inl ? { top: 0, bottom: innerHeight } : s.getBoundingClientRect();
     const out = [];
@@ -138,6 +138,10 @@
     closed: () => !playerOpen() && CONDS.complete(),
     // Any frame after the input: input latency.
     input: () => true,
+    // Another view's layout is on screen: its posts in place, pictures or not.
+    layout: (w) => onScreen().length > 0 && surface().querySelector('.sf-content > *') !== w.ctx.content,
+    // ... and all of them showing a picture.
+    shown: (w) => CONDS.layout(w) && CONDS.complete(),
   };
 
   // A hovered tile plays its video.
@@ -205,10 +209,14 @@
 
   // Opening the page: when the first post, then the whole first screen,
   // shows a picture (from navigation start).
-  perf.load = { first: null, complete: null };
+  perf.load = { layout: null, first: null, complete: null };
   const watchLoad = () => {
     if (perf.load.complete != null) return;
     const all = onScreen();
+    if (perf.load.layout == null && all.length) {
+      perf.load.layout = -1;
+      perf.painted().then((t) => { perf.load.layout = t; });
+    }
     if (perf.load.first == null && all.some((p) => p.shows)) {
       perf.load.first = -1;
       perf.painted().then((t) => { perf.load.first = t; });
