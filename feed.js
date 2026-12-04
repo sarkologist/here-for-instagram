@@ -162,14 +162,23 @@
 
   // Each view's feed survives leaving it (the script lives across Instagram's
   // in-page navigation), so coming back finds it as it was until the page
-  // reloads.
+  // reloads. Its first visit starts with what was stored of it (`stored`,
+  // see Sinsta.stored) until its first page comes again.
   const feeds = {};
+  let loaded = false; // the preferences and stored pages read
   function feed(view) {
-    return feeds[view] || (feeds[view] = {
+    if (feeds[view]) return feeds[view];
+    const f = feeds[view] = {
       items: [], known: new Set(), after: null, ended: false, loading: false, failed: false,
-      unavailable: false, scroll: 0, runLimit: RUN_LIMIT, jumpless: false,
-    });
+      unavailable: false, scroll: 0, runLimit: RUN_LIMIT, jumpless: false, stored: false,
+    };
+    const items = loaded && view && Sinsta.stored.get(view);
+    if (items) Object.assign(f, { items, known: new Set(items.map((it) => it.pk)), stored: performance.now() });
+    return f;
   }
+  // Instagram's ranking, where what comes again goes after what was stored.
+  const RANKED = new Set(['algo', 'explore', 'reels']);
+  let movedAt = 0; // the reader last scrolled, pressed, touched or pointed
 
   let cur = null; // the view on screen
   let active = false; // whether the surface is up
@@ -385,9 +394,10 @@
   // it showed (`redraw`, while render() runs): as its picture if sharp enough
   // for the new size, else behind the new one until that is in.
   let redraw = null; // slide -> the <img> it showed, loaded
+  const ready = new WeakMap(); // slide -> its <img>, loaded before it showed (see loadMore)
   const cssWidth = (sizes) => (sizes === LIST_SIZES ? Math.min(470, window.innerWidth) : parseFloat(sizes));
   function picture(slide, sizes) {
-    const was = redraw && redraw.get(slide);
+    const was = (redraw && redraw.get(slide)) || ready.get(slide);
     if (was && sharpFor(slide, was, cssWidth(sizes))) return was;
     const img = photo(slide, sizes);
     if (was) laterBehind.set(img, was);
@@ -1069,7 +1079,8 @@
     const f = feed(view);
     if (f.loading || f.ended || f.unavailable) return;
     // A view's first page comes at once; later ones keep their distance.
-    const wait = f.items.length ? pageAt + PAGE_GAP_MS - Date.now() : 0;
+    const fresh = !f.items.length || !!f.stored; // nothing loaded in this page yet
+    const wait = fresh ? 0 : pageAt + PAGE_GAP_MS - Date.now();
     if (wait > 0) {
       clearTimeout(pageTimer);
       pageTimer = setTimeout(() => loadMore(view, auto), wait);
@@ -1082,8 +1093,11 @@
     if (view === cur) syncStatus();
     // Right after a page load Instagram's session tokens may not be in the
     // page yet; give them a few tries before giving up.
-    let page = null;
     const jump = jumpSize(view, f);
+    const first = !jump && !f.after;
+    // A profile's first page, fetched for its card a moment ago, does
+    // without asking again.
+    let page = fresh && !jump && isProfile(view) && !profileOf(view).tab ? Sinsta.heldProfilePage(profileOf(view).user) : null;
     // Not when Instagram has pushed back: retrying is what gets sessions flagged.
     for (let attempt = 0; attempt < 3 && !page && !(attempt && Sinsta.heldBack()); attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 1000 * attempt));
@@ -1111,7 +1125,7 @@
     if (!page) {
       f.failed = true;
       // A home view that never loaded falls back to Instagram's page.
-      if (view !== 'reels' && !f.items.length) f.unavailable = 'failed';
+      if (view !== 'reels' && fresh) f.unavailable = 'failed';
       schedule();
       if (view === cur) syncStatus();
       return;
@@ -1119,11 +1133,45 @@
     // Algo needs the feed to say whom you follow; without that it can't
     // tell suggestions apart, so Instagram's page (filtered by its labels)
     // takes over.
-    if (view === 'algo' && !f.items.length && page.items.length && page.items.every((it) => it.following === null)) {
+    if (view === 'algo' && fresh && page.items.length && page.items.every((it) => it.following === null)) {
       f.unavailable = 'unclassified';
       schedule();
       return;
     }
+    if (first) Sinsta.stored.put(view, page.items);
+    // What was stored gives way to what came, the posts both have keeping
+    // their pictures: in Instagram's ranking it comes after; in time order
+    // it takes its place, newer posts on top, once their pictures are in
+    // (no empty tile where a stored one showed), unless the reader has
+    // moved since it showed: then their place is kept (see render) and a
+    // pill counts the newer posts above it.
+    const old = new Map(f.stored ? f.items.map((it) => [it.pk, it]) : []);
+    const timed = f.stored && !RANKED.has(view);
+    const latest = Math.max(0, ...[...old.values()].map((it) => it.takenAt || 0));
+    const news = page.items.filter((it) => !old.has(it.pk) && visible(view, it));
+    const moved = () => movedAt >= f.stored && old.size && page.items.some((it) => old.has(it.pk));
+    if (timed && !moved() && news.length && view === cur && active) {
+      f.loading = true;
+      const sizes = isGrid() ? tileWidth() : LIST_SIZES;
+      const loads = news.slice(0, 12).map((it) => {
+        const img = photo(it.slides[0], sizes);
+        img.loading = 'eager'; // (it isn't on the page yet)
+        ready.set(it.slides[0], img);
+        return img.decode().catch(() => {});
+      });
+      await Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 3000))]);
+      f.loading = false;
+    }
+    const top = timed && !moved();
+    const newer = timed && !top ? news.filter((it) => (it.takenAt || 0) > latest).length : 0;
+    if (timed && view !== cur) f.scroll = 0; // (its order changed while away)
+    if (f.stored) {
+      const keep = (it, was) => Object.assign(was, { ...it, slides: was.slides, thumbs: was.thumbs, video: was.video });
+      page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? keep(it, old.get(it.pk)) : it)) };
+      if (!RANKED.has(view)) Object.assign(f, { items: [], known: new Set() });
+      f.stored = false;
+    }
+    const at = top && view === cur && (inline() ? window.scrollY : root.scrollTop);
     for (const it of page.items) {
       if (f.known.has(it.pk)) continue;
       f.known.add(it.pk);
@@ -1132,6 +1180,15 @@
     f.after = page.after;
     f.ended = !f.after;
     if (view === cur && active) render();
+    else schedule(); // (a profile's grid may go in now: see spot)
+    if (top && view === cur) {
+      if (inline()) window.scrollTo(0, at);
+      else root.scrollTop = at;
+    }
+    if (newer && view === cur && active) {
+      pill.firstChild.textContent = `${newer} newer ↑`;
+      root.insertBefore(pill, content);
+    }
     openLinkedPost();
     if (view === cur) syncStatus();
     fill();
@@ -1296,6 +1353,7 @@
   }
   // The reader moving on lets the feed fetch again.
   const moved = () => {
+    movedAt = performance.now();
     if (autoPages < AUTO_PAGES) {
       autoPages = 0;
       return;
@@ -1305,12 +1363,27 @@
     fill();
   };
   for (const type of ['wheel', 'touchmove', 'pointerdown']) window.addEventListener(type, moved, { passive: true, capture: true });
+  root.addEventListener('pointermove', (e) => {
+    if (e.movementX || e.movementY) movedAt = performance.now();
+  }, { passive: true });
   window.addEventListener('keydown', (e) => {
     if (['ArrowDown', 'PageDown', 'End', ' ', 'j'].includes(e.key)) moved();
   }, true);
 
-  root.addEventListener('scroll', fill, { passive: true });
-  window.addEventListener('scroll', () => inline() && fill(), { passive: true });
+  // Newer posts above the reader's place (see loadMore): the pill takes
+  // them there, and goes once they're in sight.
+  const pill = el('div', { className: 'sf-newer' }, el('button', { type: 'button' }));
+  pill.firstChild.addEventListener('click', () => {
+    pill.remove();
+    if (inline()) root.scrollIntoView({ block: 'start' });
+    else root.scrollTo({ top: 0 });
+  });
+  const reached = () => {
+    const n = pill.isConnected && shown[0] && nodeOf(shown[0].pk);
+    if (n && n.getBoundingClientRect().top >= viewBox().top - 1) pill.remove();
+  };
+  root.addEventListener('scroll', () => (fill(), reached()), { passive: true });
+  window.addEventListener('scroll', () => inline() && (fill(), reached()), { passive: true });
   window.addEventListener('resize', () => {
     measuredAt = 0;
     // Photos kept from an earlier size (see picture) included: the browser
@@ -1557,91 +1630,23 @@
     if (focused) root.focus({ preventScroll: true });
   }
 
+  // A profile's grid and search results', in Instagram's page (inline.js).
+  const { spot, place: placeInline, unplace: unplaceInline, syncWait } = SinstaInline({
+    get prefs() {
+      return prefs;
+    },
+    root, feed, isProfile, profileOf, isSearch, isInline, comingProfile, measure, schedule, save,
+  });
+
   // Whether the surface shows this view: home views, Explore, search results
   // and profiles unless their feed couldn't be loaded (or, on a profile or
-  // search results, until Instagram's grid is there to take the place of),
-  // Reels in the grid layout.
+  // search results, until there's a spot for it in Instagram's page), Reels
+  // in the grid layout.
   function wants(view) {
     if (!view) return false;
     if (view === 'reels') return isGrid();
-    if (isInline(view) && !gridBlock(view)) return false;
+    if (isInline(view) && !spot(view)) return false;
     return !feed(view).unavailable;
-  }
-
-  // A profile's Posts grid: the box, after the header and the tabs, that
-  // holds Instagram's tiles; search results', the box after the heading
-  // (the query) that holds them, or, without such a heading, the tiles'
-  // own box. Inline, the surface goes after it, in its place, and it's
-  // hidden (so Instagram's page doesn't load more of its own as it would
-  // on scrolling).
-  let replaced = null;
-  function gridBlock(view) {
-    const tiles = () => [...document.querySelectorAll('main a[href*="/p/"], main a[href*="/reel/"]')].filter((a) => !root.contains(a));
-    const lcaOf = (a, b) => {
-      let x = a;
-      while (x && !x.contains(b)) x = x.parentElement;
-      return x;
-    };
-    if (isSearch(view)) {
-      const all = tiles();
-      if (!all.length) return null;
-      const q = view.slice('search:'.length);
-      const heading = [...document.querySelectorAll('main h1, main h2, main span')]
-        .find((n) => !n.childElementCount && n.textContent.trim() === q && n.compareDocumentPosition(all[0]) & Node.DOCUMENT_POSITION_FOLLOWING);
-      let block = all[0];
-      if (heading) {
-        const lca = lcaOf(heading.parentElement, all[0]);
-        while (block.parentElement !== lca) block = block.parentElement;
-      } else block = lcaOf(all[0], all[all.length - 1]);
-      // Out of any box that clips, which would crop the grid as it reaches
-      // out to the room beside the sidebar.
-      for (let e = block.parentElement; e && e.tagName !== 'MAIN'; e = e.parentElement) {
-        if (getComputedStyle(e).overflowX !== 'visible') block = e;
-      }
-      return block;
-    }
-    const { user, tab: which } = profileOf(view);
-    const tab = document.querySelector(`main a[href="/${user}/${which ? `${which}/` : ''}"][aria-selected="true"]`);
-    if (!tab) return null;
-    const tile = tiles().find((a) => tab.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
-    let lca = tile && tab.parentElement;
-    while (lca && !lca.contains(tile)) lca = lca.parentElement;
-    if (!lca) return null;
-    let block = tile;
-    while (block.parentElement !== lca) block = block.parentElement;
-    return block;
-  }
-
-  function placeInline(view) {
-    const block = gridBlock(view);
-    if (replaced && replaced !== block) replaced.removeAttribute('data-sinsta-replaced');
-    replaced = block;
-    if (!block) return;
-    block.setAttribute('data-sinsta-replaced', '');
-    if (block.nextElementSibling !== root) block.after(root);
-    // Instagram's profile column is narrower than the page: reach out of it
-    // to the room beside the sidebar, as the surface has elsewhere.
-    // (Until the sidebar has been measured, it stays in the column.)
-    measure();
-    const measured = root.style.getPropertyValue('--sr-left');
-    if (!measured) return;
-    const left = parseFloat(measured);
-    // (From the parent's content box, where the box starts unshifted.)
-    const parent = root.parentElement;
-    const start = parent.getBoundingClientRect().left + parent.clientLeft + parseFloat(getComputedStyle(parent).paddingLeft);
-    const shift = `${Math.round(left - start)}px`;
-    const width = `${Math.round(document.documentElement.clientWidth - left)}px`;
-    // (Only .sf-inline uses these, so the surface can't keep them when
-    // Instagram takes the box away with the profile's page.)
-    if (root.style.getPropertyValue('--sr-shift') !== shift) root.style.setProperty('--sr-shift', shift);
-    if (root.style.getPropertyValue('--sr-width') !== width) root.style.setProperty('--sr-width', width);
-  }
-
-  function unplaceInline() {
-    if (replaced) replaced.removeAttribute('data-sinsta-replaced');
-    replaced = null;
-    root.style.removeProperty('--sr-shift');
-    root.style.removeProperty('--sr-width');
   }
 
   // Search (see exploreMode): Instagram's page, its box alone. Using the
@@ -1666,34 +1671,9 @@
     document.documentElement.toggleAttribute('data-sinsta-search', !!keep);
   }
 
-  // Until Instagram's page has the grid ours takes the place of (see
-  // gridBlock), a profile or search shows neither page: not Instagram's as
-  // it was (the post just closed, the last profile), nor its own loading.
-  // Instagram's shows if it settles without a grid (a private profile), or
-  // after WAIT_MS.
-  const WAIT_MS = 2000;
-  let waitFor = null; // { view, since }
-  function syncWait(shown, want) {
-    const view = shown || comingProfile();
-    if (want || !isInline(view) || feed(view).unavailable) waitFor = null;
-    else if (!waitFor || waitFor.view !== view) {
-      waitFor = { view, since: performance.now() };
-      setTimeout(schedule, WAIT_MS);
-    }
-    const hold = !!waitFor && performance.now() - waitFor.since < WAIT_MS && !settledWithout(view);
-    document.documentElement.toggleAttribute('data-sinsta-wait', hold);
-  }
-
-  // Instagram's profile is up, with nothing still loading, and no grid.
-  function settledWithout(view) {
-    if (!isProfile(view)) return false;
-    const header = document.querySelector('main header');
-    return !!header && header.textContent.includes(profileOf(view).user)
-      && !document.querySelector('main article, main svg[aria-label^="Load"], main [role="progressbar"], main [data-visualcompletion="loading-state"]');
-  }
-
   function sync() {
     queued = false;
+    if (!loaded) return; // (see load)
     const view = viewOf();
     setTitle('view', viewTitle(view));
     // Arriving at /reels/<code>/ from elsewhere means a link to that reel.
@@ -1718,6 +1698,7 @@
       shownKey = '';
       statusKey = '';
       restore = true;
+      pill.remove();
       setWatchRoot(inline() ? null : root);
     }
     syncSearch();
@@ -1778,9 +1759,18 @@
     }
     if (want) {
       const f = feed(view);
-      if (!f.items.length && !f.loading && !f.failed) loadMore(view);
+      if ((!f.items.length || f.stored) && !f.loading && !f.failed) loadMore(view);
       else fill();
       syncStatus();
+    } else {
+      // A profile or search results not in yet load now, rather than once
+      // Instagram's grid is in, to go in as soon as there's a spot (see
+      // spot): a profile once its page says it's one, or at once for an
+      // account whose posts show here.
+      const coming = isInline(view) ? view : !view && comingProfile();
+      const f = coming && feed(coming);
+      const known = () => Object.values(feeds).some((g) => g.items.some((it) => it.username === profileOf(coming).user));
+      if (f && (!f.items.length || f.stored) && !f.loading && !f.failed && !f.unavailable && (view || known())) loadMore(coming);
     }
     // Over Instagram's own Reels player, the tab bar floats at the top.
     const floating = view === 'reels' && !want;
@@ -1811,9 +1801,11 @@
     } catch (_) {}
   }
 
+  // Nothing is drawn until the preferences and stored pages are read.
   async function load() {
     let stored = null;
     let old = null;
+    const pages = Sinsta.stored.load();
     try {
       if (storage) {
         const got = await storage.get([KEY, OLD_KEY]);
@@ -1831,6 +1823,8 @@
       if (old.columns) prefs.cols.reels = old.columns;
       for (const k of ['muted', 'volume']) if (k in old) prefs[k] = old[k];
     }
+    await pages;
+    loaded = true;
     shownKey = '';
     schedule();
   }

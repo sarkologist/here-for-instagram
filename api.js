@@ -637,8 +637,14 @@ const Sinsta = (() => {
 
   // Each account's first page of posts as last fetched (by its profile's
   // grid or a profile card), so a card can show them without asking again.
-  const firstPages = new Map(); // username -> items
-  const heldFirstPage = (username) => firstPages.get(username) || null;
+  // A profile's own grid opened soon after takes the page as it is too.
+  const firstPages = new Map(); // username -> { items, after, at }
+  const heldFirstPage = (username) => (firstPages.get(username) || {}).items || null;
+  const HELD_MS = 10 * 60 * 1000;
+  const heldProfilePage = (username) => {
+    const p = firstPages.get(username);
+    return p && Date.now() - p.at < HELD_MS ? { items: p.items, after: p.after } : null;
+  };
 
   // One page of an account's posts, as its profile's Posts tab shows them
   // (pinned ones first), as { items, after } where `after` is null at the
@@ -663,9 +669,10 @@ const Sinsta = (() => {
     const conn = res && res.data && res.data.xdt_api__v1__feed__user_timeline_graphql_connection;
     if (!conn) return null;
     const items = (conn.edges || []).map((e) => mediaItem(e && e.node)).filter(Boolean);
-    if (!after) firstPages.set(username, items);
     const info = conn.page_info || {};
-    return { items, after: info.has_next_page ? info.end_cursor : null };
+    const next = info.has_next_page ? info.end_cursor : null;
+    if (!after) firstPages.set(username, { items, after: next, at: Date.now() });
+    return { items, after: next };
   }
 
   // One page of Explore's grid (the one under Instagram's search box), as
@@ -1160,7 +1167,7 @@ const Sinsta = (() => {
   };
 
   return {
-    api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     sendStory, sendPost, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
