@@ -380,15 +380,78 @@ test('Grid: a hovered video tile plays its video at once', async () => {
   await settled(() => page.evaluate(() => document.querySelectorAll('.sf-tile').length));
   const tile = '.sf-tile[href="/reel/Calice2/"]';
   await page.mouse.move(0, 0);
-  const asked = page.waitForRequest((r) => r.url().includes('/test/vid/Calice2')).then(() => Date.now());
-  const t0 = Date.now();
   await page.hover(tile);
-  // Fetched on hover, with no dwell first.
-  assert.ok((await asked) - t0 < 100, 'video requested on hover');
   await page.waitForSelector(`${tile} .sr-preview.sr-on`, { timeout: 3000 });
-  // Leaving the tile drops it.
+  // Leaving the tile stops it.
   await page.mouse.move(0, 0);
-  await page.waitForFunction((s) => !document.querySelector(`${s} .sr-preview`), tile);
+  await page.waitForFunction((s) => !document.querySelector(`${s} .sr-preview.sr-on`), tile);
+});
+
+// A grid whose photos are held until go(), and whose videos' requests are
+// counted (`vids`) and, while `g.holdVids`, held too.
+async function heldGrid(feed) {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  if (feed) accounts['111'].feeds.following = feed;
+  const g = { vids: [], holdVids: null };
+  let go;
+  const pics = new Promise((r) => { go = r; });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await page.route('**/test/pic/**', async (route) => {
+    await pics;
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.route('**/test/vid/**', async (route) => {
+    g.vids.push(route.request().url().split('/').pop());
+    if (g.holdVids) await g.holdVids;
+    route.fallback().catch(() => {}); // (given up meanwhile)
+  });
+  await page.goto(`${ORIGIN}/?variant=following`, { waitUntil: 'domcontentloaded' }); // (the photos held)
+  await settled(() => page.evaluate(() => document.querySelectorAll('.sf-tile').length));
+  return { g, go };
+}
+const madeAhead = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile')]
+  .filter((t) => t.querySelector('.sr-preview:not(.sr-on)')).map((t) => t.getAttribute('href')));
+
+test('Grid: video tiles on screen are made ready once every picture on screen is in; a hover then plays without asking again', async () => {
+  const { g, go } = await heldGrid();
+  await page.waitForTimeout(600);
+  assert.deepEqual(g.vids, [], 'nothing before the pictures');
+  go();
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-tile[href="/reel/Calice2/"] .sr-preview'));
+  assert.deepEqual(await madeAhead(), ['/reel/Calice2/']);
+  while (!g.vids.length) await page.waitForTimeout(50);
+  assert.deepEqual(g.vids, ['Calice2.mp4']);
+  // From another tile onto it: it plays the one made, and nothing is made
+  // beside it.
+  await page.hover('.sf-tile[href="/p/Calice1/"]');
+  await page.hover('.sf-tile[href="/reel/Calice2/"]');
+  await page.waitForSelector('.sf-tile[href="/reel/Calice2/"] .sr-preview.sr-on', { timeout: 3000 });
+  await page.waitForTimeout(500);
+  assert.deepEqual(g.vids, ['Calice2.mp4']);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.sf-tile[href="/reel/Calice2/"] .sr-preview').length), 1);
+});
+
+test('Grid: at most four videos are made ready at a time, and the view moving gives up one still loading', async () => {
+  const clips = Array.from({ length: 9 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
+  const { g, go } = await heldGrid(clips);
+  let letVids;
+  g.holdVids = new Promise((r) => { letVids = r; });
+  go();
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sr-preview').length === 1);
+  await page.waitForTimeout(500); // one at a time: no other while it loads
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface .sr-preview').length), 1);
+  // A little scroll: the tile stays on screen, its video is given up, then
+  // made again once the view is still.
+  await page.evaluate(() => document.getElementById('sinsta-surface').scrollBy(0, 40));
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sr-preview'));
+  letVids();
+  g.holdVids = null;
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sr-preview').length === 4);
+  await page.waitForTimeout(800);
+  assert.equal((await madeAhead()).length, 4);
+  assert.equal(new Set(g.vids).size, 4);
 });
 
 test('Grid: a tile previews the smallest video sharp enough for it; the player plays the full one', async () => {
