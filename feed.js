@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, videosAhead, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
     likeMedia, sendButton, tagButton, toggleTags,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -199,6 +199,15 @@
 
   const header = el('div', { className: 'sf-header' });
   const content = el('div', { className: 'sf-content' });
+  // The tiles on screen, their videos made ahead (see videosAhead).
+  const ahead = videosAhead(() => {
+    if (!active || covered() || document.hidden || (previewTile && previewTile.querySelector('.sr-preview:not(.sr-on)'))) return null; // (nothing beside a video awaited)
+    const box = viewBox();
+    const on = [...content.querySelectorAll('.sf-tile')].filter((a) => a !== previewTile && a.getBoundingClientRect().bottom > box.top && a.getBoundingClientRect().top < box.bottom);
+    const spots = on.map((a) => ({ key: a, cell: a.querySelector('.sf-track').children[slideOf(a)], src: tileVideo(itemOf(a)?.slides[slideOf(a)]) }));
+    return spots.some((s) => s.cell?.querySelector(PHOTO)?.complete === false) ? null : spots;
+  });
+  for (const type of ['load', 'error']) content.addEventListener(type, () => ahead.soon(), true); // (a picture in, or failed)
   const status = el('div', { className: 'sr-status' });
   const root = el('div', { id: 'sinsta-surface', tabIndex: -1 }, header, content, status);
   // Holds the tab bar over Instagram's own Reels player.
@@ -725,7 +734,7 @@
     // seen ones hidden) redraw it where it was, not at its top.
     const held = same && !grows ? holdPlace() : null;
     if (!grows) {
-      stopPreview();
+      stopPreview(), ahead.clear();
       for (const art of content.querySelectorAll('.sf-post')) {
         stopListVideo(art);
         listWatch.unobserve(art);
@@ -980,29 +989,28 @@
     const host = previewTile.querySelector('.sr-preview');
     if (host) unload(previews.get(host));
     previewTile = null;
+    ahead.soon(); // (made again, for the next hover)
   }
 
   // A slide's smallest video still sharp on its tile, as it loads soonest.
   function tileVideo(s) {
-    if (!s.video) return null;
     const px = (content.clientWidth || window.innerWidth) / cols() * (window.devicePixelRatio || 1);
-    const fit = (s.videos || []).find((v) => v.width >= px);
-    return fit ? fit.url : s.video;
+    return s && s.video ? ((s.videos || []).find((v) => v.width >= px) || { url: s.video }).url : null;
   }
 
   // The tile under the pointer, playing its photo's video if it has one,
   // shown once its first frame is in.
   function startPreview(a) {
     previewTile = a;
-    const it = itemOf(a);
-    const src = it && tileVideo(it.slides[slideOf(a)]);
-    if (!src) return;
-    const v = shadowVideo({ muted: true, loop: true, playsInline: true, preload: 'auto', src }, 'cover');
+    const src = tileVideo(itemOf(a)?.slides[slideOf(a)]);
+    const cell = a.querySelector('.sf-track').children[slideOf(a)];
+    if (!src || !cell) return;
+    const v = ahead.take(a, cell, src) || shadowVideo({ muted: true, loop: true, playsInline: true, preload: 'auto', src }, 'cover');
     const host = hostOf(v);
     host.className = 'sr-preview';
     previews.set(host, v);
     v.addEventListener('playing', () => host.classList.add('sr-on'), { once: true });
-    a.querySelector('.sf-track').children[slideOf(a)].append(host);
+    if (host.parentNode !== cell) cell.append(host);
     v.play().catch(() => {});
   }
 
@@ -1026,14 +1034,6 @@
     endScrub();
     stopPreview();
   });
-
-  function unload(v) {
-    if (!v) return;
-    v.pause();
-    v.removeAttribute('src');
-    v.load();
-    hostOf(v).remove();
-  }
 
   // ---- Loading ------------------------------------------------------------
 
@@ -1309,8 +1309,8 @@
     if (['ArrowDown', 'PageDown', 'End', ' ', 'j'].includes(e.key)) moved();
   }, true);
 
-  root.addEventListener('scroll', fill, { passive: true });
-  window.addEventListener('scroll', () => inline() && fill(), { passive: true });
+  root.addEventListener('scroll', () => (fill(), ahead.moved()), { passive: true });
+  window.addEventListener('scroll', () => inline() && (fill(), ahead.moved()), { passive: true });
   window.addEventListener('resize', () => {
     measuredAt = 0;
     // Photos kept from an earlier size (see picture) included: the browser
@@ -1754,7 +1754,7 @@
     } else if (!want && (root.isConnected || active)) {
       // (Inline, Instagram may have taken the box away with its page.)
       if (cur && !restore) feed(cur).scroll = root.scrollTop;
-      stopPreview();
+      stopPreview(), ahead.clear();
       closePlayer();
       for (const art of content.querySelectorAll('.sf-post')) {
         stopListVideo(art);
