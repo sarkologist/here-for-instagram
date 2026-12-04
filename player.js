@@ -695,7 +695,7 @@ const SinstaPlayer = (surface) => {
     const photo = cell && cell.querySelector('img.sr-photo');
     if (!photo || photo.complete || cell.querySelector('.sr-standin')) return;
     const tileCell = nodeOf(it.pk)?.querySelector('.sf-track')?.children[i];
-    const small = tileCell && [...tileCell.querySelectorAll('img')].reverse().find((i) => i.complete && i.naturalWidth); // its photo, else what is behind it
+    const small = tileCell && [...tileCell.querySelectorAll('img')].reverse().find((x) => x.complete && x.naturalWidth); // its photo, else what is behind it
     if (!small || !small.currentSrc) return;
     const sub = el('img', { className: 'sr-standin', alt: '', src: small.currentSrc });
     photo.before(sub);
