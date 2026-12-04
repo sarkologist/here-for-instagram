@@ -241,6 +241,74 @@ Object.assign(Sinsta, (() => {
     return c;
   }
 
+  // A post's photo as an <img> choosing among Instagram's sizes
+  // (`slide.thumbs`, largest first) for `sizes`, loaded lazily.
+  const slideOfImg = new WeakMap(); // <img> -> the slide it shows
+  function photo(slide, sizes) {
+    const img = el('img', { alt: '', loading: 'lazy', decoding: 'async' });
+    slideOfImg.set(img, slide);
+    if (slide.thumbs.length) {
+      img.src = slide.thumbs[slide.thumbs.length - 1].url;
+      img.srcset = slide.thumbs.map((c) => `${c.url} ${c.width}w`).join(', ');
+      img.sizes = sizes;
+    }
+    return img;
+  }
+  // Whether loaded `img` of `slide` is sharp at `width` CSS px (or is the
+  // largest there is). If so it is pinned to the size it has, so that drawn
+  // at another size it loads nothing.
+  function sharpFor(slide, img, width) {
+    const got = (slide.thumbs.find((c) => c.url === img.currentSrc) || {}).width || img.naturalWidth;
+    if (got < Math.min(width * (window.devicePixelRatio || 1), slide.thumbs.length ? slide.thumbs[0].width : 0)) return false;
+    pin(img);
+    return true;
+  }
+  const pin = (img) => {
+    img.src = img.currentSrc;
+    img.removeAttribute('srcset');
+    img.removeAttribute('sizes');
+  };
+
+  // Pictures behind a cell's photo while it loads, so it never shows empty.
+  // A cell's photo is its <img> that isn't one of these.
+  const PHOTO = 'img:not(.sf-behind)';
+  const behind = new WeakMap(); // cell -> what is behind its photo
+  const laterBehind = new WeakMap(); // a photo -> an <img> to keep behind it, once in its cell
+  // What cell `c` shows: its photo once in, else what is behind it.
+  function shownIn(c) {
+    const img = c.querySelector(PHOTO);
+    return img && img.complete && img.naturalWidth ? img : behind.get(c);
+  }
+  // `node` behind cell `c`'s photo `img` until it is in (or fails).
+  function setBehind(c, img, node) {
+    const was = behind.get(c);
+    if (was) was.replaceWith(node);
+    else {
+      c.prepend(node);
+      const clear = () => {
+        const s = behind.get(c);
+        if (s) s.remove();
+        behind.delete(c);
+      };
+      img.addEventListener('load', clear, { once: true });
+      img.addEventListener('error', clear, { once: true });
+    }
+    behind.set(c, node);
+  }
+  // Puts what cell `from` shows behind cell `c`, until its photo `img` is in.
+  function putBehind(c, img, from) {
+    const src = shownIn(from);
+    if (src) setBehind(c, img, stillOf(src, c));
+  }
+  // Keeps `was`, a loaded <img> of the same photo (from before a redraw),
+  // behind `img` until it is in: nothing to load or draw again.
+  function keepBehind(c, img, was) {
+    if (!was || (img.complete && img.naturalWidth)) return;
+    pin(was);
+    was.className = 'sf-behind';
+    setBehind(c, img, was);
+  }
+
   function shadowVideo(props, fit) {
     const host = el('div');
     const v = el('video', props);
@@ -354,5 +422,5 @@ Object.assign(Sinsta, (() => {
     sync();
   }
 
-  return { zoomed, go, nav, title, mark, el, stillOf, shadowVideo, hostOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
+  return { zoomed, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
 })());
