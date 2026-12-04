@@ -21,6 +21,7 @@
         "favourites.js",
         "sending.js",
         "stories.js",
+        "seen.js",
         "content.js",
         "saving.js",
         "tags.js",

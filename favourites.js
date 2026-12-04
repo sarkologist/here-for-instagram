@@ -7,8 +7,9 @@
 // post or card of theirs comes by. Each account's list is started from a page
 // of Favourites, once (STARTED_KEY: account id -> true).
 //
-// Like the seen posts, each tab keeps its own copy and saves it whole: a star
-// set in another tab meanwhile can be lost, until a post says so again.
+// Unlike the seen posts (seen.js), each tab keeps its own copy and saves it
+// whole: a star set in another tab meanwhile can be lost, until a post says
+// so again.
 Object.assign(Sinsta, (() => {
   'use strict';
 

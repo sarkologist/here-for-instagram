@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser } from './stand-in.mjs';
+import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser, newTab, storedSeen } from './stand-in.mjs';
 
 const LIST = { 'sinsta-surface': { layout: 'list' } };
 const GRID = { 'sinsta-surface': { layout: 'grid', cols: { following: 3 } } };
@@ -268,7 +268,7 @@ test('A post\'s seen mark comes on once it counts as seen, and marks it either w
   // On screen for a second: seen.
   await page.waitForSelector(`${first}[data-on]`, { state: 'attached', timeout: 4000 });
   assert.match(await page.getAttribute(first, 'title'), /^Seen \d+m ago/);
-  const stored = () => page.evaluate(() => new Promise((r) => setTimeout(() => r(JSON.parse(localStorage.getItem('sinsta-seen') || '{}')), 2500)));
+  const stored = () => storedSeen();
   assert.ok((await stored()).Calice1);
   // Clicking it marks the post as not seen, which stays while it's on screen.
   await page.hover('.sf-post[data-pk]:first-child');
@@ -282,6 +282,38 @@ test('A post\'s seen mark comes on once it counts as seen, and marks it either w
   // And back.
   await page.click(first);
   assert.ok((await stored()).Calice1);
+});
+
+test('Two tabs keep each other\'s seen marks, and hear them as they\'re made', async () => {
+  await open('following', LIST);
+  await posts();
+  const other = await newTab();
+  await other.goto(`${ORIGIN}/?variant=following`);
+  await other.waitForSelector('#sinsta-surface .sf-post');
+  // Each tab marks a post the other has never seen. (Each once saved its own
+  // copy of the whole list, so the later one wiped the other's.)
+  await page.evaluate(() => Sinsta.home.markSeen('Xone'));
+  await other.evaluate(() => Sinsta.home.markSeen('Xtwo'));
+  const stored = await storedSeen();
+  assert.ok(stored.Xone && stored.Xtwo, JSON.stringify(stored));
+  await other.waitForFunction(() => Sinsta.home.seenAt('Xone') !== undefined);
+  await page.waitForFunction(() => Sinsta.home.seenAt('Xtwo') !== undefined);
+  // Marked as not seen in one tab: not seen in the other either.
+  await page.evaluate(() => Sinsta.home.setSeen('Xtwo', false));
+  await other.waitForFunction(() => Sinsta.home.seenAt('Xtwo') === undefined);
+  assert.equal((await storedSeen(other)).Xtwo, undefined);
+  await other.close();
+});
+
+test('Seen marks kept as one list move to one per post; old ones go', async () => {
+  const day = 86400;
+  await open('following', { ...LIST, 'sinsta-seen': { Cold: NOW - day, Cancient: NOW - 61 * day }, 'sinsta-seen:Cexpired': NOW - 61 * day, 'sinsta-seen:Ckept': NOW - 2 * day });
+  await posts();
+  const stored = await storedSeen();
+  assert.deepEqual(Object.keys(stored).filter((c) => !/^C(alice|carol|fav)/.test(c)).sort(), ['Ckept', 'Cold']);
+  assert.equal(stored.Cold, NOW - day);
+  assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-seen')), null);
+  assert.equal(await page.evaluate(() => Sinsta.home.seenBefore('Cold') && Sinsta.home.seenBefore('Ckept')), true);
 });
 
 test('Grid: a seen post\'s tile shows the mark; clicking it doesn\'t open the post', async () => {
@@ -898,7 +930,7 @@ test('Grid: tiles in columns; clicking one opens the player with the caption bes
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => [...document.querySelectorAll('#sinsta-reel-player .sr-dots i')].findIndex((d) => d.classList.contains('sr-on')) === 1);
   // Opening a post counts as seeing it.
-  const stored = await page.evaluate(() => new Promise((r) => setTimeout(() => r(JSON.parse(localStorage.getItem('sinsta-seen') || '{}')), 2500)));
+  const stored = await storedSeen();
   assert.ok(stored.Calice1 && stored.Ccarol1);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
