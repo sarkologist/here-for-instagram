@@ -385,9 +385,10 @@
   // it showed (`redraw`, while render() runs): as its picture if sharp enough
   // for the new size, else behind the new one until that is in.
   let redraw = null; // slide -> the <img> it showed, loaded
+  const cssWidth = (sizes) => (sizes === LIST_SIZES ? Math.min(470, window.innerWidth) : parseFloat(sizes));
   function picture(slide, sizes) {
     const was = redraw && redraw.get(slide);
-    if (was && sharpFor(slide, was, sizes === LIST_SIZES ? Math.min(470, window.innerWidth) : parseFloat(sizes))) return was;
+    if (was && sharpFor(slide, was, cssWidth(sizes))) return was;
     const img = photo(slide, sizes);
     if (was) laterBehind.set(img, was);
     return img;
@@ -731,7 +732,8 @@
       }
       nearWatch.disconnect();
       gridWatch.disconnect();
-      redraw = new Map([...content.querySelectorAll(`.sf-cell > ${PHOTO}`)].filter((i) => i.complete && i.naturalWidth && slideOfImg.has(i)).map((i) => [slideOfImg.get(i), i]));
+      redraw = new Map([...content.querySelectorAll('.sf-cell')].map((c) => [...c.querySelectorAll(':scope > img')].reverse() // its photo, else the one behind it
+        .find((i) => i.complete && i.naturalWidth && slideOfImg.has(i))).filter(Boolean).map((i) => [slideOfImg.get(i), i]));
       content.replaceChildren();
       content.className = 'sf-content ' + (isGrid() ? 'sf-grid' : 'sf-list');
       columns = [];
@@ -1312,6 +1314,16 @@
   window.addEventListener('resize', () => {
     measuredAt = 0;
     for (const img of content.querySelectorAll('.sf-tile img')) img.sizes = tileWidth();
+    // A picture pinned at its size (see picture) too small now: the right
+    // size for it, the pinned one behind until that is in.
+    for (const img of content.querySelectorAll(`.sf-cell > ${PHOTO}:not([srcset])`)) {
+      const slide = slideOfImg.get(img);
+      const sizes = img.closest('.sf-tile') ? tileWidth() : LIST_SIZES;
+      if (!slide || sharpFor(slide, img, cssWidth(sizes))) continue;
+      const fresh = photo(slide, sizes);
+      img.after(fresh);
+      keepBehind(img.parentNode, fresh, img);
+    }
     if (postPlayer.open) sizeStage();
     schedule();
   });

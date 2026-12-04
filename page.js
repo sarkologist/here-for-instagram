@@ -287,7 +287,7 @@ Object.assign(Sinsta, (() => {
       c.prepend(node);
       const clear = () => {
         const s = behind.get(c);
-        if (s) s.remove();
+        if (s && s.parentNode === c) s.remove(); // (not where a redraw has since moved it)
         behind.delete(c);
       };
       img.addEventListener('load', clear, { once: true });
@@ -303,6 +303,7 @@ Object.assign(Sinsta, (() => {
   // Keeps `was`, a loaded <img> of the same photo (from before a redraw),
   // behind `img` until it is in: nothing to load or draw again.
   function keepBehind(c, img, was) {
+    laterBehind.delete(img);
     if (!was || (img.complete && img.naturalWidth)) return;
     pin(was);
     was.className = 'sf-behind';

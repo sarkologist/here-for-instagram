@@ -1026,55 +1026,87 @@ test('Player: a post opens, and the next comes on, at once in the picture its ti
   await page.keyboard.press('Escape');
 });
 
-test('Grid: more or fewer columns, or the list, keep each picture showing: as is where sharp enough, else until the new size is in', async () => {
+// Three posts whose photos come in three sizes (at 3 columns, 427 px, the
+// tiles load the 480s); `asked` lists the files asked for, and the 1080s
+// wait for `hold()`'s promise, when set.
+async function sizedGrid() {
   await freshContext(GRID);
   await logIn('111');
-  // Each photo in three sizes; at 3 columns (427 px) the tiles load the 480.
   accounts['111'].feeds.following = ['Ca', 'Cb', 'Cc'].map((c, i) => {
     const m = media(c, `u${i}`, { ago: 100 * (i + 1) });
     m.image_versions2.candidates = [1080, 480, 320].map((w) => ({ width: w, height: w * 1.25, url: `${ORIGIN}/test/pic/${c}-${w}.jpg` }));
     return m;
   });
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-  const asked = [];
-  let hold = null;
+  const g = { asked: [], gate: null, hold() { let go; g.gate = new Promise((r) => { go = r; }); return go; } };
   await page.route('**/test/pic/**', async (route) => {
     const f = route.request().url().split('/').pop();
-    asked.push(f);
-    if (/-1080\.jpg$/.test(f)) await hold;
+    g.asked.push(f);
+    if (/-1080\.jpg$/.test(f)) await g.gate;
     route.fulfill({ contentType: 'image/png', body: png });
   });
   await page.goto(`${ORIGIN}/?variant=following`);
-  const shows = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-cell')].map((c) => {
-    const i = [...c.querySelectorAll('img')].reverse().find((x) => x.complete && x.naturalWidth);
-    return i ? i.currentSrc.split('/').pop() : 'nothing';
-  }).sort()); // (in any order: columns reorder them)
   await page.waitForFunction(() => [...document.querySelectorAll('.sf-cell img')].filter((i) => i.complete && i.naturalWidth).length === 3);
-  assert.deepEqual(await shows(), ['Ca-480.jpg', 'Cb-480.jpg', 'Cc-480.jpg']);
+  return g;
+}
+// What each post's cell shows (its photo, else what is behind it), in any
+// order (columns reorder them).
+const cellsShow = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-cell')].map((c) => {
+  const i = [...c.querySelectorAll('img')].reverse().find((x) => x.complete && x.naturalWidth);
+  return i ? i.currentSrc.split('/').pop() : 'nothing';
+}).sort());
+const colsAre = (n) => page.waitForFunction((n) => document.querySelectorAll('#sinsta-surface .sf-col').length === n, n);
+const SMALL = ['Ca-480.jpg', 'Cb-480.jpg', 'Cc-480.jpg'];
+const BIG = ['Ca-1080.jpg', 'Cb-1080.jpg', 'Cc-1080.jpg'];
+
+test('Grid: more or fewer columns, or the list, keep each picture showing: as is where sharp enough, else until the new size is in', async () => {
+  const g = await sizedGrid();
+  assert.deepEqual(await cellsShow(), SMALL);
   // More columns: smaller tiles, the 480s sharp enough. Nothing is asked for.
-  asked.length = 0;
+  g.asked.length = 0;
   await page.keyboard.press('+');
-  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-col').length === 4);
-  assert.deepEqual(await shows(), ['Ca-480.jpg', 'Cb-480.jpg', 'Cc-480.jpg']);
+  await colsAre(4);
+  assert.deepEqual(await cellsShow(), SMALL);
   // The list (470 px), likewise.
   await page.keyboard.press('g');
   await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-list .sf-post'));
-  assert.deepEqual(await shows(), ['Ca-480.jpg', 'Cb-480.jpg', 'Cc-480.jpg']);
+  assert.deepEqual(await cellsShow(), SMALL);
   await page.keyboard.press('g');
-  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-col').length === 4);
+  await colsAre(4);
   await page.waitForTimeout(300);
-  assert.deepEqual(asked, []);
-  // Two columns (640 px): the 1080s, held back; the 480s show meanwhile.
-  let go;
-  hold = new Promise((r) => { go = r; });
+  assert.deepEqual(g.asked, []);
+  // Two columns (640 px), then one (624), before the 1080s are in: the
+  // 480s show throughout.
+  const go = g.hold();
   await page.keyboard.press('-');
   await page.keyboard.press('-');
-  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-col').length === 2);
+  await colsAre(2);
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-behind').length === 3);
-  assert.deepEqual(await shows(), ['Ca-480.jpg', 'Cb-480.jpg', 'Cc-480.jpg']);
+  assert.deepEqual(await cellsShow(), SMALL);
+  await page.keyboard.press('-');
+  await colsAre(1);
+  assert.deepEqual(await cellsShow(), SMALL);
+  go();
+  // (One column: a tile loads its photo once scrolled to, lazily; the
+  // picture behind stays until then.)
+  const clear = (n) => page.waitForFunction((k) => !document.querySelectorAll('#sinsta-surface .sf-cell')[k].querySelector('.sf-behind'), n);
+  await clear(0);
+  await page.evaluate(() => document.getElementById('sinsta-surface').scrollTo(0, 1e6));
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-behind'));
+  assert.deepEqual(await cellsShow(), BIG);
+});
+
+test('Grid: a window made wider sharpens pictures kept at their size, which show until the bigger ones are in', async () => {
+  const g = await sizedGrid();
+  await page.keyboard.press('+');
+  await colsAre(4); // the 480s, kept at their size
+  const go = g.hold();
+  await page.setViewportSize({ width: 2400, height: 900 }); // 4 columns of ~580 px
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-behind').length === 3);
+  assert.deepEqual(await cellsShow(), SMALL);
   go();
   await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-behind'));
-  assert.deepEqual(await shows(), ['Ca-1080.jpg', 'Cb-1080.jpg', 'Cc-1080.jpg']);
+  assert.deepEqual(await cellsShow(), BIG);
 });
 
 test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid', async () => {
