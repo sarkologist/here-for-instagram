@@ -678,9 +678,9 @@ const SinstaPlayer = (surface) => {
     };
     const cell = strack.children[si];
     const img = cell && cell.querySelector('img.sr-photo');
-    // A stand-in already shows the post: the last one can go.
+    // Or once a stand-in shows the post (decoded at the stage's size).
     const sub = cell && cell.querySelector('img.sr-standin');
-    if (!img || img.complete || (video && video.readyState >= 2) || (sub && sub.complete && sub.naturalWidth)) return go();
+    if (!img || img.complete || (video && video.readyState >= 2)) return go();
     img.decode().catch(() => {}).then(go);
     if (sub) sub.decode().then(go, () => {});
     if (video) video.addEventListener('loadeddata', go, { once: true });
@@ -764,13 +764,20 @@ const SinstaPlayer = (surface) => {
     const next = list()[pi + 1];
     if (next && next.slides[0].video) preload = { index: pi + 1, video: makeVideo(next.slides[0]) };
     // The next few posts' photos, so moving on, even quickly, finds them in
-    // (kept, so they aren't dropped half-loaded).
-    ahead = list().slice(pi + 1, pi + 1 + AHEAD).filter((p) => p.slides[0].thumbs.length).map((p) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = p.slides[0].thumbs[0].url;
-      return img;
-    });
+    // (kept, so they aren't dropped half-loaded); once this post's is in,
+    // so they don't take the link from it.
+    const loadAhead = () => {
+      if (!playerOpen || list()[pi] !== it) return;
+      ahead = list().slice(pi + 1, pi + 1 + AHEAD).filter((p) => p.slides[0].thumbs.length).map((p) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = p.slides[0].thumbs[0].url;
+        return img;
+      });
+    };
+    const own = strack.children[si] && strack.children[si].querySelector('img.sr-photo');
+    if (!own || own.complete) loadAhead();
+    else own.decode().catch(() => {}).then(loadAhead);
     if (next && next.partial) complete(next, { background: true });
     else if (next && next.song === undefined) songFor(next, { background: true });
     if (list().length - pi < 6) {
