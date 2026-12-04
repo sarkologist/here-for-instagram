@@ -210,12 +210,10 @@
   // starts on page load, on switching view and on flipping the toggle.
   // feed.js shows which posts count as seen, and lets you mark one either
   // way: one marked as not seen isn't counted again until the next visit.
-  const SEEN_KEY = 'sinsta-seen';
   const PREFS_KEY = 'sinsta-prefs';
   const REELS_KEY = 'sinsta-seen-reels-by-account';
   const OLD_REELS_KEY = 'sinsta-seen-reels'; // before it was kept per account
   const SEEN_MS = 1000;
-  const KEEP_DAYS = 60;
   const storage = typeof browser === 'object' && browser.storage && browser.storage.local;
 
   let seen = null; // Map post id -> unix seconds; null until loaded
@@ -225,7 +223,6 @@
   // this visit's.
   const visitSec = () => Math.floor(visitStart);
   let visitView = null;
-  let saveTimer = 0;
   const unmarked = new Set(); // post ids marked as not seen this visit
   let hiddenCount = 0; // seen posts the current view leaves out, for the toggle
 
@@ -233,15 +230,13 @@
     let data = {};
     try {
       if (storage) {
-        data = await storage.get([SEEN_KEY, PREFS_KEY, REELS_KEY]);
+        data = await storage.get([PREFS_KEY, REELS_KEY]);
       } else {
-        data[SEEN_KEY] = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}');
         data[PREFS_KEY] = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
         data[REELS_KEY] = JSON.parse(localStorage.getItem(REELS_KEY) || '{}');
       }
     } catch (_) {}
-    const cutoff = Date.now() / 1000 - KEEP_DAYS * 86400;
-    seen = new Map(Object.entries(data[SEEN_KEY] || {}).filter(([, t]) => t > cutoff));
+    seen = await Sinsta.seenStore.load();
     prefs = { ...prefs, ...(data[PREFS_KEY] || {}) };
     seenReels = data[REELS_KEY] || {};
     try {
@@ -277,16 +272,11 @@
     return null;
   }
 
-  const saveSeen = () => {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => save(SEEN_KEY, Object.fromEntries(seen)), 2000);
-  };
-
   // Counted as seen by being on screen (or opened): not if marked as not seen.
   function markPostSeen(id) {
     if (!seen || seen.has(id) || unmarked.has(id)) return;
     seen.set(id, Math.floor(Date.now() / 1000));
-    saveSeen();
+    Sinsta.seenStore.add(id, seen.get(id));
   }
 
   // Marked by hand, either way.
@@ -294,15 +284,24 @@
     if (!seen) return;
     if (on) {
       unmarked.delete(id);
-      if (seen.has(id)) return;
-      seen.set(id, Math.floor(Date.now() / 1000));
+      markPostSeen(id);
     } else {
       unmarked.add(id);
       if (!seen.delete(id)) return;
       buildSeenCss();
+      Sinsta.seenStore.remove(id);
     }
-    saveSeen();
   }
+
+  // Marks made or taken off in other tabs (and, in an extension, this one).
+  Sinsta.seenStore.onChange((id, t) => {
+    if (!seen || seen.get(id) === t) return;
+    if (t !== undefined) seen.set(id, t);
+    else if (seen.delete(id)) {
+      buildSeenCss();
+      changed();
+    }
+  });
 
   const timers = new WeakMap();
   const watched = new WeakSet();

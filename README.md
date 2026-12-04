@@ -69,7 +69,7 @@ Following, Favourites, Algo, Explore, search results and profiles share a "Hide 
 - The toggle shows how many seen posts it has left out of what's loaded.
 - Algo needs it as much as the others: the views the extension draws don't tell Instagram what you've seen, so its suggestions can come round again.
 - When the visible posts run out, the extension keeps loading older posts to find unseen ones, showing how many it has skipped. After 120 seen posts in a row it pauses with "You're caught up" and offers "Look further back" (another 120) or "Show posts you've seen". At the real end of the feed it says so.
-- Seen posts are remembered in the extension's own storage for 60 days. Nothing is sent to Instagram.
+- Seen posts are remembered in the extension's own storage for 60 days, shared by all your Instagram tabs: a post seen in one counts in the others from their next visit, and one marked as not seen shows again in them at once. Nothing is sent to Instagram.
 
 ## Stories on Following and Favourites
 

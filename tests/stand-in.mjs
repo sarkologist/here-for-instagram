@@ -293,7 +293,10 @@ before(async () => {
 });
 // Requests still being answered when a page goes are dropped, not errors:
 // their route callbacks would fail after the test ended.
-const quiet = () => page && page.unrouteAll({ behavior: 'ignoreErrors' });
+const quiet = async () => {
+  if (page) await page.unrouteAll({ behavior: 'ignoreErrors' });
+  if (context) await context.unrouteAll({ behavior: 'ignoreErrors' });
+};
 after(async () => {
   await quiet();
   if (browser) await browser.close();
@@ -314,12 +317,8 @@ export async function freshContext(storage = {}) {
     sessionStorage.setItem('seeded', '1');
     for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v));
   }, storage);
-  page = await context.newPage();
-  page.on('pageerror', (e) => {
-    console.error('page error:', e);
-    pageErrors.push(e);
-  });
-  await page.route(`${ORIGIN}/**`, async (route) => {
+  page = await newTab();
+  await context.route(`${ORIGIN}/**`, async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const me = ((await req.allHeaders()).cookie || '').match(/(?:^|; )ds_user_id=(\d+)/)?.[1];
@@ -563,6 +562,21 @@ export async function freshContext(storage = {}) {
     return route.fulfill({ status: 404, body: '' });
   });
 }
+
+// Another tab in the same profile, answered by the same stand-in.
+export async function newTab() {
+  const tab = await context.newPage();
+  tab.on('pageerror', (e) => {
+    console.error('page error:', e);
+    pageErrors.push(e);
+  });
+  return tab;
+}
+
+// The seen marks stored, as code -> unix seconds, once a tab has had time to
+// write what it marked.
+export const storedSeen = (tab = page) => tab.evaluate(() => new Promise((r) => setTimeout(() => r(Object.fromEntries(
+  Object.keys(localStorage).filter((k) => k.startsWith('sinsta-seen:')).map((k) => [k.slice(12), JSON.parse(localStorage.getItem(k))]))), 300)));
 
 export async function logIn(id) {
   await context.addCookies([{ name: 'ds_user_id', value: id, domain: 'www.instagram.com', path: '/', secure: true }]);

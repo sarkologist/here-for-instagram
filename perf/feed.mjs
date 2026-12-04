@@ -44,7 +44,8 @@ function makeStore(posts, seen, view, now, favourites) {
   for (let i = 0; i < HISTORY; i++) history[`C${i.toString(36).padStart(10, '0')}`] = now - 3600 - i * 250;
   for (const v of Object.values(posts)) v.forEach((p, n) => seen(n, v) && (history[p.id] = now - 600));
   return {
-    'sinsta-seen': history, 'sinsta-prefs': { hideSeen: true, lastView: view }, 'sinsta-seen-reels': {},
+    ...Object.fromEntries(Object.entries(history).map(([code, t]) => [`sinsta-seen:${code}`, t])),
+    'sinsta-prefs': { hideSeen: true, lastView: view }, 'sinsta-seen-reels': {},
     'sinsta-favourites-by-account': { '': Object.fromEntries(favourites.map((u) => [u.pk, u.username])) },
   };
 }
@@ -60,15 +61,19 @@ export const storageScript = `window.browser = { storage: { local: (() => {
     async get(keys) {
       const all = await load();
       const out = {};
-      for (const k of [].concat(keys)) if (k in all) out[k] = structuredClone(all[k]);
+      for (const k of keys === null ? Object.keys(all) : [].concat(keys)) if (k in all) out[k] = structuredClone(all[k]);
       return out;
     },
     async set(obj) {
       const copy = structuredClone(obj);
       Object.assign(await load(), copy);
     },
+    async remove(keys) {
+      const all = await load();
+      for (const k of [].concat(keys)) delete all[k];
+    },
   };
-})() } };\n`;
+})(), onChanged: { addListener() {} } } };\n`;
 
 export function makeFeed(run, view, seen, now) {
   const posts = { following: makePosts(run, 'following'), favorites: makePosts(run, 'favorites'), algo: makePosts(run, 'algo') };
