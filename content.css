@@ -1582,13 +1582,13 @@ html[data-sinsta-surface] {
   object-fit: cover;
 }
 
-.sr-preview {
+.sr-preview:not(.sr-on) {
+  visibility: hidden;
   opacity: 0;
-  transition: opacity 0.15s;
 }
 
 .sr-preview.sr-on {
-  opacity: 1;
+  transition: opacity 0.15s;
 }
 
 /* Seen before this visit, when Hide seen is off. */

@@ -421,6 +421,10 @@ test('Grid: video tiles on screen are made ready once every picture on screen is
   go();
   await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-tile[href="/reel/Calice2/"] .sr-preview'));
   assert.deepEqual(await madeAhead(), ['/reel/Calice2/']);
+  // Not painted while hidden (content.css): Firefox paints a video above a
+  // fixed layer that is animating, its opacity aside, so it showed over
+  // Instagram's sidebar as that widened (bugzilla.mozilla.org 1041179).
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.sf-tile[href="/reel/Calice2/"] .sr-preview')).visibility), 'hidden');
   while (!g.vids.length) await page.waitForTimeout(50);
   assert.deepEqual(g.vids, ['Calice2.mp4']);
   // From another tile onto it: it plays the one made, and nothing is made
@@ -428,6 +432,7 @@ test('Grid: video tiles on screen are made ready once every picture on screen is
   await page.hover('.sf-tile[href="/p/Calice1/"]');
   await page.hover('.sf-tile[href="/reel/Calice2/"]');
   await page.waitForSelector('.sf-tile[href="/reel/Calice2/"] .sr-preview.sr-on', { timeout: 3000 });
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.sf-tile[href="/reel/Calice2/"] .sr-preview')).visibility), 'visible');
   await page.waitForTimeout(500);
   assert.deepEqual(g.vids, ['Calice2.mp4']);
   assert.equal(await page.evaluate(() => document.querySelectorAll('.sf-tile[href="/reel/Calice2/"] .sr-preview').length), 1);
