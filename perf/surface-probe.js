@@ -99,7 +99,9 @@
       const r = n.getBoundingClientRect();
       if (r.bottom <= box.top || r.top >= box.bottom || !r.width) continue;
       const vis = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
-      out.push({ area: vis * r.width, shows: cellShows(cellOf(n.querySelector('.sf-track'))) });
+      const cell = cellOf(n.querySelector('.sf-track'));
+      const img = cell && [...cell.querySelectorAll('img')].reverse().find(ready);
+      out.push({ area: vis * r.width, shows: cellShows(cell), src: img ? img.currentSrc : null });
     }
     return out;
   }
@@ -213,6 +215,7 @@
     }
     if (all.length && all.every((p) => p.shows) && perf.load.complete == null) {
       perf.load.complete = -1;
+      perf.load.srcs = all.map((p) => p.src).filter(Boolean);
       perf.painted().then((t) => { perf.load.complete = t; });
       return;
     }

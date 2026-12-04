@@ -15,7 +15,10 @@
 //             shows no picture yet (area-weighted, averaged over frames)
 //   stall     while scrolling, the share of frames with the end of what's
 //             loaded on screen, more to come (waiting on the next page)
-//   playing   a hovered video tile's video is playing
+//   playing   a hovered video tile's video is moving (the tile itself
+//             answers the pointer at once: its caption)
+//   waits     opening: the extension's own share of the time to the first
+//             screen (the rest is the link's)
 //
 // Runs the extension's own scripts and styles in Firefox on an
 // instagram.com origin whose requests are answered here: Instagram's feed
@@ -69,7 +72,8 @@ const LIMITS = {
   stage: 100,
   sharp: 250,
   complete: 250,
-  playing: 100,
+  waits: 50,
+  playing: 250,
   blank: 0.02,
   stall: 0.02,
   p99FrameMs: 20,
@@ -386,26 +390,36 @@ const scrolled = (out) => ({
   did: { blankMax: out.blank.max.toFixed(2), blankFrames: `${out.blank.frames}/${out.blank.n}` },
 });
 
+// Opening Following: from the feed's answer (all before it is the
+// network's) to the first post, and the whole first screen, showing their
+// pictures: `first`, `complete` (judged by the link: no limit). `waits`:
+// what of that is the extension's own, not the network's: from the feed's
+// answer to the first photo asked for, plus from the last of the screen's
+// photos arriving to it on screen.
+async function opened(page, run, prefs) {
+  await page.open(run, 'following', prefs);
+  const { load, t0 } = await page.evaluate(() => ({ load: window.__perf.load, t0: performance.timeOrigin }));
+  const feed = page.netlog.find((x) => x.kind === 'feed');
+  const after = (t) => t + t0 - feed.done;
+  const imgs = page.netlog.filter((x) => x.kind === 'img' && !/\/pic\d/.test(x.path));
+  const screen = imgs.filter((x) => load.srcs.some((src) => src.endsWith(x.path)));
+  const firstAsk = Math.min(...imgs.map((x) => x.asked)) - feed.done;
+  const lastIn = Math.max(...screen.map((x) => x.done)) - feed.done;
+  return {
+    m: { first: after(load.first), complete: after(load.complete), waits: firstAsk + after(load.complete) - lastIn },
+    did: { photos: `${screen.length} (${Math.round(screen.reduce((a, x) => a + x.bytes, 0) / 1024)} KB)`, firstAsk: Math.round(firstAsk), lastIn: Math.round(lastIn) },
+  };
+}
+
 const SCENARIOS = {
   // Opening Following in the grid: from navigation to the first post, and
   // to the whole first screen, showing their pictures.
   async 'open-grid'(page, run) {
-    await page.open(run, 'following', GRID);
-    const load = await page.evaluate(() => window.__perf.load);
-    const feed = page.netlog.find((x) => x.kind === 'feed');
-    const t0 = await page.evaluate(() => performance.timeOrigin);
-    // Everything before the feed's answer is the network's: count from it.
-    const after = (t) => t + t0 - feed.done;
-    return { m: { first: after(load.first), complete: after(load.complete) }, did: { feedMs: feed.done - feed.asked } };
+    return opened(page, run, GRID);
   },
 
   async 'open-list'(page, run) {
-    await page.open(run, 'following', LIST);
-    const load = await page.evaluate(() => window.__perf.load);
-    const feed = page.netlog.find((x) => x.kind === 'feed');
-    const t0 = await page.evaluate(() => performance.timeOrigin);
-    const after = (t) => t + t0 - feed.done;
-    return { m: { first: after(load.first), complete: after(load.complete) } };
+    return opened(page, run, LIST);
   },
 
   // Flicks down the grid, pages loading on the way.
@@ -649,7 +663,7 @@ async function main() {
       const summary = k === 'blank' || k === 'stall' ? { mean: xs.reduce((a, b) => a + b, 0) / xs.length, max: Math.max(...xs) }
         : { p50: quantile(xs, 0.5), p95: quantile(xs, 0.95), max: Math.max(...xs) };
       r.metrics[k] = summary;
-      const limit = LIMITS[k] ?? (k === 'first' ? LIMITS.complete : null);
+      const limit = /^open-/.test(name) && (k === 'first' || k === 'complete') ? null : LIMITS[k];
       if (limit != null) {
         const v = summary.mean ?? summary.p95;
         if (v > limit) r.pass = false;
