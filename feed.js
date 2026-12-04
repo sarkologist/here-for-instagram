@@ -1313,17 +1313,9 @@
   window.addEventListener('scroll', () => inline() && fill(), { passive: true });
   window.addEventListener('resize', () => {
     measuredAt = 0;
-    for (const img of content.querySelectorAll('.sf-tile img')) img.sizes = tileWidth();
-    // A picture pinned at its size (see picture) too small now: the right
-    // size for it, the pinned one behind until that is in.
-    for (const img of content.querySelectorAll(`.sf-cell > ${PHOTO}:not([srcset])`)) {
-      const slide = slideOfImg.get(img);
-      const sizes = img.closest('.sf-tile') ? tileWidth() : LIST_SIZES;
-      if (!slide || sharpFor(slide, img, cssWidth(sizes))) continue;
-      const fresh = photo(slide, sizes);
-      img.after(fresh);
-      keepBehind(img.parentNode, fresh, img);
-    }
+    // Photos kept from an earlier size (see picture) included: the browser
+    // loads the right size for each, showing the one it has until then.
+    for (const img of content.querySelectorAll(`.sf-cell > ${PHOTO}[srcset]`)) img.sizes = img.closest('.sf-tile') ? tileWidth() : LIST_SIZES;
     if (postPlayer.open) sizeStage();
     schedule();
   });

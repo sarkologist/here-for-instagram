@@ -1052,7 +1052,7 @@ async function sizedGrid() {
 // What each post's cell shows (its photo, else what is behind it), in any
 // order (columns reorder them).
 const cellsShow = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-cell')].map((c) => {
-  const i = [...c.querySelectorAll('img')].reverse().find((x) => x.complete && x.naturalWidth);
+  const i = [...c.querySelectorAll('img')].reverse().find((x) => x.naturalWidth); // (a bigger size coming: not complete, still shown)
   return i ? i.currentSrc.split('/').pop() : 'nothing';
 }).sort());
 const colsAre = (n) => page.waitForFunction((n) => document.querySelectorAll('#sinsta-surface .sf-col').length === n, n);
@@ -1096,17 +1096,17 @@ test('Grid: more or fewer columns, or the list, keep each picture showing: as is
   assert.deepEqual(await cellsShow(), BIG);
 });
 
-test('Grid: a window made wider sharpens pictures kept at their size, which show until the bigger ones are in', async () => {
+test('Grid: a window made wider sharpens pictures kept from a smaller size, which show until the bigger ones are in', async () => {
   const g = await sizedGrid();
   await page.keyboard.press('+');
   await colsAre(4); // the 480s, kept at their size
   const go = g.hold();
   await page.setViewportSize({ width: 2400, height: 900 }); // 4 columns of ~580 px
-  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-behind').length === 3);
+  while (g.asked.filter((f) => f.endsWith('-1080.jpg')).length < 3) await page.waitForTimeout(50);
+  await page.waitForTimeout(200);
   assert.deepEqual(await cellsShow(), SMALL);
   go();
-  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-behind'));
-  assert.deepEqual(await cellsShow(), BIG);
+  assert.deepEqual(await settled(cellsShow), BIG);
 });
 
 test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid', async () => {

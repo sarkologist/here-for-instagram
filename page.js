@@ -255,19 +255,13 @@ Object.assign(Sinsta, (() => {
     return img;
   }
   // Whether loaded `img` of `slide` is sharp at `width` CSS px (or is the
-  // largest there is). If so it is pinned to the size it has, so that drawn
-  // at another size it loads nothing.
+  // largest there is). Drawn at another size it is left as it is: its
+  // `sizes` unchanged, it loads nothing; any change to src, srcset or sizes
+  // has Firefox decode it again before the next frame (some 5 ms a photo).
   function sharpFor(slide, img, width) {
     const got = (slide.thumbs.find((c) => c.url === img.currentSrc) || {}).width || img.naturalWidth;
-    if (got < Math.min(width * (window.devicePixelRatio || 1), slide.thumbs.length ? slide.thumbs[0].width : 0)) return false;
-    pin(img);
-    return true;
+    return got >= Math.min(width * (window.devicePixelRatio || 1), slide.thumbs.length ? slide.thumbs[0].width : 0);
   }
-  const pin = (img) => {
-    img.src = img.currentSrc;
-    img.removeAttribute('srcset');
-    img.removeAttribute('sizes');
-  };
 
   // Pictures behind a cell's photo while it loads, so it never shows empty.
   // A cell's photo is its <img> that isn't one of these.
@@ -305,7 +299,6 @@ Object.assign(Sinsta, (() => {
   function keepBehind(c, img, was) {
     laterBehind.delete(img);
     if (!was || (img.complete && img.naturalWidth)) return;
-    pin(was);
     was.className = 'sf-behind';
     setBehind(c, img, was);
   }
