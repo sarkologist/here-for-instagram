@@ -59,7 +59,7 @@ Here for Instagram works with Instagram's English interface. It is not affiliate
 
 ## Permissions
 
-- **Storage:** remembers which posts and stories you've seen (for 60 days), which accounts are your favourites, and your view settings, in your browser only.
+- **Storage:** remembers which posts and stories you've seen (for 60 days), which accounts are your favourites, your view settings, and each view's posts from last time (for up to two days, so reopening it shows them at once), in your browser only.
 
 It collects no data (`data_collection_permissions.required = ["none"]`), so no privacy policy is needed. Confirm this in the "Data collection" step of the submission form.
 

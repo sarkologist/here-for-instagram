@@ -26,13 +26,16 @@
         "saving.js",
         "tags.js",
         "player.js",
+        "inline.js",
+        "stored.js",
         "feed.js"
       ],
       "css": [
         "content.css",
         "zoom.css",
         "details.css",
-        "sending.css"
+        "sending.css",
+        "stored.css"
       ],
       "run_at": "document_start"
     }
