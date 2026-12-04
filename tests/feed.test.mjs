@@ -232,8 +232,9 @@ test('Hide seen: past a run of seen posts, one deep first page reaches the posts
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length === 3, null, { timeout: 15000 });
   assert.deepEqual(await posts(), ['carol', 'carol', 'carol']);
   const FEED = ['40856843000596438', '29639616438977013'];
-  // A page of 12 seen posts, then the top again, 100 further.
-  assert.deepEqual(queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following').map((q) => [q.vars.after, q.vars.first]), [[null, 12], [null, 112]]);
+  // A first page of 24 seen posts, then the top again, as far as the run of
+  // seen posts may go (120).
+  assert.deepEqual(queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following').map((q) => [q.vars.after, q.vars.first]), [[null, 24], [null, 120]]);
   assert.match(await page.textContent('#sinsta-surface .sr-status'), /that's as far back as this feed goes/);
 });
 
@@ -247,7 +248,9 @@ test('Hide seen off: the feed pages on through seen posts', async () => {
   await posts();
   await page.waitForTimeout(3000);
   const FEED = ['40856843000596438', '29639616438977013'];
-  assert.ok(queryLog.filter((q) => FEED.includes(q.doc)).every((q) => q.vars.first === 12));
+  // The first page (24), then pages on from it: no jump back to the top.
+  const pages = queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following');
+  assert.deepEqual(pages.map((q) => [q.vars.after === null, q.vars.first]), pages.map((_, i) => [i === 0, i ? 12 : 24]));
 });
 
 test('Hide seen counts the posts it leaves out', async () => {

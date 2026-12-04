@@ -40,7 +40,7 @@
   const JUMP_VIEWS = new Set(['following', 'favorites']);
   const JUMP_AFTER = 12; // seen posts in a row before jumping
   const JUMP_STEP = 100; // posts a jump reaches past those loaded
-  const JUMP_MAX = 200; // posts one request asks for
+  const JUMP_MAX = 200, FIRST_PAGE = 24; // posts one request asks for; the first page of Following and Favourites (skimming shouldn't reach its end while the next keeps its distance)
   const storage = typeof browser === 'object' && browser.storage && browser.storage.local;
 
   const GRID = ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'];
@@ -1066,7 +1066,7 @@
     }
     if (isSearch(view)) return searchPage(view.slice('search:'.length), after);
     if (isPost(view)) return postPage(view.slice('post:'.length));
-    return feedPage(view === 'algo' ? 'home' : view, after);
+    return feedPage(view === 'algo' ? 'home' : view, after, !after && JUMP_VIEWS.has(view) ? FIRST_PAGE : undefined); // (see FIRST_PAGE)
   }
 
   // How many posts to ask for from the top of the view's feed to jump past
