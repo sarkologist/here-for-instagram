@@ -311,6 +311,7 @@ async function openPage(page, images, videos) {
       localStorage.setItem('sinsta-favourites-started', JSON.stringify({ 111: true }));
     }, prefs);
     page.netlog = [];
+    page.navAt = Date.now(); // (requests from the page before may still come in: not this one's)
     await page.goto(`https://www.instagram.com/${view === 'algo' ? '' : `?variant=${view}`}`);
     await page.waitForFunction(() => window.__perf && window.__perf.load.complete > 0, null, { timeout: 30000 });
   };
@@ -399,9 +400,10 @@ const scrolled = (out) => ({
 async function opened(page, run, prefs) {
   await page.open(run, 'following', prefs);
   const { load, t0 } = await page.evaluate(() => ({ load: window.__perf.load, t0: performance.timeOrigin }));
-  const feed = page.netlog.find((x) => x.kind === 'feed');
+  const log = page.netlog.filter((x) => x.asked >= page.navAt);
+  const feed = log.find((x) => x.kind === 'feed');
   const after = (t) => t + t0 - feed.done;
-  const imgs = page.netlog.filter((x) => x.kind === 'img' && !/\/pic\d/.test(x.path));
+  const imgs = log.filter((x) => x.kind === 'img' && !/\/pic\d/.test(x.path));
   const screen = imgs.filter((x) => load.srcs.some((src) => src.endsWith(x.path)));
   const firstAsk = Math.min(...imgs.map((x) => x.asked)) - feed.done;
   const lastIn = Math.max(...screen.map((x) => x.done)) - feed.done;
