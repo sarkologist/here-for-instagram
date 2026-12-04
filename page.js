@@ -312,6 +312,94 @@ Object.assign(Sinsta, (() => {
   }
   const hostOf = (v) => v.getRootNode().host;
 
+  function unload(v) {
+    if (!v) return;
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+    hostOf(v).remove();
+  }
+
+  // Videos made ahead, hidden, for posts on screen, so one played (a
+  // hovered tile) starts at once. Behind what shows: only once the view has
+  // been still a moment and every picture on screen is in; one at a time,
+  // each only to its first frames (preload metadata), given up if the view
+  // moves first; at most MAX, nearest the pointer first. `spots()`: the
+  // posts on screen, [{ key, cell, src }], or null while a picture is
+  // loading or nothing should (the one loading then given up). take(): a
+  // spot's video, if made, its own from then on. moved(): the view moved.
+  // clear(): it was drawn afresh.
+  function videosAhead(spots, { STILL_MS = 150, MAX = 4 } = {}) {
+    const made = new Map(); // key -> <video>, hosted in its cell
+    let loading = null;
+    let timer = 0;
+    let at = { x: innerWidth / 2, y: innerHeight / 2 };
+    addEventListener('pointermove', (e) => {
+      at = { x: e.clientX, y: e.clientY };
+      if (!timer) soon(); // (after a spell when nothing should load)
+    }, { passive: true, capture: true });
+    document.addEventListener('visibilitychange', () => soon());
+    const away = (cell) => {
+      const r = cell.getBoundingClientRect();
+      return Math.hypot(r.left + r.width / 2 - at.x, r.top + r.height / 2 - at.y);
+    };
+    const drop = (k, v) => {
+      made.delete(k);
+      if (loading === v) loading = null;
+    };
+    const giveUp = (keep) => {
+      for (const [k, v] of made) {
+        if (keep(k, v)) continue;
+        drop(k, v);
+        unload(v);
+      }
+    };
+    function step() {
+      timer = 0;
+      const on = spots();
+      if (!on) return giveUp((k, v) => v !== loading && hostOf(v).isConnected);
+      const want = new Map(on.filter((s) => s.cell && s.src).map((s) => [s.key, s]));
+      giveUp((k, v) => {
+        const s = want.get(k);
+        return s && hostOf(v).parentNode === s.cell && v.getAttribute('src') === s.src;
+      });
+      if (loading || made.size >= MAX) return;
+      const next = [...want.values()].filter((s) => !made.has(s.key)).sort((a, b) => away(a.cell) - away(b.cell))[0];
+      if (!next) return;
+      const v = shadowVideo({ muted: true, loop: true, playsInline: true, preload: 'metadata', src: next.src }, 'cover');
+      hostOf(v).className = 'sr-preview';
+      next.cell.append(hostOf(v));
+      made.set(next.key, (loading = v));
+      const done = () => {
+        if (loading !== v) return;
+        loading = null;
+        soon();
+      };
+      for (const type of ['loadeddata', 'suspend', 'stalled', 'error']) v.addEventListener(type, done, { once: true });
+    }
+    function soon() {
+      clearTimeout(timer);
+      timer = setTimeout(step, STILL_MS);
+    }
+    function moved() {
+      giveUp((k, v) => v !== loading);
+      soon();
+    }
+    function clear() {
+      giveUp(() => false);
+      soon();
+    }
+    function take(key, cell, src) {
+      const v = made.get(key);
+      if (!v) return null;
+      drop(key, v);
+      if (hostOf(v).parentNode === cell && v.getAttribute('src') === src) return v;
+      unload(v);
+      return null;
+    }
+    return { soon, moved, clear, take };
+  }
+
   // A seekbar with the time beside it, for whichever video attach() was last
   // given. It follows playback every frame and seeks as it is dragged.
   function seekbar() {
@@ -416,5 +504,5 @@ Object.assign(Sinsta, (() => {
     sync();
   }
 
-  return { zoomed, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
+  return { zoomed, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
 })());

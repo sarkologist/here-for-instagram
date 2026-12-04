@@ -19,7 +19,7 @@
   };
   const videosIn = (node) => {
     const out = [...node.querySelectorAll('video')];
-    for (const h of node.querySelectorAll('div')) {
+    for (const h of node.querySelectorAll('div:not(.sr-preview), .sr-preview.sr-on')) { // (not one made ahead, hidden)
       const r = shadows.get(h);
       if (r) out.push(...r.querySelectorAll('video'));
     }
@@ -144,12 +144,11 @@
     shown: (w) => CONDS.layout(w) && CONDS.complete(),
   };
 
-  // A hovered tile plays its video.
-  CONDS.playing = () => {
-    const host = document.querySelector('#sinsta-surface .sr-preview');
-    const v = host && videosIn(host.parentNode)[0];
-    return !!v && v.readyState >= 2 && v.currentTime > 0;
-  };
+  // A hovered tile plays its video (others may be made ahead, hidden).
+  CONDS.playing = () => [...document.querySelectorAll('#sinsta-surface .sr-preview.sr-on')].some((h) => {
+    const v = shadows.get(h) && shadows.get(h).querySelector('video');
+    return !!v && !v.paused && v.readyState >= 2 && v.currentTime > 0;
+  });
 
   function checkWatches(t) {
     for (const w of perf.watches.slice()) {
