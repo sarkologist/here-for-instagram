@@ -39,6 +39,11 @@
 //
 // Headed, the window opens on a second display if there is one, and must
 // stay uncovered (Firefox stops painting covered windows).
+//
+// Limits of what it sees: a picture counts as shown once loaded (complete),
+// not once decoded and painted; and its JPEGs are baseline, sent whole,
+// where Instagram's are progressive and show blurry first. So blank times
+// are upper bounds, and a frame painted before a decode can't be caught.
 
 import { firefox } from 'playwright';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -403,7 +408,7 @@ async function opened(page, run, prefs) {
   const log = page.netlog.filter((x) => x.asked >= page.navAt);
   const feed = log.find((x) => x.kind === 'feed');
   const after = (t) => t + t0 - feed.done;
-  const imgs = log.filter((x) => x.kind === 'img' && !/\/pic\d/.test(x.path));
+  const imgs = log.filter((x) => x.kind === 'img' && /\/r\d+\/\d+_\d+_\d+\.jpg$/.test(x.path)); // posts' photos (not avatars)
   const screen = imgs.filter((x) => load.srcs.some((src) => src.endsWith(x.path)));
   const firstAsk = Math.min(...imgs.map((x) => x.asked)) - feed.done;
   const lastIn = Math.max(...screen.map((x) => x.done)) - feed.done;
