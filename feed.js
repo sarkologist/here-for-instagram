@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, stillOf, icon, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
     likeMedia, sendButton, tagButton, toggleTags,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -40,7 +40,7 @@
   const JUMP_VIEWS = new Set(['following', 'favorites']);
   const JUMP_AFTER = 12; // seen posts in a row before jumping
   const JUMP_STEP = 100; // posts a jump reaches past those loaded
-  const JUMP_MAX = 200; // posts one request asks for
+  const JUMP_MAX = 200, FIRST_PAGE = 24; // posts one request asks for; the first page of Following and Favourites (skimming shouldn't reach its end while the next keeps its distance)
   const storage = typeof browser === 'object' && browser.storage && browser.storage.local;
 
   const GRID = ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'];
@@ -381,13 +381,16 @@
     return Math.min(1.91, Math.max(it.kind === 'reel' && !isGrid() ? 9 / 16 : 0.8, s.w / s.h));
   }
 
+  // A redrawn post (another layout, more or fewer columns) keeps the picture
+  // it showed (`redraw`, while render() runs): as its picture if sharp enough
+  // for the new size, else behind the new one until that is in.
+  let redraw = null; // slide -> the <img> it showed, loaded
+  const cssWidth = (sizes) => (sizes === LIST_SIZES ? Math.min(470, window.innerWidth) : parseFloat(sizes));
   function picture(slide, sizes) {
-    const img = el('img', { alt: '', loading: 'lazy', decoding: 'async' });
-    if (slide.thumbs.length) {
-      img.src = slide.thumbs[slide.thumbs.length - 1].url;
-      img.srcset = slide.thumbs.map((c) => `${c.url} ${c.width}w`).join(', ');
-      img.sizes = sizes;
-    }
+    const was = redraw && redraw.get(slide);
+    if (was && sharpFor(slide, was, cssWidth(sizes))) return was;
+    const img = photo(slide, sizes);
+    if (was) laterBehind.set(img, was);
     return img;
   }
 
@@ -533,6 +536,7 @@
   function trackOf(it, first) {
     const t = el('div', { className: 'sf-track' }, ...it.slides.map(() => el('div', { className: 'sf-cell' })));
     t.firstChild.append(first);
+    keepBehind(t.firstChild, first, laterBehind.get(first));
     return t;
   }
 
@@ -545,10 +549,11 @@
   function fillCells(t, it, i, make, span = 1) {
     for (let j = Math.max(0, i - span); j <= Math.min(it.slides.length - 1, i + span); j++) {
       const c = t.children[j];
-      if (c.querySelector('img')) continue; // (a cell may hold tags before its photo)
+      if (c.querySelector(PHOTO)) continue; // (a cell may hold tags before its photo)
       const img = make(it.slides[j]);
       img.loading = 'eager';
       c.append(img);
+      keepBehind(c, img, laterBehind.get(img));
       if (img.decode) img.decode().catch(() => {});
     }
   }
@@ -635,38 +640,10 @@
     // it until it is (or fails): Instagram's photos are progressive JPEGs,
     // so it comes in blurry, then sharp, over the last one rather than over
     // the empty tile.
-    const img = t.children[j].querySelector('img');
+    const img = t.children[j].querySelector(PHOTO);
     if (img && !img.complete) putBehind(t.children[j], img, t.children[cellAt(t)]);
     t.scrollLeft = j * t.clientWidth;
   });
-
-  const behind = new WeakMap(); // cell -> a still of the picture put behind its photo
-
-  // What cell `c` shows: its photo once in, else what is behind it.
-  function shownIn(c) {
-    const img = c.querySelector('img');
-    return img && img.complete && img.naturalWidth ? img : behind.get(c);
-  }
-
-  // Puts what cell `from` shows behind cell `c`, until its photo `img` is in.
-  function putBehind(c, img, from) {
-    const src = shownIn(from);
-    if (!src) return;
-    const still = stillOf(src, c);
-    const was = behind.get(c);
-    if (was) was.replaceWith(still);
-    else {
-      c.prepend(still);
-      const clear = () => {
-        const s = behind.get(c);
-        if (s) s.remove();
-        behind.delete(c);
-      };
-      img.addEventListener('load', clear, { once: true });
-      img.addEventListener('error', clear, { once: true });
-    }
-    behind.set(c, still);
-  }
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
   content.addEventListener('wheel', (e) => {
@@ -755,6 +732,8 @@
       }
       nearWatch.disconnect();
       gridWatch.disconnect();
+      redraw = new Map([...content.querySelectorAll('.sf-cell')].map((c) => [...c.querySelectorAll(':scope > img')].reverse() // its photo, else the one behind it
+        .find((i) => i.complete && i.naturalWidth && slideOfImg.has(i))).filter(Boolean).map((i) => [slideOfImg.get(i), i]));
       content.replaceChildren();
       content.className = 'sf-content ' + (isGrid() ? 'sf-grid' : 'sf-list');
       columns = [];
@@ -775,6 +754,7 @@
       content.append(art);
       listWatch.observe(art);
     }
+    redraw = null;
     if (held) held();
   }
 
@@ -1066,7 +1046,7 @@
     }
     if (isSearch(view)) return searchPage(view.slice('search:'.length), after);
     if (isPost(view)) return postPage(view.slice('post:'.length));
-    return feedPage(view === 'algo' ? 'home' : view, after);
+    return feedPage(view === 'algo' ? 'home' : view, after, !after && JUMP_VIEWS.has(view) ? FIRST_PAGE : undefined); // (see FIRST_PAGE)
   }
 
   // How many posts to ask for from the top of the view's feed to jump past
@@ -1333,7 +1313,9 @@
   window.addEventListener('scroll', () => inline() && fill(), { passive: true });
   window.addEventListener('resize', () => {
     measuredAt = 0;
-    for (const img of content.querySelectorAll('.sf-tile img')) img.sizes = tileWidth();
+    // Photos kept from an earlier size (see picture) included: the browser
+    // loads the right size for each, showing the one it has until then.
+    for (const img of content.querySelectorAll(`.sf-cell > ${PHOTO}[srcset]`)) img.sizes = img.closest('.sf-tile') ? tileWidth() : LIST_SIZES;
     if (postPlayer.open) sizeStage();
     schedule();
   });

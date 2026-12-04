@@ -232,8 +232,9 @@ test('Hide seen: past a run of seen posts, one deep first page reaches the posts
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length === 3, null, { timeout: 15000 });
   assert.deepEqual(await posts(), ['carol', 'carol', 'carol']);
   const FEED = ['40856843000596438', '29639616438977013'];
-  // A page of 12 seen posts, then the top again, 100 further.
-  assert.deepEqual(queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following').map((q) => [q.vars.after, q.vars.first]), [[null, 12], [null, 112]]);
+  // A first page of 24 seen posts, then the top again, as far as the run of
+  // seen posts may go (120).
+  assert.deepEqual(queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following').map((q) => [q.vars.after, q.vars.first]), [[null, 24], [null, 120]]);
   assert.match(await page.textContent('#sinsta-surface .sr-status'), /that's as far back as this feed goes/);
 });
 
@@ -247,7 +248,9 @@ test('Hide seen off: the feed pages on through seen posts', async () => {
   await posts();
   await page.waitForTimeout(3000);
   const FEED = ['40856843000596438', '29639616438977013'];
-  assert.ok(queryLog.filter((q) => FEED.includes(q.doc)).every((q) => q.vars.first === 12));
+  // The first page (24), then pages on from it: no jump back to the top.
+  const pages = queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following');
+  assert.deepEqual(pages.map((q) => [q.vars.after === null, q.vars.first]), pages.map((_, i) => [i === 0, i ? 12 : 24]));
 });
 
 test('Hide seen counts the posts it leaves out', async () => {
@@ -974,6 +977,136 @@ test('Player: the next post\'s photo not in yet, it comes in over the last one\'
   gate(c).go();
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-reel-player .sr-track').length === 1);
   assert.deepEqual(await tracks(), [c]);
+});
+
+test('Player: a post opens, and the next comes on, at once in the picture its tile has, the full-size photo coming in over it', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  // Each photo in two sizes: the tiles load the smaller; the full-size ones
+  // are held back until let go.
+  accounts['111'].feeds.following = ['Ca', 'Cb', 'Cc'].map((c, i) => {
+    const m = media(c, `u${i}`, { ago: 100 * (i + 1) });
+    m.image_versions2.candidates.push({ width: 640, height: 800, url: `${ORIGIN}/test/pic/${c}-0-s.jpg` });
+    return m;
+  });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const gates = {};
+  const gate = (f) => gates[f] || (gates[f] = (() => { let go; const p = new Promise((r) => { go = r; }); p.go = go; return p; })());
+  await page.route('**/test/pic/**', async (route) => {
+    const f = route.request().url().split('/').pop();
+    if (/^C\w-0\.jpg$/.test(f)) await gate(f);
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForFunction(() => [...document.querySelectorAll('.sf-cell img')].length === 3
+    && [...document.querySelectorAll('.sf-cell img')].every((i) => i.complete && i.naturalWidth));
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll('.sf-cell img')].every((i) => i.currentSrc.endsWith('-0-s.jpg'))));
+  // What the stage's current post shows: [its picture in, which file].
+  const stage = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-track')].map((t) => {
+    const sub = t.querySelector('.sr-standin');
+    const photo = t.querySelector('.sr-photo');
+    const shown = photo.complete && photo.naturalWidth ? photo : sub;
+    return `${t.classList.contains('sr-leaving') ? 'leaving ' : ''}${shown && shown.complete ? shown.getAttribute('src').split('/').pop() : 'nothing'}`;
+  }));
+  await page.click('.sf-tile[href="/p/Ca/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-track');
+  assert.deepEqual(await stage(), ['Ca-0-s.jpg']);
+  gate('Ca-0.jpg').go();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-reel-player .sr-standin'));
+  assert.deepEqual(await stage(), ['Ca-0.jpg']);
+  // On to the next: its tile's picture at once, the last post gone.
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser')?.textContent === 'u1'
+    && !document.querySelector('#sinsta-reel-player .sr-leaving'), null, { timeout: 2000 });
+  assert.deepEqual(await stage(), ['Cb-0-s.jpg']);
+  gate('Cb-0.jpg').go();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-reel-player .sr-standin'));
+  assert.deepEqual(await stage(), ['Cb-0.jpg']);
+  gate('Cc-0.jpg').go();
+  await page.keyboard.press('Escape');
+});
+
+// Three posts whose photos come in three sizes (at 3 columns, 427 px, the
+// tiles load the 480s); `asked` lists the files asked for, and the 1080s
+// wait for `hold()`'s promise, when set.
+async function sizedGrid() {
+  await freshContext(GRID);
+  await logIn('111');
+  accounts['111'].feeds.following = ['Ca', 'Cb', 'Cc'].map((c, i) => {
+    const m = media(c, `u${i}`, { ago: 100 * (i + 1) });
+    m.image_versions2.candidates = [1080, 480, 320].map((w) => ({ width: w, height: w * 1.25, url: `${ORIGIN}/test/pic/${c}-${w}.jpg` }));
+    return m;
+  });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const g = { asked: [], gate: null, hold() { let go; g.gate = new Promise((r) => { go = r; }); return go; } };
+  await page.route('**/test/pic/**', async (route) => {
+    const f = route.request().url().split('/').pop();
+    g.asked.push(f);
+    if (/-1080\.jpg$/.test(f)) await g.gate;
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForFunction(() => [...document.querySelectorAll('.sf-cell img')].filter((i) => i.complete && i.naturalWidth).length === 3);
+  return g;
+}
+// What each post's cell shows (its photo, else what is behind it), in any
+// order (columns reorder them).
+const cellsShow = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-cell')].map((c) => {
+  const i = [...c.querySelectorAll('img')].reverse().find((x) => x.naturalWidth); // (a bigger size coming: not complete, still shown)
+  return i ? i.currentSrc.split('/').pop() : 'nothing';
+}).sort());
+const colsAre = (n) => page.waitForFunction((n) => document.querySelectorAll('#sinsta-surface .sf-col').length === n, n);
+const SMALL = ['Ca-480.jpg', 'Cb-480.jpg', 'Cc-480.jpg'];
+const BIG = ['Ca-1080.jpg', 'Cb-1080.jpg', 'Cc-1080.jpg'];
+
+test('Grid: more or fewer columns, or the list, keep each picture showing: as is where sharp enough, else until the new size is in', async () => {
+  const g = await sizedGrid();
+  assert.deepEqual(await cellsShow(), SMALL);
+  // More columns: smaller tiles, the 480s sharp enough. Nothing is asked for.
+  g.asked.length = 0;
+  await page.keyboard.press('+');
+  await colsAre(4);
+  assert.deepEqual(await cellsShow(), SMALL);
+  // The list (470 px), likewise.
+  await page.keyboard.press('g');
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-list .sf-post'));
+  assert.deepEqual(await cellsShow(), SMALL);
+  await page.keyboard.press('g');
+  await colsAre(4);
+  await page.waitForTimeout(300);
+  assert.deepEqual(g.asked, []);
+  // Two columns (640 px), then one (624), before the 1080s are in: the
+  // 480s show throughout.
+  const go = g.hold();
+  await page.keyboard.press('-');
+  await page.keyboard.press('-');
+  await colsAre(2);
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-behind').length === 3);
+  assert.deepEqual(await cellsShow(), SMALL);
+  await page.keyboard.press('-');
+  await colsAre(1);
+  assert.deepEqual(await cellsShow(), SMALL);
+  go();
+  // (One column: a tile loads its photo once scrolled to, lazily; the
+  // picture behind stays until then.)
+  const clear = (n) => page.waitForFunction((k) => !document.querySelectorAll('#sinsta-surface .sf-cell')[k].querySelector('.sf-behind'), n);
+  await clear(0);
+  await page.evaluate(() => document.getElementById('sinsta-surface').scrollTo(0, 1e6));
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-behind'));
+  assert.deepEqual(await cellsShow(), BIG);
+});
+
+test('Grid: a window made wider sharpens pictures kept from a smaller size, which show until the bigger ones are in', async () => {
+  const g = await sizedGrid();
+  await page.keyboard.press('+');
+  await colsAre(4); // the 480s, kept at their size
+  const go = g.hold();
+  await page.setViewportSize({ width: 2400, height: 900 }); // 4 columns of ~580 px
+  while (g.asked.filter((f) => f.endsWith('-1080.jpg')).length < 3) await page.waitForTimeout(50);
+  await page.waitForTimeout(200);
+  assert.deepEqual(await cellsShow(), SMALL);
+  go();
+  assert.deepEqual(await settled(cellsShow), BIG);
 });
 
 test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid', async () => {

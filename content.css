@@ -2372,7 +2372,7 @@ html[data-sinsta-surface] {
   pointer-events: none;
 }
 
-.sr-track .sr-photo {
+.sr-track .sr-photo, .sr-track .sr-standin {
   position: absolute;
   inset: 0;
   width: 100%;

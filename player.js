@@ -70,6 +70,8 @@ const SinstaPlayer = (surface) => {
   let strack = null; // the post's photos, side by side (see trackOf)
   let slideTarget = null; // the photo a click or key is scrolling to
   let preload = null; // { index, video } for the next post
+  const AHEAD = 3; // posts whose photos load ahead
+  let ahead = []; // their images
   let song = null; // { it, audio, held } the open post's song (see loadSong)
   const playerWheel = wheelGesture();
   let playing = []; // what the player goes through: the view's posts as they were when it opened
@@ -674,10 +676,33 @@ const SinstaPlayer = (surface) => {
     const go = () => {
       if (leaving === old && strack === mine) dropLeaving();
     };
-    const img = strack.children[si] && strack.children[si].querySelector('img');
+    const cell = strack.children[si];
+    const img = cell && cell.querySelector('img.sr-photo');
+    // Or once a stand-in shows the post (decoded at the stage's size).
+    const sub = cell && cell.querySelector('img.sr-standin');
     if (!img || img.complete || (video && video.readyState >= 2)) return go();
     img.decode().catch(() => {}).then(go);
+    if (sub) sub.decode().then(go, () => {});
     if (video) video.addEventListener('loadeddata', go, { once: true });
+  }
+
+  // Photo i of a post, at the size its tile or list post already has it,
+  // under the full-size one until that is in (or `video` has a frame): the
+  // stage shows the post at once, coming sharp as the rest arrives (as
+  // putBehind does in the grid).
+  function standIn(track, it, i, video) {
+    const cell = track && track.children[i];
+    const photo = cell && cell.querySelector('img.sr-photo');
+    if (!photo || photo.complete || cell.querySelector('.sr-standin')) return;
+    const tileCell = nodeOf(it.pk)?.querySelector('.sf-track')?.children[i];
+    const small = tileCell && [...tileCell.querySelectorAll('img')].reverse().find((x) => x.complete && x.naturalWidth); // its photo, else what is behind it
+    if (!small || !small.currentSrc) return;
+    const sub = el('img', { className: 'sr-standin', alt: '', src: small.currentSrc });
+    photo.before(sub);
+    const clear = () => sub.remove();
+    photo.addEventListener('load', clear, { once: true });
+    photo.addEventListener('error', clear, { once: true });
+    if (video) video.addEventListener('loadeddata', clear, { once: true });
   }
 
   function bigPhoto(sl) {
@@ -701,6 +726,7 @@ const SinstaPlayer = (surface) => {
     stageTrack(it, hold);
     if (!song || song.it !== it) loadSong(it);
     showMedia(handoff);
+    standIn(strack, it, si, video);
     letGo();
 
     stageAvatar.src = it.pic || '';
@@ -737,7 +763,21 @@ const SinstaPlayer = (surface) => {
 
     const next = list()[pi + 1];
     if (next && next.slides[0].video) preload = { index: pi + 1, video: makeVideo(next.slides[0]) };
-    else if (next && next.slides[0].thumbs.length) new Image().src = next.slides[0].thumbs[0].url;
+    // The next few posts' photos, so moving on, even quickly, finds them in
+    // (kept, so they aren't dropped half-loaded); once this post's is in,
+    // so they don't take the link from it.
+    const loadAhead = () => {
+      if (!playerOpen || list()[pi] !== it) return;
+      ahead = list().slice(pi + 1, pi + 1 + AHEAD).filter((p) => p.slides[0].thumbs.length).map((p) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = p.slides[0].thumbs[0].url;
+        return img;
+      });
+    };
+    const own = strack.children[si] && strack.children[si].querySelector('img.sr-photo');
+    if (!own || own.complete) loadAhead();
+    else own.decode().catch(() => {}).then(loadAhead);
     if (next && next.partial) complete(next, { background: true });
     else if (next && next.song === undefined) songFor(next, { background: true });
     if (list().length - pi < 6) {
@@ -752,6 +792,7 @@ const SinstaPlayer = (surface) => {
     video = null;
     stageTrack(it, true);
     showMedia(false);
+    standIn(strack, it, si, video);
     letGo();
     caption.textContent = it.caption;
     syncFoot();
@@ -773,6 +814,7 @@ const SinstaPlayer = (surface) => {
     if (!it || n < 0 || n >= it.slides.length) return false;
     slideTarget = n;
     fillCells(strack, it, n, bigPhoto);
+    standIn(strack, it, n, null);
     strack.scrollTo({ left: n * strack.clientWidth, behavior: 'smooth' });
     return true;
   }
@@ -845,6 +887,7 @@ const SinstaPlayer = (surface) => {
     setTitle('player', null);
     if (video) unload(video);
     if (preload) unload(preload.video);
+    ahead = [];
     video = null;
     dropLeaving();
     loadSong(null);
