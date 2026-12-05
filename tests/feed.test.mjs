@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser, newTab, storedSeen } from './stand-in.mjs';
+import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser, shareGroup, newTab, storedSeen } from './stand-in.mjs';
 
 const LIST = { 'sinsta-surface': { layout: 'list' } };
 const GRID = { 'sinsta-surface': { layout: 'grid', cols: { following: 3 } } };
@@ -951,6 +951,51 @@ test('Send: the paper plane sends a post from the list and from the player', asy
   await page.waitForSelector('.sd-sheet', { state: 'detached' });
   assert.equal(sendCalls.length, 2);
   assert.deepEqual(calls()[1], { ...sent(second, '71'), send: { ...sent(second, '71').send, offline_threading_id: undefined } });
+});
+
+test('Send: a message typed in the sheet goes after the post, as its own DM; a retry sends only what failed', async () => {
+  await open('following', LIST);
+  accounts['111'].shareTo = [shareUser('72', 'hal'), shareGroup('9001', 'Climbing', ['73', '74'])];
+  accounts['111'].textFails = ['9001'];
+  await posts();
+  const first = await page.getAttribute('.sf-post', 'data-pk');
+  await page.hover('.sf-post');
+  await page.click('.sf-post .sf-act[title="Send"]');
+  await page.waitForSelector('.sd-sheet .sd-row');
+  assert.equal(await page.isVisible('.sd-msg'), false, 'no message box until someone is picked');
+  await page.click('.sd-row:has-text("HAL")');
+  await page.click('.sd-row:has-text("Climbing")');
+  await page.click('.sd-msg');
+  await page.keyboard.type('  look at this  ');
+  // Enter in the message box sends.
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.sd-error:has-text("Couldn\'t send to Climbing (the message). Try again.")');
+  // Each recipient's post goes before its message.
+  const order = (to) => sendCalls.filter((c) => (c.kind === 'text' ? c.vars.ig_thread_igid || c.vars.recipient_igids[0] : c.send.thread_id || JSON.parse(c.send.recipient_users)[0]) === to).map((c) => c.kind);
+  assert.deepEqual(order('72'), ['post', 'text']);
+  assert.deepEqual(order('9001'), ['post', 'text']);
+  const text = (c) => ({ ...c.vars, offline_threading_id: /^\d+$/.test(c.vars.offline_threading_id) });
+  const texts = sendCalls.filter((c) => c.kind === 'text').map(text).sort((x, y) => (x.ig_thread_igid ? 1 : 0) - (y.ig_thread_igid ? 1 : 0));
+  const base = {
+    commands: null, forwarded_from_thread_id: null, is_forwarded_from_own_message: null, mentioned_user_ids: null, mentions: null,
+    offline_threading_id: true, replied_to_item_id: null, reply_to_message_id: null, send_attribution: 'igd_web_share_sheet:comment',
+    text: { sensitive_string_value: 'look at this' },
+  };
+  assert.deepEqual(texts, [
+    { ...base, ig_thread_igid: null, recipient_igids: ['72'] },
+    { ...base, ig_thread_igid: '9001', recipient_igids: null },
+  ]);
+  // HAL got both and is unpicked; Climbing got the post, so trying again
+  // sends it only the message.
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.sd-row[data-on] .sd-name')].map((n) => n.textContent)), ['Climbing']);
+  assert.equal(await page.inputValue('.sd-msg'), '  look at this  ', 'the message is kept');
+  accounts['111'].textFails = [];
+  const before = sendCalls.length;
+  await page.click('.sd-go');
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+  await page.waitForSelector('.sf-toast:has-text("Sent.")');
+  assert.deepEqual(sendCalls.slice(before).map((c) => [c.kind, c.vars.ig_thread_igid]), [['text', '9001']]);
+  assert.equal(sendCalls.filter((c) => c.kind === 'post' && c.data.media_id === first).length, 2);
 });
 
 test('Save: resting on the button opens your collections, ticking the ones the post is in; a click takes it out of one or puts it in', async () => {

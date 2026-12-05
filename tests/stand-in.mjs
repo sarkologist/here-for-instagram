@@ -166,9 +166,10 @@ const SAVE_DOCS = {
 // Who has seen each of your own stories (by pk): { username, liked, reply }.
 export const storyViewers = {};
 // Sending to DMs: { kind: 'story' | 'post', data, send } of each share
-// mutation. Whom an account can send to is its `shareTo` (shareUser,
-// shareGroup), those with `recent` listed before any search; a send to an
-// id in `sendFails` fails, and each answer waits `sendDelay` ms.
+// mutation, and { kind: 'text', vars } of each text message. Whom an account
+// can send to is its `shareTo` (shareUser, shareGroup), those with `recent`
+// listed before any search; a share to an id in `sendFails` fails, as does a
+// text to one in `textFails`, and each answer waits `sendDelay` ms.
 export const sendCalls = [];
 const SEND_DOCS = { '29148462828171666': 'story', '29164221929874709': 'post' };
 const SHARE_LIST_DOCS = { '36651079954537487': 'recent', '27644281435195796': 'search' };
@@ -408,6 +409,14 @@ export async function freshContext(storage = {}) {
         const q = String(vars.search_text).toLowerCase();
         const users = all.filter((r) => r.username && r.username.includes(q));
         return json({ data: { xfb_combinedIGSearchQuery: { search_messenger_contact_v2: users, search_thread_metadata_v2: [] } } });
+      }
+      if (form.get('doc_id') === '28737274835943013') {
+        sendCalls.push({ kind: 'text', vars });
+        if (acc.sendDelay) await new Promise((r) => setTimeout(r, acc.sendDelay));
+        const to = vars.ig_thread_igid || vars.recipient_igids[0];
+        const field = 'xig_direct_text_send_with_slide_messaging_response';
+        if ((acc.textFails || []).includes(to)) return json({ data: { [field]: null }, errors: [{ message: 'failed' }] });
+        return json({ data: { [field]: { message_id: `m-${sendCalls.length}`, timestamp_ms: '1' } } });
       }
       const sendKind = SEND_DOCS[form.get('doc_id')];
       if (sendKind) {

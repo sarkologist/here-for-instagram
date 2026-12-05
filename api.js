@@ -34,6 +34,7 @@ const Sinsta = (() => {
   const DOC_STORY_REPLY = '29327482173525974'; // IGDirectStoryShareReplyMutation
   const DOC_STORY_SHARE = '29148462828171666'; // IGDirectStoryShareMutation
   const DOC_MEDIA_SHARE = '29164221929874709'; // IGDirectMediaShareMutation
+  const DOC_TEXT_SEND = '28737274835943013'; // IGDirectTextSendMutation
   const DOC_SHARE_RECENT = '36651079954537487'; // PolarisShareSheetV3NullStateQuery
   const DOC_SHARE_SEARCH = '27644281435195796'; // PolarisShareSheetV3SearchResultsListQuery
   const DOC_USER_CARD = '28949219061332276'; // PolarisUserHoverCardContentV2Query
@@ -1050,6 +1051,24 @@ const Sinsta = (() => {
     const id = otid();
     return !!mutated(await gql(DOC_MEDIA_SHARE, { data: { media_id: pk }, send_data: sendData(to, id) }, true));
   }
+  // A text message to `to`, as Instagram's share sheet sends what's typed in
+  // its message box: on its own, after the post. Resolves to whether it was sent.
+  async function sendText(to, text) {
+    return !!mutated(await gql(DOC_TEXT_SEND, {
+      commands: null,
+      forwarded_from_thread_id: null,
+      ig_thread_igid: to.thread ? String(to.id) : null,
+      is_forwarded_from_own_message: null,
+      mentioned_user_ids: null,
+      mentions: null,
+      offline_threading_id: otid(),
+      recipient_igids: to.thread ? null : [String(to.id)],
+      replied_to_item_id: null,
+      reply_to_message_id: null,
+      send_attribution: 'igd_web_share_sheet:comment',
+      text: { sensitive_string_value: text },
+    }, true));
+  }
 
   // Whom you can send to, as Instagram's share sheet lists them: the people
   // and groups you message most (shareRecipients), or those matching a search
@@ -1169,7 +1188,7 @@ const Sinsta = (() => {
   return {
     api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
-    sendStory, sendPost, shareRecipients, searchRecipients,
+    sendStory, sendPost, sendText, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
 })();
