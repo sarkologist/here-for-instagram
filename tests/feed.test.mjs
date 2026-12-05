@@ -253,6 +253,39 @@ test('Hide seen off: the feed pages on through seen posts', async () => {
   assert.deepEqual(pages.map((q) => [q.vars.after === null, q.vars.first]), pages.map((_, i) => [i === 0, i ? 12 : 24]));
 });
 
+test('Hide seen: the first page asks at once for as many as got past the run of seen posts at the top last time', async () => {
+  const seen = Array.from({ length: 40 }, (_, i) => `Cs${i}`);
+  await freshContext({ ...LIST, 'sinsta-seen': Object.fromEntries(seen.map((c) => [c, NOW - 86400])) });
+  await logIn('111');
+  feeds111();
+  // Two new posts, the run of 40 seen, then 30 not seen.
+  accounts['111'].feeds.following = [
+    ...['Cn0', 'Cn1'].map((c, i) => media(c, 'carol', { ago: 50 + i })),
+    ...seen.map((c, i) => media(c, 'alice', { ago: 100 + i })),
+    ...Array.from({ length: 30 }, (_, i) => media(`Cu${i}`, 'carol', { ago: 1000 + i })),
+  ];
+  const FEED = ['40856843000596438', '29639616438977013'];
+  const firsts = () => queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following' && !q.vars.after).map((q) => q.vars.first);
+  // Nothing kept from before: 24, then the jump past the run (see the test above).
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForFunction(() => /as far back as this feed goes/.test(document.querySelector('#sinsta-surface .sr-status')?.textContent), null, { timeout: 15000 });
+  assert.deepEqual(firsts(), [24, 122]);
+  await page.waitForTimeout(1300); // (stored pages are written a moment after they come)
+  // The next visit: the 42 posts it took to get past the run, and a page more.
+  queryLog.length = 0;
+  await page.reload();
+  await posts();
+  await page.waitForTimeout(500);
+  assert.deepEqual(firsts(), [66]);
+  // Hide seen off: a first page as ever.
+  await page.evaluate(() => localStorage.setItem('sinsta-prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('sinsta-prefs') || '{}'), hideSeen: false })));
+  queryLog.length = 0;
+  await page.reload();
+  await posts();
+  await page.waitForTimeout(500);
+  assert.deepEqual(firsts(), [24]);
+});
+
 test('Hide seen counts the posts it leaves out', async () => {
   const seen = { 'sinsta-seen': { Ccarol1: NOW - 86400 } };
   await open('following', { ...LIST, ...seen });

@@ -40,7 +40,7 @@
   const JUMP_VIEWS = new Set(['following', 'favorites']);
   const JUMP_AFTER = 12; // seen posts in a row before jumping
   const JUMP_STEP = 100; // posts a jump reaches past those loaded
-  const JUMP_MAX = 200, FIRST_PAGE = 24; // posts one request asks for; the first page of Following and Favourites (skimming shouldn't reach its end while the next keeps its distance)
+  const JUMP_MAX = 200, FIRST_PAGE = 24; // posts one request asks for; the first page of Following and Favourites (skimming shouldn't reach its end while the next keeps its distance); with Hide seen, that many more than got past the run of seen posts at the top last time (Sinsta.stored.reach), in one request rather than many paced ones
   const storage = typeof browser === 'object' && browser.storage && browser.storage.local;
 
   const GRID = ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'];
@@ -1056,7 +1056,7 @@
     }
     if (isSearch(view)) return searchPage(view.slice('search:'.length), after);
     if (isPost(view)) return postPage(view.slice('post:'.length));
-    return feedPage(view === 'algo' ? 'home' : view, after, !after && JUMP_VIEWS.has(view) ? FIRST_PAGE : undefined); // (see FIRST_PAGE)
+    return feedPage(view === 'algo' ? 'home' : view, after, !after && JUMP_VIEWS.has(view) ? Math.min(FIRST_PAGE + (hidingSeen(view) ? Sinsta.stored.reach(view) : 0), JUMP_MAX) : undefined); // (see FIRST_PAGE)
   }
 
   // How many posts to ask for from the top of the view's feed to jump past
@@ -1095,8 +1095,7 @@
     // page yet; give them a few tries before giving up.
     const jump = jumpSize(view, f);
     const first = !jump && !f.after;
-    // A profile's first page, fetched for its card a moment ago, does
-    // without asking again.
+    // A profile's first page, just fetched for its card, isn't asked again.
     let page = fresh && !jump && isProfile(view) && !profileOf(view).tab ? Sinsta.heldProfilePage(profileOf(view).user) : null;
     // Not when Instagram has pushed back: retrying is what gets sessions flagged.
     for (let attempt = 0; attempt < 3 && !page && !(attempt && Sinsta.heldBack()); attempt++) {
@@ -1179,6 +1178,7 @@
     }
     f.after = page.after;
     f.ended = !f.after;
+    if (JUMP_VIEWS.has(view) && home()) Sinsta.stored.reached(view, f.items, (it) => (belongs(view, it) ? home().seenAt(it.code) !== undefined : null), JUMP_AFTER);
     if (view === cur && active) render();
     else schedule(); // (a profile's grid may go in now: see spot)
     if (top && view === cur) {
@@ -1801,7 +1801,7 @@
     } catch (_) {}
   }
 
-  // Nothing is drawn until the preferences and stored pages are read.
+  // Nothing is drawn until the preferences, stored pages and seen posts are read.
   async function load() {
     let stored = null;
     let old = null;
@@ -1823,7 +1823,7 @@
       if (old.columns) prefs.cols.reels = old.columns;
       for (const k of ['muted', 'volume']) if (k in old) prefs[k] = old[k];
     }
-    await pages;
+    await Promise.all([pages, home() && home().ready]);
     loaded = true;
     shownKey = '';
     schedule();

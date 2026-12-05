@@ -4,7 +4,10 @@
 // anyway (feed.js puts the answer in place: see loadMore). Home's views,
 // Explore, Reels and the last few profiles' Posts tabs. Pages whose picture
 // addresses have run out (Instagram's are signed for some days), or older
-// than MAX_AGE_MS, are left out.
+// than MAX_AGE_MS, are left out. With Following's and Favourites' pages goes
+// how far their first run of seen posts reached (`reach`), so the next
+// visit's first page can ask for enough to get past it in one request
+// (feed.js's fetchPage) while the stored one shows.
 (() => {
   'use strict';
 
@@ -53,6 +56,9 @@
       else localStorage.setItem(key, JSON.stringify(pages));
     } catch (_) {}
   }
+  const later = () => {
+    if (!timer) timer = setTimeout(write, WRITE_MS);
+  };
   const prune = () => {
     const profiles = Object.keys(pages).filter((v) => v.startsWith('profile:')).sort((a, b) => pages[b].at - pages[a].at);
     for (const v of profiles.slice(MAX_PROFILES)) delete pages[v];
@@ -68,9 +74,34 @@
     // The view's first page just came.
     put(view, items) {
       if (!key || !VIEWS.test(view) || !items.length) return;
-      pages[view] = { at: Date.now(), items: items.slice(0, MAX_ITEMS) };
+      pages[view] = { at: Date.now(), items: items.slice(0, MAX_ITEMS), reach: (pages[view] && pages[view].reach) || 0 };
       prune();
-      if (!timer) timer = setTimeout(write, WRITE_MS);
+      later();
+    },
+    // How many posts from the top the view's feed took last time to get
+    // past its first run of seen posts (see reached), or 0.
+    reach: (view) => (usable(pages[view]) && pages[view].reach) || 0,
+    // What's loaded of the view's feed, from its top: how many posts it
+    // takes to get past its first run of `min` or more seen ones (any newer
+    // ones above it, the run, up to the first post after it not seen), or 0
+    // without one. `seen(it)` says whether a post was seen; null passes over
+    // one that isn't in the view. Kept with the view's stored page.
+    reached(view, items, seen, min) {
+      const page = pages[view];
+      if (!page) return;
+      let reach = 0;
+      let run = 0;
+      for (let i = 0; i < items.length && !reach; i++) {
+        const s = seen(items[i]);
+        if (s) run++;
+        else if (s === null) continue;
+        else if (run >= min) reach = i;
+        else run = 0;
+      }
+      if (!reach && run >= min) reach = items.length; // (it goes on past what's loaded)
+      if (page.reach === reach) return;
+      page.reach = reach;
+      later();
     },
   };
 })();
