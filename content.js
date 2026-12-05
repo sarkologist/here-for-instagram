@@ -1840,6 +1840,6 @@
 
   new MutationObserver(schedule).observe(document, { childList: true, subtree: true });
   window.addEventListener('popstate', schedule);
-  loadState();
+  Sinsta.home.ready = loadState(); // (feed.js waits for it: Hide seen sizes its first page)
   window.addEventListener('load', () => setTimeout(checkBadge, 2000));
 })();
