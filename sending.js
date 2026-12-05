@@ -1,19 +1,20 @@
 // Sending a story or a post to people in your DMs, as Instagram's paper plane
 // does: a sheet of the people and groups you message most, a search for anyone
-// else, and Send. The story viewer, the player and the list each put in a
+// else, a message to go with it, and Send. The story viewer, the player and the list each put in a
 // button from sendButton.
 Object.assign(Sinsta, (() => {
   'use strict';
 
-  const { el, icon, onTop, sendStory, sendPost, shareRecipients, searchRecipients } = Sinsta;
+  const { el, icon, onTop, sendStory, sendPost, sendText, shareRecipients, searchRecipients } = Sinsta;
 
   const PLANE = ['M22 3L9.2 10.1', 'M11.7 20.3L22 3H2l7.2 7.1z'];
   const CLOSE = ['M6 6l12 12M18 6L6 18'];
   const CHECK = ['M6.5 12.5l3.5 3.5 7.5-8'];
   const SEARCH_MS = 300; // typing pauses this long before a search is sent
 
-  // The open sheet: { node, input, list, to, err, go, what, onToggle,
-  // picked: key -> recipient, query, job, timer, sending }.
+  // The open sheet: { node, input, list, to, msg, err, go, what, onToggle,
+  // picked: key -> recipient, shared: keys the story or post went to but not
+  // the message, query, job, timer, sending }.
   let sheet = null;
   let recent = null; // whom you message most, loaded once a page
   let recentJob = null;
@@ -51,13 +52,14 @@ Object.assign(Sinsta, (() => {
     const input = el('input', { type: 'text', className: 'sd-search', placeholder: 'Search', maxLength: 100 });
     const to = el('div', { className: 'sd-to', hidden: true });
     const list = el('div', { className: 'sd-list' }, note('Loading…'));
+    const msg = el('input', { type: 'text', className: 'sd-msg', placeholder: 'Write a message…', maxLength: 1000, hidden: true });
     const err = el('div', { className: 'sd-error', hidden: true });
     const go = el('button', { type: 'button', className: 'sd-go', disabled: true }, 'Send');
     const shut = el('button', { type: 'button', className: 'sd-close', title: 'Close (Esc)' }, icon(CLOSE));
     const box = el('div', { className: 'sd-box', role: 'dialog', ariaLabel: 'Send to' },
-      el('div', { className: 'sd-head' }, el('span'), el('span', {}, 'Share'), shut), input, to, list, err, go);
+      el('div', { className: 'sd-head' }, el('span'), el('span', {}, 'Share'), shut), input, to, list, msg, err, go);
     const node = el('div', { className: 'sd-sheet' }, box);
-    const s = { node, input, list, to, err, go, what, onToggle, picked: new Map(), query: '', job: 0, timer: 0, sending: false };
+    const s = { node, input, list, to, msg, err, go, what, onToggle, picked: new Map(), shared: new Set(), query: '', job: 0, timer: 0, sending: false };
     sheet = s;
     onTop(node);
     input.focus();
@@ -125,8 +127,10 @@ Object.assign(Sinsta, (() => {
     mark(b, s.picked.has(key));
     b.addEventListener('click', () => {
       if (s.sending) return;
-      if (s.picked.has(key)) s.picked.delete(key);
-      else s.picked.set(key, r);
+      if (s.picked.has(key)) {
+        s.picked.delete(key);
+        s.shared.delete(key);
+      } else s.picked.set(key, r);
       sync(s);
     });
     return b;
@@ -143,31 +147,45 @@ Object.assign(Sinsta, (() => {
     s.go.disabled = !n || s.sending;
     s.go.textContent = s.sending ? 'Sending…' : n > 1 ? 'Send separately' : 'Send';
     s.to.hidden = !n;
+    s.msg.hidden = !n; // as Instagram's, once someone is picked
+    s.msg.disabled = s.sending;
     s.to.textContent = n ? `To: ${[...s.picked.values()].map((r) => r.name).join(', ')}` : '';
   }
 
-  // One message to each, as Instagram sends them. Those it went to are
-  // unpicked; if any failed, the sheet stays open on them, to try again.
+  // One message to each, as Instagram sends them, and what's typed as a
+  // second one after it. Those it all went to are unpicked; if any failed,
+  // the sheet stays open on them, to try again, which sends again only what
+  // didn't go (not the story or post a second time, if only the message failed).
   async function send(s) {
     if (s.sending || !s.picked.size) return;
     s.sending = true;
     s.err.hidden = true;
     sync(s);
     const { what } = s;
+    const text = s.msg.value.trim();
     const to = [...s.picked];
-    const sent = await Promise.all(to.map(([, r]) => (what.story ? sendStory(what.story, what.reel, r) : sendPost(what.post, r))));
+    const share = (r) => (what.story ? sendStory(what.story, what.reel, r) : sendPost(what.post, r));
+    const sent = await Promise.all(to.map(async ([key, r]) => {
+      if (!s.shared.has(key)) {
+        if (!(await share(r))) return false;
+        s.shared.add(key);
+      }
+      if (text && !(await sendText(r, text))) return false;
+      s.shared.delete(key);
+      return true;
+    }));
     s.sending = false;
     to.forEach(([key], i) => sent[i] && s.picked.delete(key));
-    const failed = to.filter((_, i) => !sent[i]).map(([, r]) => r.name);
+    const failed = to.filter((_, i) => !sent[i]).map(([key, r]) => (s.shared.has(key) ? `${r.name} (the message)` : r.name));
     if (!failed.length) {
       if (sheet === s) closeSheet();
       toast(to.length > 1 ? 'Sent separately.' : 'Sent.');
       return;
     }
-    const text = `Couldn't send to ${failed.join(', ')}.`;
-    if (sheet !== s) return toast(text);
+    const line = `Couldn't send to ${failed.join(', ')}.`;
+    if (sheet !== s) return toast(line);
     sync(s);
-    s.err.textContent = `${text} Try again.`;
+    s.err.textContent = `${line} Try again.`;
     s.err.hidden = false;
   }
 
@@ -181,13 +199,14 @@ Object.assign(Sinsta, (() => {
 
   // Registered before the story viewer's and the player's key handlers (this
   // script loads first), so while the sheet is open the keys are its own:
-  // Escape closes it, Enter in the search box sends, the rest type there, and
+  // Escape closes it, Enter in the search or message box sends, the rest type
+  // there, and
   // Tab goes round the sheet's own controls, not out to the page behind it.
   window.addEventListener('keydown', (e) => {
     if (!sheet) return;
     e.stopImmediatePropagation();
     if (e.key === 'Tab') {
-      const stops = [...sheet.node.querySelectorAll('input, button:not(:disabled)')];
+      const stops = [...sheet.node.querySelectorAll('input:not([hidden]):not(:disabled), button:not(:disabled)')];
       const i = stops.indexOf(document.activeElement);
       const next = stops[(i < 0 ? 0 : i + (e.shiftKey ? stops.length - 1 : 1)) % stops.length];
       e.preventDefault();
@@ -195,7 +214,7 @@ Object.assign(Sinsta, (() => {
     } else if (e.key === 'Escape') {
       e.preventDefault();
       closeSheet();
-    } else if (e.key === 'Enter' && e.target === sheet.input && !e.isComposing) {
+    } else if (e.key === 'Enter' && (e.target === sheet.input || e.target === sheet.msg) && !e.isComposing) {
       e.preventDefault();
       send(sheet);
     }
