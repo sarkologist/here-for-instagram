@@ -196,20 +196,22 @@ test('Every request to Instagram goes through one limiter: a burst of 4, then on
   }
 });
 
-test('Feed pages are paced: 2.5 s apart, three on their own, then more only as you scroll', async () => {
-  // A favourite's posts, which Following leaves out: the screen stays empty
-  // without a run of seen posts to jump past.
-  const codes = Array.from({ length: 72 }, (_, i) => `Cs${i}`);
+const FEED_DOCS = ['40856843000596438', '29639616438977013'];
+const followingPages = () => queryLog.filter((q) => FEED_DOCS.includes(q.doc) && q.vars.variant === 'following');
+const scrollForMore = (timeout) => page.waitForFunction(() => /Scroll for more/.test(document.querySelector('#sinsta-surface').innerText), null, { timeout });
+
+test('Feed pages are paced: 2.5 s apart, three on their own once the screen is full, then more only as you scroll', async () => {
+  // Two posts fill the screen; then a favourite's posts, which Following
+  // leaves out, so the posts never reach a screen and a half down.
   await freshContext(LIST);
   await logIn('111');
   feeds111();
-  accounts['111'].feeds.following = codes.map((c, i) => media(c, 'fav_of_a', { ago: 100 + i }));
+  accounts['111'].feeds.following = Array.from({ length: 200 }, (_, i) => media(`Cs${i}`, i < 2 ? 'alice' : 'fav_of_a', { ago: 100 + i }));
   await page.goto(`${ORIGIN}/?variant=following`);
-  const FEED = ['40856843000596438', '29639616438977013'];
-  const pages = () => queryLog.filter((q) => FEED.includes(q.doc) && q.vars.variant === 'following');
-  await page.waitForFunction(() => /Scroll for more/.test(document.querySelector('#sinsta-surface').innerText), null, { timeout: 15000 });
+  await scrollForMore(15000);
   await page.waitForTimeout(3000); // nothing more comes on its own
-  assert.equal(pages().length, 4); // the first page, then three to fill the screen
+  const pages = followingPages;
+  assert.equal(pages().length, 4); // the first page, then three to keep posts below the fold
   const gaps = pages().slice(1).map((q, i) => q.at - pages()[i].at);
   assert.ok(gaps.every((g) => g >= 2400), `gaps: ${gaps}`);
   await page.mouse.move(640, 450);
@@ -217,6 +219,38 @@ test('Feed pages are paced: 2.5 s apart, three on their own, then more only as y
   await page.waitForFunction(() => !/Scroll for more/.test(document.querySelector('#sinsta-surface').innerText), null, { timeout: 5000 });
   for (let i = 0; i < 50 && pages().length < 5; i++) await page.waitForTimeout(100);
   assert.equal(pages().length, 5);
+});
+
+test('The grid fills the screen without waiting for a scroll, up to ten pages', async () => {
+  // One post in twelve shows: a page adds a tile, and eight columns of them
+  // take more than three pages to reach the bottom.
+  await freshContext({ 'sinsta-surface': { layout: 'grid', cols: { following: 8 } } });
+  await logIn('111');
+  feeds111();
+  accounts['111'].feeds.following = Array.from({ length: 300 }, (_, i) => media(`Cs${i}`, i % 12 ? 'fav_of_a' : 'alice', { ago: 100 + i }));
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await scrollForMore(40000);
+  const pages = followingPages().length;
+  assert.ok(pages > 4, `only ${pages} pages`);
+  const full = await page.evaluate(() => {
+    const s = document.querySelector('#sinsta-surface');
+    const tiles = [...s.querySelectorAll('.sf-tile')];
+    return tiles.length && tiles.at(-1).getBoundingClientRect().bottom > s.getBoundingClientRect().bottom;
+  });
+  assert.ok(full || pages === 11, `waiting with the screen short after ${pages} pages`);
+  const gaps = followingPages().slice(1).map((q, i) => q.at - followingPages()[i].at);
+  assert.ok(gaps.every((g) => g >= 2400), `gaps: ${gaps}`);
+});
+
+test('An empty screen stops after ten pages till you scroll', async () => {
+  await freshContext(LIST);
+  await logIn('111');
+  feeds111();
+  accounts['111'].feeds.following = Array.from({ length: 300 }, (_, i) => media(`Cs${i}`, 'fav_of_a', { ago: 100 + i }));
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await scrollForMore(40000);
+  await page.waitForTimeout(3000);
+  assert.equal(followingPages().length, 11); // the first page, then ten to fill the screen
 });
 
 test('Hide seen: past a run of seen posts, one deep first page reaches the posts after it', async () => {

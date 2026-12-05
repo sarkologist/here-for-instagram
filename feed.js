@@ -32,7 +32,7 @@
   // Feed pages come no faster than someone scrolling would ask for them:
   // Instagram restricts accounts whose web feed is paged like a scraper's.
   const PAGE_GAP_MS = 2500; // between pages
-  const AUTO_PAGES = 3; // pages fetched to fill the screen before waiting for a scroll
+  const AUTO_PAGES = 3, FILL_PAGES = 10; // pages fetched before waiting for a scroll; while the screen isn't full, FILL_PAGES
   // Past a run of seen posts, Following and Favourites (in time order) jump
   // instead of paging: Instagram's later pages hold 4 to 12 posts, but a
   // first page as many as asked, so one request from the top again reaches
@@ -1280,7 +1280,7 @@
     if (h) h.setHiddenCount(count);
     const hidden = count > 0;
     // Redrawing it would wake the MutationObserver, which runs this again.
-    const waiting = !f.loading && !f.failed && !f.ended && autoPages >= AUTO_PAGES && run < f.runLimit;
+    const waiting = !f.loading && !f.failed && !f.ended && paused() && run < f.runLimit;
     const key = [cur, f.loading, f.failed, f.ended, run, f.runLimit, hidden, waiting].join('|');
     if (key === statusKey) return;
     statusKey = key;
@@ -1335,17 +1335,18 @@
   }
 
   // Keep a screen and a half of posts below the fold (unless paused after a
-  // long run of seen ones).
-  // Fetch the next page if the bottom is near. Past AUTO_PAGES without the
-  // reader moving (seen posts hidden, or Algo skipping followed accounts,
-  // leave the screen short), wait for them to scroll.
+  // long run of seen ones): fetch the next page if the bottom is near. Past
+  // AUTO_PAGES without the reader moving (seen posts hidden, or Algo skipping
+  // followed accounts, leave few posts per page), wait for them to scroll;
+  // but till the screen is full there's nothing to scroll: up to FILL_PAGES.
+  const below = () => content.getBoundingClientRect().bottom - viewBox().bottom; // < 0: the screen isn't full
+  const paused = () => autoPages >= FILL_PAGES || (autoPages >= AUTO_PAGES && below() > 0);
   function fill() {
     if (!active || !cur) return;
     const f = feed(cur);
     if (f.loading || f.ended || f.failed || f.unavailable || seenRun(cur) >= f.runLimit) return;
-    const v = viewBox();
-    if (root.getBoundingClientRect().bottom - v.bottom >= v.height * 1.5) return;
-    if (autoPages >= AUTO_PAGES) {
+    if (below() >= viewBox().height * 1.5) return;
+    if (paused()) {
       syncStatus();
       return;
     }
@@ -1354,11 +1355,9 @@
   // The reader moving on lets the feed fetch again.
   const moved = () => {
     movedAt = performance.now();
-    if (autoPages < AUTO_PAGES) {
-      autoPages = 0;
-      return;
-    }
+    const was = autoPages;
     autoPages = 0;
+    if (was < AUTO_PAGES) return;
     syncStatus();
     fill();
   };
