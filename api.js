@@ -158,11 +158,12 @@ const Sinsta = (() => {
   }
 
   let lastFailure = ''; // why the last request failed, for the console
+  // `path`: on this site, or a full URL (an upload to i.instagram.com).
   // `opts.background`: see Pacing. `opts.text`: the page itself is wanted,
   // not JSON.
   async function request(path, init, opts = {}) {
     if (!(await admit(!!opts.background))) return null;
-    const url = location.origin + path;
+    const url = /^https:/.test(path) ? path : location.origin + path;
     const where = path.split('?')[0];
     // Firefox: content.fetch sends the request exactly as the page would;
     // the page's own fetch only if that can't be used at all.
@@ -510,6 +511,8 @@ const Sinsta = (() => {
       pk: idOf(m),
       code: m.code,
       kind: m.product_type === 'clips' ? 'reel' : 'post',
+      product: m.product_type || 'feed',
+      owner: String(m.user.pk || m.user.id || ''),
       username: m.user.username,
       pic: m.user.profile_pic_url,
       caption: (m.caption && m.caption.text) || '',
@@ -1051,6 +1054,81 @@ const Sinsta = (() => {
     const id = otid();
     return !!mutated(await gql(DOC_MEDIA_SHARE, { data: { media_id: pk }, send_data: sendData(to, id) }, true));
   }
+
+  // Puts `jpeg` (a Blob, `w` by `h`) on your story with `post` (an item) as a
+  // sticker over `box` ({ x, y, width, height }: its centre and size as
+  // fractions of the picture), so a tap on it opens the post. Instagram's
+  // phone site posts a story with these two requests (the desktop site
+  // hides it); it has no stickers, so the sticker's fields are the ones the
+  // app sends when it shares a post to a story. Resolves to { pk, linked } (`linked`: whether
+  // Instagram kept the sticker), or null if it wasn't posted.
+  async function addToStory(jpeg, w, h, post, box) {
+    const t = tokens();
+    if (!t) return null;
+    const uploadId = String(Date.now());
+    const name = `fb_uploader_${uploadId}`;
+    const up = await request(`https://i.instagram.com/rupload_igphoto/${name}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'x-ig-app-id': APP_ID,
+        offset: '0',
+        'x-entity-length': String(jpeg.size),
+        'x-entity-name': name,
+        'x-entity-type': 'image/jpeg',
+        'x-instagram-rupload-params': JSON.stringify({ media_type: 1, upload_id: uploadId, upload_media_height: h, upload_media_width: w }),
+      },
+      body: jpeg,
+    });
+    if (!up || up.status !== 'ok') return null;
+    const sticker = { x: box.x, y: box.y, width: box.width, height: box.height, rotation: 0 };
+    const fields = {
+      caption: '',
+      configure_mode: '1',
+      share_to_facebook: '',
+      share_to_fb_destination_id: '',
+      share_to_fb_destination_type: 'USER',
+      upload_id: uploadId,
+      story_sticker_ids: `media_simple_${post.pk}`,
+      reshared_media_id: post.pk,
+      tap_models: JSON.stringify([{
+        ...sticker, z: 0, type: 'feed_media', media_id: post.pk, media_owner_id: post.owner, product_type: post.product || 'feed',
+        is_sticker: true, tap_state: 0, tap_state_str_id: 'feed_post_sticker_square',
+      }]),
+      attached_media: JSON.stringify([{ ...sticker, media_id: post.pk, is_sticker: true }]),
+    };
+    const text = await request('/api/v1/web/create/configure_to_story/', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        'x-csrftoken': csrfToken(),
+        'x-ig-app-id': APP_ID,
+        'x-fb-lsd': t.lsd,
+        // Without it the endpoint answers 404 with a "Page not found" page.
+        'x-ig-d': 'www',
+      },
+      // `__a`: answer with the new story (else with nothing), as JSON
+      // behind a `for (;;);`.
+      body: new URLSearchParams({ ...fields, signed_body: `SIGNATURE.${JSON.stringify(fields)}`, __a: '1', fb_dtsg: t.dtsg, lsd: t.lsd }).toString(),
+    }, { text: true });
+    if (text == null) return null;
+    let res;
+    try {
+      res = JSON.parse(text.replace(/^for \(;;\);/, ''));
+    } catch (_) {
+      lastFailure = `configure_to_story: not JSON: ${text.slice(0, 80)}`;
+      if (/^\s*</.test(text)) pushback('configure_to_story answered with a page instead of data');
+      return null;
+    }
+    const media = (res && res.payload && res.payload.media) || (res && res.media);
+    if (!media || !media.pk) {
+      lastFailure = `configure_to_story: ${(res && (res.errorSummary || res.message)) || 'no story in the answer'}`;
+      return null;
+    }
+    const linked = (media.story_feed_media || []).some((s) => String(s.media_id) === String(post.pk));
+    return { pk: String(media.pk), linked };
+  }
   // A text message to `to`, as Instagram's share sheet sends what's typed in
   // its message box: on its own, after the post. Resolves to whether it was sent.
   async function sendText(to, text) {
@@ -1188,7 +1266,7 @@ const Sinsta = (() => {
   return {
     api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
-    sendStory, sendPost, sendText, shareRecipients, searchRecipients,
+    sendStory, sendPost, sendText, addToStory, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
 })();

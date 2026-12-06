@@ -5,7 +5,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser, shareGroup, newTab, storedSeen } from './stand-in.mjs';
+import { deflateSync } from 'node:zlib';
+import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, storyCalls, shareUser, shareGroup, newTab, storedSeen } from './stand-in.mjs';
 
 const LIST = { 'sinsta-surface': { layout: 'list' } };
 const GRID = { 'sinsta-surface': { layout: 'grid', cols: { following: 3 } } };
@@ -1030,6 +1031,107 @@ test('Send: a message typed in the sheet goes after the post, as its own DM; a r
   await page.waitForSelector('.sf-toast:has-text("Sent.")');
   assert.deepEqual(sendCalls.slice(before).map((c) => [c.kind, c.vars.ig_thread_igid]), [['text', '9001']]);
   assert.equal(sendCalls.filter((c) => c.kind === 'post' && c.data.media_id === first).length, 2);
+});
+
+// A PNG of one colour, `w` by `h`, for the stand-in's pictures.
+function png(w, h, [r, g, b]) {
+  const crc = (buf) => {
+    let c = ~0;
+    for (const x of buf) {
+      c ^= x;
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return ~c >>> 0;
+  };
+  const chunk = (type, data) => {
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(td));
+    return Buffer.concat([len, td, sum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, () => [r, g, b]).flat())]);
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('Add to story: the sheet shows the post as a story picture; Share puts it on your story, linked to the post', async () => {
+  await open('following', LIST);
+  // The stand-in's pictures, which Instagram's CDN serves to any site.
+  const PIC = png(108, 135, [40, 120, 200]);
+  await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PIC }));
+  accounts['111'].shareTo = [shareUser('72', 'hal')];
+  await posts();
+  const first = await page.getAttribute('.sf-post', 'data-pk');
+  await page.hover('.sf-post');
+  await page.click('.sf-post .sf-act[title="Send"]');
+  await page.waitForSelector('.sd-sheet .sd-row:has-text("HAL")');
+  await page.click('.sd-story');
+  await page.waitForSelector('.sd-preview img');
+  assert.equal(await page.isVisible('.sd-list'), false, 'the picture shows in place of whom to send to');
+  assert.equal(await page.textContent('.sd-go'), 'Share to story');
+  assert.deepEqual(await page.$eval('.sd-preview img', (img) => [img.naturalWidth, img.naturalHeight]), [1080, 1920]);
+  // Back goes to whom to send to, and nothing went anywhere.
+  await page.click('.sd-close[title="Back"]');
+  await page.waitForSelector('.sd-row:has-text("HAL")');
+  assert.equal(await page.isVisible('.sd-preview'), false);
+  assert.equal(storyCalls.length, 0);
+
+  // A failed share says so and stays on the picture; nothing is tried again
+  // until the next click.
+  accounts['111'].storyFails = true;
+  await page.click('.sd-story');
+  await page.waitForSelector('.sd-preview img');
+  await page.click('.sd-go');
+  await page.waitForSelector('.sd-error:has-text("Couldn\'t add to your story. Try again.")');
+  assert.deepEqual(storyCalls.map((c) => c.kind), ['upload', 'configure']);
+  await page.waitForTimeout(500);
+  assert.equal(storyCalls.length, 2);
+
+  accounts['111'].storyFails = false;
+  await page.click('.sd-go');
+  await page.waitForSelector('.sf-toast:has-text("Added to your story.")');
+  assert.equal(await page.$('.sd-sheet'), null);
+  const [up, conf] = storyCalls.slice(2);
+  assert.equal(up.kind, 'upload');
+  assert.ok(up.jpeg, 'a JPEG');
+  assert.equal(up.headers['x-entity-type'], 'image/jpeg');
+  assert.equal(Number(up.headers['x-entity-length']), up.size);
+  const params = JSON.parse(up.headers['x-instagram-rupload-params']);
+  assert.deepEqual([params.media_type, params.upload_media_width, params.upload_media_height], [1, 1080, 1920]);
+  assert.equal(up.headers['x-entity-name'], `fb_uploader_${params.upload_id}`);
+  // The story names the post as its sticker, over the card in the middle.
+  assert.equal(conf.headers['x-ig-d'], 'www');
+  const { form } = conf;
+  assert.equal(form.upload_id, params.upload_id);
+  assert.equal(form.story_sticker_ids, `media_simple_${first}`);
+  assert.equal(form.reshared_media_id, first);
+  const [tap] = JSON.parse(form.tap_models);
+  assert.deepEqual([tap.type, tap.media_id, tap.media_owner_id, tap.is_sticker], ['feed_media', first, '1', true]);
+  assert.equal(tap.x, 0.5);
+  assert.ok(tap.y > 0.3 && tap.y < 0.7 && tap.width > 0.5 && tap.width < 1, JSON.stringify(tap));
+  assert.deepEqual(JSON.parse(form.attached_media)[0].media_id, first);
+  const { signed_body: signed, __a, fb_dtsg: dtsg, lsd, ...fields } = form;
+  assert.deepEqual(JSON.parse(signed.replace(/^SIGNATURE\./, '')), fields);
+  assert.equal(__a, '1');
+  assert.ok(dtsg && lsd, 'the page\'s session tokens');
+});
+
+test('Add to story: when the post\'s picture can\'t be loaded, the sheet says so and shares nothing', async () => {
+  await open('following', LIST);
+  await posts();
+  await page.hover('.sf-post');
+  await page.click('.sf-post .sf-act[title="Send"]');
+  await page.click('.sd-story');
+  await page.waitForSelector('.sd-note:has-text("Couldn\'t load the post\'s picture.")');
+  assert.equal(await page.isDisabled('.sd-go'), true);
+  assert.equal(storyCalls.length, 0);
 });
 
 test('Save: resting on the button opens your collections, ticking the ones the post is in; a click takes it out of one or puts it in', async () => {

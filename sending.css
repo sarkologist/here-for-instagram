@@ -96,7 +96,12 @@
 
 .sd-to[hidden],
 .sd-msg[hidden],
-.sd-error[hidden] {
+.sd-error[hidden],
+.sd-search[hidden],
+.sd-list[hidden],
+.sd-close[hidden],
+.sd-story[hidden],
+.sd-preview[hidden] {
   display: none;
 }
 
@@ -223,4 +228,39 @@
 .sd-go:disabled {
   opacity: 0.4;
   cursor: default !important;
+}
+
+/* Add to story: the row above the search, and the picture it would post. */
+.sd-story {
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.sd-story .sd-pics {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sd-story .sd-pics svg {
+  width: 36px;
+  height: 36px;
+  stroke-width: 1.5;
+}
+
+.sd-preview {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: 12px 16px 0;
+}
+
+.sd-preview img {
+  display: block;
+  height: min(380px, calc(100vh - 240px));
+  aspect-ratio: 9 / 16;
+  border-radius: 8px;
+  object-fit: cover;
 }

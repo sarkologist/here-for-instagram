@@ -171,6 +171,12 @@ export const storyViewers = {};
 // listed before any search; a share to an id in `sendFails` fails, as does a
 // text to one in `textFails`, and each answer waits `sendDelay` ms.
 export const sendCalls = [];
+// Adding to your story: { kind: 'upload', headers, size, jpeg } of each
+// picture sent to i.instagram.com, and { kind: 'configure', headers, form }
+// of each request to put one on the story. With `storyFails` the account's
+// configure requests fail; without the X-IG-D header they get Instagram's
+// "Page not found" page, as Instagram's do.
+export const storyCalls = [];
 const SEND_DOCS = { '29148462828171666': 'story', '29164221929874709': 'post' };
 const SHARE_LIST_DOCS = { '36651079954537487': 'recent', '27644281435195796': 'search' };
 export const shareUser = (pk, username, { recent = true } = {}) => ({
@@ -190,6 +196,7 @@ function reset() {
   requestLog.length = 0;
   followCalls.length = 0;
   sendCalls.length = 0;
+  storyCalls.length = 0;
   for (const k of Object.keys(storyViewers)) delete storyViewers[k];
   for (const k of Object.keys(accounts)) delete accounts[k];
   accounts['111'] = {
@@ -377,6 +384,19 @@ export async function freshContext(storage = {}) {
         layout_content: { medias: p.map((m) => (m.ad ? { media: { ...m.ad, ad_id: '1' } } : { media: m })) },
       }));
       return json({ sectional_items: sections, more_available: more, next_max_id: more ? String(n + 1) : null, rank_token: 'r' });
+    }
+    if (path === '/api/v1/web/create/configure_to_story/') {
+      const headers = await req.allHeaders();
+      const form = Object.fromEntries(new URLSearchParams(req.postData() || ''));
+      storyCalls.push({ kind: 'configure', headers, form });
+      if (headers['x-ig-d'] !== 'www') return route.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><html><title>Page Not Found • Instagram</title></html>' });
+      if (acc.storyFails) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"failed","status":"fail"}' });
+      const media = { pk: `9${storyCalls.length}`, story_feed_media: [] };
+      if (form.story_sticker_ids) {
+        const tap = JSON.parse(form.tap_models)[0];
+        media.story_feed_media.push({ media_id: form.reshared_media_id, media_code: allMedia[form.reshared_media_id]?.code, x: tap.x, y: tap.y, is_sticker: 1 });
+      }
+      return route.fulfill({ contentType: 'application/x-javascript', body: `for (;;);${JSON.stringify({ __ar: 1, payload: { media } })}` });
     }
     // Every query asked, as { path, doc, vars } (`blocked`: the session's
     // queries all get Instagram's "Page not found" page).
@@ -569,6 +589,20 @@ export async function freshContext(storage = {}) {
       return json({ data: null });
     }
     return route.fulfill({ status: 404, body: '' });
+  });
+  // Pictures uploaded for a story, which go to i.instagram.com: a request
+  // from www.instagram.com with its cookies, so it's asked first (CORS).
+  await context.route('https://i.instagram.com/rupload_igphoto/**', async (route) => {
+    const req = route.request();
+    const cors = { 'access-control-allow-origin': ORIGIN, 'access-control-allow-credentials': 'true' };
+    if (req.method() === 'OPTIONS') {
+      return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': req.headers()['access-control-request-headers'] || '*' } });
+    }
+    const headers = await req.allHeaders();
+    const body = req.postDataBuffer() || Buffer.alloc(0);
+    storyCalls.push({ kind: 'upload', headers, size: body.length, jpeg: body[0] === 0xff && body[1] === 0xd8 });
+    const id = JSON.parse(headers['x-instagram-rupload-params'] || '{}').upload_id;
+    return route.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ upload_id: id, status: 'ok' }) });
   });
 }
 
