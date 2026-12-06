@@ -777,6 +777,7 @@
     }
     redraw = null;
     if (held) held();
+    newer.reached();
   }
 
   // Where the posts on screen are; the function it returns scrolls the first
@@ -1144,9 +1145,8 @@
     // their pictures: in Instagram's ranking it comes after; in time order
     // it takes its place, newer posts on top, once their pictures are in
     // (no empty tile where a stored one showed), unless the reader has
-    // moved since it showed: then their place is kept (see render) and a
-    // pill counts the newer posts above it. Either way they're marked new
-    // (newer.js).
+    // moved since it showed: then their place is kept (see render). The
+    // newer ones are marked, and counted while above the view (newer.js).
     const old = new Map(f.stored ? f.items.map((it) => [it.pk, it]) : []);
     const timed = f.stored && !RANKED.has(view);
     const latest = Math.max(0, ...[...old.values()].map((it) => it.takenAt || 0));
@@ -1188,7 +1188,7 @@
       if (inline()) window.scrollTo(0, at);
       else root.scrollTop = at;
     }
-    if (timed && !top && f.newer.size && view === cur && active) newer.show(f.newer);
+    if (f.newer.size && view === cur && active) newer.show(f.newer); // (it goes at once if none is above)
     openLinkedPost();
     if (view === cur) syncStatus();
     fill();

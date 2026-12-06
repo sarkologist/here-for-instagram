@@ -22,7 +22,7 @@
   cursor: pointer;
 }
 
-/* New since the tab was last open (see newer.js), top left, in
+/* Newer than any post on the view's stored page (see newer.js), top left, in
    the blue of the pill that counts them. A list post's name takes its place
    while the pointer is on it. */
 .sf-new {

@@ -161,8 +161,8 @@ async function holdFeeds() {
 const codes = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile')].map((t) => t.getAttribute('href').split('/')[2]));
 const codesSoon = (want) => page.waitForFunction((w) => [...document.querySelectorAll('#sinsta-surface .sf-tile')]
   .map((t) => t.getAttribute('href').split('/')[2]).join() === w.join(), want, { timeout: 1000 }).catch(async () => assert.deepEqual(await codes(), want));
-const stored = () => page.waitForTimeout(1300);
-const newOnes = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile:has(> .sf-new)')].map((t) => t.getAttribute('href').split('/')[2])); // stored pages are written a moment after they come
+const stored = () => page.waitForTimeout(1300); // stored pages are written a moment after they come
+const newOnes = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile:has(> .sf-new)')].map((t) => t.getAttribute('href').split('/')[2]));
 
 test('Reopening the tab: Following\'s last posts show before its feed answers; a newer post then goes on top, the pictures kept', async () => {
   await openFollowing(ONE);
