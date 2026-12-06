@@ -9,7 +9,7 @@ Firefox loads the extension straight from the main checkout (`~/Dropbox/projects
 - To test a branch in Firefox, check it out in the main checkout on purpose (`git switch --detach <branch>` there, since the branch itself is checked out in its worktree), tell the user which branch is checked out, and run it again after new commits land on the branch, as a detached checkout doesn't follow them. Once the test is done, put it back with `git switch master`.
 - If the main checkout is off `master` and you didn't put it there (detached for someone's test, or with edits you didn't make), leave it and tell the user.
 
-No check enforces this: a Claude Stop hook could only nudge Claude sessions, not other agents, and `.claude/` is git-excluded here (`.git/info/exclude`), so it is a proposal for the user's own settings.
+A Stop hook in the user's own settings (`~/.claude/hooks/sinstagram-stale-checkout.sh`, since `.claude/` is git-excluded here) nudges a Claude session once when the main checkout is on an already-merged branch or behind `origin/master`. It doesn't cover other agents or a deliberate test of an unmerged branch, so the rules above stand in full.
 
 ## Shipping
 
