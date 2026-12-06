@@ -108,7 +108,7 @@ Object.assign(Sinsta, (() => {
   // ---- Add to story ---------------------------------------------------------
 
   // The sheet's second step: the picture that would go on your story, and a
-  // button to put it there. Back (or a second look) goes to whom to send to.
+  // button to put it there. Back goes to whom to send to.
   async function storyStep(s) {
     if (s.sending || s.story) return;
     const story = { card: null, url: '', posting: false };
