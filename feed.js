@@ -171,6 +171,7 @@
     const f = feeds[view] = {
       items: [], known: new Set(), after: null, ended: false, loading: false, failed: false,
       unavailable: false, scroll: 0, runLimit: RUN_LIMIT, jumpless: false, stored: false,
+      newer: new Set(), // pks of posts newer than any stored one (see loadMore)
     };
     const items = loaded && view && Sinsta.stored.get(view);
     if (items) Object.assign(f, { items, known: new Set(items.map((it) => it.pk)), stored: performance.now() });
@@ -219,6 +220,7 @@
   for (const type of ['load', 'error']) content.addEventListener(type, () => ahead.soon(), true); // (a picture in, or failed)
   const status = el('div', { className: 'sr-status' });
   const root = el('div', { id: 'sinsta-surface', tabIndex: -1 }, header, content, status);
+  const newer = Sinsta.newer({ root, content, inline: () => inline(), viewBox, nodeOf });
   // Holds the tab bar over Instagram's own Reels player.
   const float = el('div', { id: 'sinsta-float' });
 
@@ -456,7 +458,7 @@
     if (cur !== 'reels' && it.slides.some((s) => s.isVideo)) {
       a.append(el('span', { className: 'sf-badge', hidden: !it.slides[0].isVideo }, icon(PLAY)));
     }
-    a.append(...seenMark());
+    a.append(...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
     syncSeen(a, it);
     if (it.slides.length > 1) a.append(dotsOf(it));
     const likes = el('span', { className: 'sf-tlikes' });
@@ -521,7 +523,7 @@
     }
     art.append(head, foot);
     if (it.slides.length > 1) art.append(dotsOf(it));
-    art.append(...seenMark());
+    art.append(...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
     syncSeen(art, it);
     syncPost(art, it);
     return art;
@@ -1143,7 +1145,8 @@
     // it takes its place, newer posts on top, once their pictures are in
     // (no empty tile where a stored one showed), unless the reader has
     // moved since it showed: then their place is kept (see render) and a
-    // pill counts the newer posts above it.
+    // pill counts the newer posts above it. Either way they're marked new
+    // (newer.js).
     const old = new Map(f.stored ? f.items.map((it) => [it.pk, it]) : []);
     const timed = f.stored && !RANKED.has(view);
     const latest = Math.max(0, ...[...old.values()].map((it) => it.takenAt || 0));
@@ -1162,7 +1165,7 @@
       f.loading = false;
     }
     const top = timed && !moved();
-    const newer = timed && !top ? news.filter((it) => (it.takenAt || 0) > latest).length : 0;
+    if (timed) f.newer = new Set(news.filter((it) => (it.takenAt || 0) > latest).map((it) => it.pk));
     if (timed && view !== cur) f.scroll = 0; // (its order changed while away)
     if (f.stored) {
       const keep = (it, was) => Object.assign(was, { ...it, slides: was.slides, thumbs: was.thumbs, video: was.video });
@@ -1185,10 +1188,7 @@
       if (inline()) window.scrollTo(0, at);
       else root.scrollTop = at;
     }
-    if (newer && view === cur && active) {
-      pill.firstChild.textContent = `${newer} newer ↑`;
-      root.insertBefore(pill, content);
-    }
+    if (timed && !top && f.newer.size && view === cur && active) newer.show(f.newer);
     openLinkedPost();
     if (view === cur) syncStatus();
     fill();
@@ -1369,20 +1369,8 @@
     if (['ArrowDown', 'PageDown', 'End', ' ', 'j'].includes(e.key)) moved();
   }, true);
 
-  // Newer posts above the reader's place (see loadMore): the pill takes
-  // them there, and goes once they're in sight.
-  const pill = el('div', { className: 'sf-newer' }, el('button', { type: 'button' }));
-  pill.firstChild.addEventListener('click', () => {
-    pill.remove();
-    if (inline()) root.scrollIntoView({ block: 'start' });
-    else root.scrollTo({ top: 0 });
-  });
-  const reached = () => {
-    const n = pill.isConnected && shown[0] && nodeOf(shown[0].pk);
-    if (n && n.getBoundingClientRect().top >= viewBox().top - 1) pill.remove();
-  };
-  root.addEventListener('scroll', () => (fill(), ahead.moved(), reached()), { passive: true });
-  window.addEventListener('scroll', () => inline() && (fill(), ahead.moved(), reached()), { passive: true });
+  root.addEventListener('scroll', () => (fill(), ahead.moved(), newer.reached()), { passive: true });
+  window.addEventListener('scroll', () => inline() && (fill(), ahead.moved(), newer.reached()), { passive: true });
   window.addEventListener('resize', () => {
     measuredAt = 0;
     // Photos kept from an earlier size (see picture) included: the browser
@@ -1697,7 +1685,7 @@
       shownKey = '';
       statusKey = '';
       restore = true;
-      pill.remove();
+      newer.hide();
       setWatchRoot(inline() ? null : root);
     }
     syncSearch();

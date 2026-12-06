@@ -21,3 +21,27 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   cursor: pointer;
 }
+
+/* New since the tab was last open (see newer.js), top left, in
+   the blue of the pill that counts them. A list post's name takes its place
+   while the pointer is on it. */
+.sf-new {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 2px 7px;
+  border-radius: 9px;
+  background: rgb(0, 149, 246);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.sf-post:is(:hover, :focus-within) .sf-new {
+  opacity: 0;
+}

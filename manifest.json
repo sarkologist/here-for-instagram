@@ -28,6 +28,7 @@
         "player.js",
         "inline.js",
         "stored.js",
+        "newer.js",
         "feed.js"
       ],
       "css": [
