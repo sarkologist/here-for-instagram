@@ -168,7 +168,8 @@ export const storyViewers = {};
 // Sending to DMs: { kind: 'story' | 'post', data, send } of each share
 // mutation, and { kind: 'text', vars } of each text message. Whom an account
 // can send to is its `shareTo` (shareUser, shareGroup), those with `recent`
-// listed before any search; a share to an id in `sendFails` fails, as does a
+// listed before any search, and the first `shareListFails` asks for that
+// list or a search fail; a share to an id in `sendFails` fails, as does a
 // text to one in `textFails`, and each answer waits `sendDelay` ms.
 export const sendCalls = [];
 const SEND_DOCS = { '29148462828171666': 'story', '29164221929874709': 'post' };
@@ -404,6 +405,10 @@ export async function freshContext(storage = {}) {
       }
       const listing = SHARE_LIST_DOCS[form.get('doc_id')];
       if (listing) {
+        if (acc.shareListFails > 0) {
+          acc.shareListFails--;
+          return json({ data: null, errors: [{ message: 'failed' }] });
+        }
         const all = acc.shareTo || [];
         if (listing === 'recent') return json({ data: { get_paginated_share_sheet_ranked_items: { ranked_items: all.filter((r) => r.recent) } } });
         const q = String(vars.search_text).toLowerCase();

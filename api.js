@@ -1085,14 +1085,25 @@ const Sinsta = (() => {
     }
     return null;
   }
+  // Both go with the page's session tokens: on failure, re-read them once
+  // and ask again, as they may have rotated. Not after pushback, which fresh
+  // tokens don't help.
+  async function withFreshTokens(send, of) {
+    const got = of(await send());
+    if (got || heldBack()) return got;
+    cachedTokens = null;
+    return of(await send());
+  }
   async function shareRecipients() {
-    const res = await gql(DOC_SHARE_RECENT, { input: { count_per_page: 20, is_private_share: false, views: ['RESHARE_SHARE_SHEET'] } }, true);
-    const got = res && res.data && res.data.get_paginated_share_sheet_ranked_items;
+    const got = await withFreshTokens(
+      () => gql(DOC_SHARE_RECENT, { input: { count_per_page: 20, is_private_share: false, views: ['RESHARE_SHARE_SHEET'] } }, true),
+      (res) => res && res.data && res.data.get_paginated_share_sheet_ranked_items);
     return got ? (got.ranked_items || []).map(recipientOf).filter(Boolean) : null;
   }
   async function searchRecipients(text) {
-    const res = await gql(DOC_SHARE_SEARCH, { search_text: text }, true);
-    const got = res && res.data && res.data.xfb_combinedIGSearchQuery;
+    const got = await withFreshTokens(
+      () => gql(DOC_SHARE_SEARCH, { search_text: text }, true),
+      (res) => res && res.data && res.data.xfb_combinedIGSearchQuery);
     return got ? [...(got.search_messenger_contact_v2 || []), ...(got.search_thread_metadata_v2 || [])].map(recipientOf).filter(Boolean) : null;
   }
 

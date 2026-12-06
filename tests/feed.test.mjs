@@ -947,6 +947,19 @@ test('Save: the button saves a post and opens your collections; one of them or a
   assert.ok(await page.$('#sinsta-reel-player'));
 });
 
+test('Send: the sheet asks once more when the list of whom you message fails', async () => {
+  await open('following', LIST);
+  accounts['111'].shareTo = [shareUser('71', 'fran'), shareUser('72', 'hal')];
+  accounts['111'].shareListFails = 1;
+  await posts();
+  await page.hover('.sf-post');
+  await page.click('.sf-post .sf-act[title="Send"]');
+  await page.waitForSelector('.sd-sheet .sd-row:has-text("HAL")');
+  assert.equal(accounts['111'].shareListFails, 0);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sd-sheet', { state: 'detached' });
+});
+
 test('Send: the paper plane sends a post from the list and from the player', async () => {
   await open('following', LIST);
   accounts['111'].shareTo = [shareUser('71', 'fran'), shareUser('72', 'hal')];
