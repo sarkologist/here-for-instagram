@@ -173,8 +173,8 @@ export const storyViewers = {};
 export const sendCalls = [];
 // Adding to your story: { kind: 'upload', headers, size, jpeg } of each
 // picture sent to i.instagram.com, and { kind: 'configure', headers, form }
-// of each request to put one on the story. With `storyFails` the account's
-// configure requests fail; without the X-IG-D header they get Instagram's
+// of each request to put one on the story, answered after `storyDelay` ms.
+// With `storyFails` the account's configure requests fail; without the X-IG-D header they get Instagram's
 // "Page not found" page, as Instagram's do.
 export const storyCalls = [];
 const SEND_DOCS = { '29148462828171666': 'story', '29164221929874709': 'post' };
@@ -390,6 +390,7 @@ export async function freshContext(storage = {}) {
       const form = Object.fromEntries(new URLSearchParams(req.postData() || ''));
       storyCalls.push({ kind: 'configure', headers, form });
       if (headers['x-ig-d'] !== 'www') return route.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><html><title>Page Not Found • Instagram</title></html>' });
+      if (acc.storyDelay) await new Promise((r) => setTimeout(r, acc.storyDelay));
       if (acc.storyFails) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"failed","status":"fail"}' });
       const media = { pk: `9${storyCalls.length}`, story_feed_media: [] };
       if (form.story_sticker_ids) {

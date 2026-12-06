@@ -264,3 +264,40 @@
   border-radius: 8px;
   object-fit: cover;
 }
+
+/* While it's being shared: the picture dims under "Sharing…". */
+.sd-preview {
+  position: relative;
+}
+
+.sd-busy {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+
+.sd-preview[data-busy] .sd-busy {
+  display: flex;
+}
+
+.sd-preview[data-busy] img {
+  opacity: 0.45;
+}
+
+/* The note's button (View, after adding to your story). */
+.sf-toast .sf-toast-act {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(0, 149, 246);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

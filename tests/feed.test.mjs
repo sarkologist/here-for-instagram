@@ -1094,10 +1094,19 @@ test('Add to story: the sheet shows the post as a story picture; Share puts it o
   await page.waitForTimeout(500);
   assert.equal(storyCalls.length, 2);
 
+  // While it's being shared the picture dims under "Sharing…"; once it's
+  // on your story, a note says so, with a way to see it, and the stories
+  // row asks Instagram again.
   accounts['111'].storyFails = false;
+  accounts['111'].storyDelay = 600;
+  const trays = () => requestLog.filter((r) => r.path === '/api/v1/feed/reels_tray/').length;
+  const traysBefore = trays();
   await page.click('.sd-go');
-  await page.waitForSelector('.sf-toast:has-text("Added to your story.")');
+  await page.waitForSelector('.sd-preview[data-busy] .sd-busy:has-text("Sharing…")');
+  await page.waitForSelector('.sf-toast:has-text("Added to your story.") .sf-toast-act:has-text("View")');
   assert.equal(await page.$('.sd-sheet'), null);
+  for (let i = 0; i < 40 && trays() === traysBefore; i++) await page.waitForTimeout(50);
+  assert.equal(trays(), traysBefore + 1);
   const [up, conf] = storyCalls.slice(2);
   assert.equal(up.kind, 'upload');
   assert.ok(up.jpeg, 'a JPEG');

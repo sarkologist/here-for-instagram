@@ -127,7 +127,7 @@ Object.assign(Sinsta, (() => {
     }
     story.card = card;
     story.url = URL.createObjectURL(card.jpeg);
-    s.preview.replaceChildren(el('img', { src: story.url, alt: 'Your story' }));
+    s.preview.replaceChildren(el('img', { src: story.url, alt: 'Your story' }), el('span', { className: 'sd-busy' }, 'Sharing…'));
     s.go.disabled = false;
     s.go.focus();
   }
@@ -156,11 +156,14 @@ Object.assign(Sinsta, (() => {
     s.go.textContent = 'Sharing…';
     s.err.hidden = true;
     const { jpeg, w, h, box } = story.card;
+    s.preview.toggleAttribute('data-busy', true);
     const done = await addToStory(jpeg, w, h, s.what.item, box);
+    s.preview.toggleAttribute('data-busy', false);
     story.posting = false;
     if (done) {
       if (sheet === s) closeSheet();
-      toast(done.linked ? 'Added to your story.' : 'Added to your story, without a link to the post.');
+      if (Sinsta.home && Sinsta.home.storyAdded) Sinsta.home.storyAdded();
+      toast(done.linked ? 'Added to your story.' : 'Added to your story, without a link to the post.', { label: 'View', act: viewMine, ms: 10000 });
       return;
     }
     if (sheet !== s) return toast("Couldn't add to your story.");
@@ -169,6 +172,13 @@ Object.assign(Sinsta, (() => {
     s.go.textContent = 'Share to story';
     s.err.textContent = "Couldn't add to your story. Try again.";
     s.err.hidden = false;
+  }
+
+  // Your own stories, in the viewer, from the newest.
+  async function viewMine() {
+    const me = Sinsta.me();
+    const reels = me && (await Sinsta.fetchReels([me]));
+    if (reels && reels[0]) Sinsta.openViewer(reels, 0);
   }
 
   // A picture loaded as data, to draw on a canvas without tainting it (an
@@ -356,12 +366,21 @@ Object.assign(Sinsta, (() => {
     s.err.hidden = false;
   }
 
-  // A note at the bottom, in place of any other (saving's too).
-  function toast(text) {
+  // A note at the bottom, in place of any other (saving's too), for 5 s or
+  // `ms`; with `label`, a button that does `act`.
+  function toast(text, { label, act, ms = 5000 } = {}) {
     for (const t of document.querySelectorAll('.sf-toast')) t.remove();
     const node = el('div', { className: 'sf-toast', role: 'status' }, el('span', {}, text));
+    if (label) {
+      const b = el('button', { type: 'button', className: 'sf-toast-act' }, label);
+      b.addEventListener('click', () => {
+        node.remove();
+        act();
+      });
+      node.append(b);
+    }
     onTop(node);
-    setTimeout(() => node.remove(), 5000);
+    setTimeout(() => node.remove(), ms);
   }
 
   // Registered before the story viewer's and the player's key handlers (this
