@@ -162,6 +162,7 @@ const codes = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-s
 const codesSoon = (want) => page.waitForFunction((w) => [...document.querySelectorAll('#sinsta-surface .sf-tile')]
   .map((t) => t.getAttribute('href').split('/')[2]).join() === w.join(), want, { timeout: 1000 }).catch(async () => assert.deepEqual(await codes(), want));
 const stored = () => page.waitForTimeout(1300); // stored pages are written a moment after they come
+const newOnes = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile:has(> .sf-new)')].map((t) => t.getAttribute('href').split('/')[2]));
 
 test('Reopening the tab: Following\'s last posts show before its feed answers; a newer post then goes on top, the pictures kept', async () => {
   await openFollowing(ONE);
@@ -189,6 +190,8 @@ test('Reopening the tab: Following\'s last posts show before its feed answers; a
   assert.equal(await page.evaluate(() => window.__imgs.every((i) => i.isConnected && i.complete && i.naturalWidth)), true);
   assert.equal(await page.$('.sf-newer'), null);
   assert.equal(await page.evaluate(() => document.querySelector('#sinsta-surface').scrollTop), 0);
+  // The newer post is marked new; the stored ones aren't.
+  assert.deepEqual(await newOnes(), ['Cnew']);
 });
 
 test('Reopening the tab after scrolling: the newer post goes above, the reader\'s place kept, and a pill takes them there', async () => {
@@ -209,9 +212,32 @@ test('Reopening the tab after scrolling: the newer post goes above, the reader\'
   assert.ok(Math.abs(await top() - before) <= 2, 'kept in place');
   // A pill counts the newer posts above, and takes the reader there.
   assert.equal(await page.textContent('#sinsta-surface .sf-newer button'), '1 newer ↑');
+  assert.deepEqual(await newOnes(), ['Cnew']);
   await page.click('#sinsta-surface .sf-newer button');
   await page.waitForFunction(() => document.querySelector('#sinsta-surface').scrollTop === 0);
   assert.equal(await page.$('.sf-newer'), null);
+});
+
+test('Reopening the tab after only pointing, three columns: the newer post goes in on screen, marked new, and no pill counts it', async () => {
+  await openFollowing();
+  await stored();
+  accounts['111'].feeds.following.unshift(media('Cnew', 'carol', { ago: 10 }));
+  const gate = await holdFeeds();
+  await page.reload();
+  await codesSoon(['Calice1', 'Ccarol1', 'Calice2']);
+  await page.mouse.move(640, 500);
+  await page.mouse.move(650, 510);
+  gate.open();
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Cnew/"]');
+  await page.waitForTimeout(300);
+  const box = await page.evaluate(() => {
+    const r = document.querySelector('#sinsta-surface .sf-tile[href="/p/Cnew/"]').getBoundingClientRect();
+    const v = document.querySelector('#sinsta-surface').getBoundingClientRect();
+    return { top: r.top - v.top, bottom: v.bottom - r.bottom };
+  });
+  assert.ok(box.top >= -1 && box.bottom >= -1, `on screen: ${JSON.stringify(box)}`);
+  assert.equal(await page.$('.sf-newer'), null);
+  assert.deepEqual(await newOnes(), ['Cnew']);
 });
 
 test('Reopening the tab on Algo: its stored suggestions stay put, what comes goes after them', async () => {
