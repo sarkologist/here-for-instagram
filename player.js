@@ -102,7 +102,7 @@ const SinstaPlayer = (surface) => {
   }
   const likeBtn = action('Like (L)', HEART);
   const commentBtn = action('Comments (C)', COMMENT);
-  const sendBtn = sendButton('sr-act', () => list()[pi] && { post: list()[pi].pk });
+  const sendBtn = sendButton('sr-act', () => list()[pi] && { item: list()[pi] });
   const saveBtn = action('Save (S)', BOOKMARK);
   const linkBtn = el('a', { className: 'sr-act', title: 'Open post' }, icon(LINK));
   const tagsBtn = tagButton(null, 'sr-act'); // shown for a post with tags (see tags.js)

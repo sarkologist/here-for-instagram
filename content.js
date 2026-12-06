@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
+  const { api, go, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard, me: account } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -546,8 +546,6 @@
   // Kept per logged-in account: another account follows other people.
   let seenReels = {}; // account id -> user id -> { username, pic, expires }
 
-  const account = () => (document.cookie.match(/(?:^|; )ds_user_id=(\d+)/) || [])[1] || '';
-
   function rememberSeenReels(list) {
     if (!seen) return; // stored state not loaded yet: saving now would wipe it
     const me = account();
@@ -583,8 +581,8 @@
       .map(([id, s]) => ({ id, username: s.username, pic: s.pic, unseen: false, seenAt: s.expires - 86400, latest: s.expires - 86400 }));
   }
 
-  async function loadTray() {
-    if (trayBusy || Date.now() - trayAt < TRAY_TTL) return;
+  async function loadTray(now) {
+    if (trayBusy || (!now && Date.now() - trayAt < TRAY_TTL)) return;
     trayBusy = true;
     const data = await api('/api/v1/feed/reels_tray/');
     trayBusy = false;
@@ -1835,6 +1833,7 @@
     setSeen: setPostSeen,
     setHiddenCount,
     showSeen: () => showSeenBtn.click(),
+    storyAdded: () => loadTray(true), // sending.js added to your story: the row asks again now
     visitStart: () => visitStart,
   };
 
