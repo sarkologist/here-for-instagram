@@ -1086,10 +1086,11 @@ const Sinsta = (() => {
     return null;
   }
   // Both go with the page's session tokens: on failure, re-read them once
-  // and ask again, as they may have rotated.
+  // and ask again, as they may have rotated. Not after pushback, which fresh
+  // tokens don't help.
   async function withFreshTokens(send, of) {
     const got = of(await send());
-    if (got) return got;
+    if (got || heldBack()) return got;
     cachedTokens = null;
     return of(await send());
   }

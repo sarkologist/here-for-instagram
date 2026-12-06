@@ -947,7 +947,7 @@ test('Save: the button saves a post and opens your collections; one of them or a
   assert.ok(await page.$('#sinsta-reel-player'));
 });
 
-test("Send: the sheet asks again when the list of whom you message fails once (tokens may have rotated)", async () => {
+test('Send: the sheet asks once more when the list of whom you message fails', async () => {
   await open('following', LIST);
   accounts['111'].shareTo = [shareUser('71', 'fran'), shareUser('72', 'hal')];
   accounts['111'].shareListFails = 1;
