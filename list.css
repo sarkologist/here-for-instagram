@@ -1,16 +1,17 @@
 /* The list, one post at a time (see list.js): a screen for each post, which
-   scrolling comes to rest on. Not on profiles and search results (.sf-inline),
+   scrolling comes to rest on. Without posts, what the feed has to say is right
+   under the tab bar, as in the grid. Not on profiles and search results (.sf-inline),
    where Instagram's page scrolls. */
-#sinsta-surface:not(.sf-inline):has(> .sf-list) {
+#sinsta-surface:not(.sf-inline):has(> .sf-list:not(:empty)) {
   --sf-screen: calc(100vh - var(--sr-bottom, 0px));
   scroll-snap-type: y mandatory;
 }
 
-#sinsta-surface:not(.sf-inline):has(> .sf-list) > .sf-header {
+#sinsta-surface:not(.sf-inline):has(> .sf-list:not(:empty)) > .sf-header {
   scroll-snap-align: start;
 }
 
-#sinsta-surface:not(.sf-inline) > .sf-list {
+#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) {
   display: grid;
   grid-template-columns: 100%;
   grid-auto-rows: var(--sf-screen);
@@ -28,7 +29,7 @@
 }
 
 /* The first post shares its screen with the tab bar and stories. */
-#sinsta-surface[data-sf-share]:not(.sf-inline) > .sf-list {
+#sinsta-surface[data-sf-share]:not(.sf-inline) > .sf-list:not(:empty) {
   grid-template-rows: calc(var(--sf-screen) - var(--sf-top, 0px));
 }
 
@@ -37,7 +38,8 @@
   scroll-snap-align: none;
 }
 
-/* After the last post: loading, caught up. */
+/* After the last post: loading, caught up. Between two pages it says nothing,
+   but more is coming: it stays, with a spinner, for whoever waits there. */
 #sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) ~ .sr-status {
   box-sizing: border-box;
   justify-content: center;
@@ -46,6 +48,12 @@
   scroll-snap-stop: always;
 }
 
-#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) ~ .sr-status:empty {
-  display: none;
+#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) ~ .sr-status:empty::after {
+  content: "";
+  width: 24px;
+  height: 24px;
+  border: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: sv-spin 0.8s linear infinite;
 }

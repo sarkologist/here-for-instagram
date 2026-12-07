@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, media, page, freshContext, logIn, settled } from './stand-in.mjs';
+import { ORIGIN, NOW, accounts, media, page, freshContext, logIn, settled } from './stand-in.mjs';
 
 async function open(n, change = () => {}) {
   await freshContext({ 'sinsta-surface': { layout: 'list' } });
@@ -85,10 +85,11 @@ test('List: wide, square and tall posts all fit the window, whatever its size', 
 });
 
 test('List: the next post\'s photo is loaded before it is scrolled to', async () => {
-  await open(12);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await open(12, () => page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png })));
   const loaded = (n) => page.waitForFunction((i) => {
     const img = document.querySelectorAll('#sinsta-surface .sf-post')[i].querySelector('.sf-cell img');
-    return img.loading === 'eager';
+    return img.complete && img.naturalWidth > 0;
   }, n, { timeout: 3000 });
   await loaded(1);
   assert.deepEqual(await showing(), [0]);
@@ -135,4 +136,94 @@ test('List: on a profile, in Instagram\'s page, it scrolls freely', async () => 
   const snaps = await page.evaluate(() => [document.documentElement, document.getElementById('sinsta-surface')].map((n) => getComputedStyle(n).scrollSnapType));
   assert.deepEqual(snaps, ['none', 'none']);
   assert.ok((await page.locator('#sinsta-surface .sf-post').first().boundingBox()).width <= 470);
+  // Photos far down wait until they're scrolled to.
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-post')].at(-1).querySelector('.sf-cell img').loading), 'lazy');
+});
+
+test('List: without posts to show, what the feed says is on screen: loading, then caught up with its button', async () => {
+  const codes = Array.from({ length: 4 }, (_, i) => `Cl${i}`);
+  await freshContext({ 'sinsta-surface': { layout: 'list' }, 'sinsta-seen': Object.fromEntries(codes.map((c) => [c, NOW - 86400])) });
+  await logIn('111');
+  accounts['111'].feeds.favorites = [];
+  accounts['111'].feeds.following = codes.map((c, i) => media(c, 'alice', { ago: 100 + i }));
+  let go;
+  const gate = new Promise((r) => { go = r; });
+  await page.route('**/graphql/**', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  const onScreen = async (sel) => {
+    const b = await page.locator(sel).boundingBox();
+    return b.y >= 0 && b.y + b.height <= 900;
+  };
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface .sr-spinner');
+  assert.ok(await onScreen('#sinsta-surface .sr-spinner'), 'the spinner');
+  go();
+  const button = '#sinsta-surface .sr-status button:has-text("Show posts")';
+  await page.waitForSelector(button);
+  assert.ok(await onScreen(button), 'the button');
+});
+
+test('List: waiting past the last post stays there through pages with nothing to show', async () => {
+  // After the first page, a favourite's posts, which Following leaves out,
+  // then more of alice's.
+  await open(0, (feed) => {
+    for (let i = 0; i < 80; i++) feed.push(media(`Cw${i}`, i < 24 || i >= 50 ? 'alice' : 'fav_of_a', { ago: 100 + i }));
+  });
+  await settled(() => page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-post').length));
+  const n = await page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-post').length);
+  await press('End');
+  const seen = await page.evaluate((k) => new Promise((done) => {
+    const root = document.getElementById('sinsta-surface');
+    const tops = new Set();
+    const look = () => {
+      if (root.querySelectorAll('.sf-post').length > k) return done([...tops]);
+      tops.add(root.scrollTop);
+      requestAnimationFrame(look);
+    };
+    look();
+  }), n);
+  assert.equal(seen.length, 1, `it moved: ${seen}`);
+  assert.deepEqual(await showing(), [n]);
+});
+
+test('List: a key held down goes a post at a time, not a post per repeat', async () => {
+  await open(24);
+  await showing();
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.down('ArrowDown'); // (repeats, after the first)
+    await page.waitForTimeout(33);
+  }
+  await page.keyboard.up('ArrowDown');
+  const [at] = await showing();
+  assert.ok(at >= 1 && at <= 8, `at ${at}`);
+});
+
+test('List: a window resized while a key scrolls it still comes to rest on one post', async () => {
+  await open(12);
+  await showing();
+  for (const height of [700, 900, 620]) {
+    await press('Home');
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(100);
+    await page.setViewportSize({ width: 1280, height });
+    await page.waitForTimeout(700);
+    assert.deepEqual(await showing(), [5], String(height));
+  }
+});
+
+test('List: in a short window, a post going further down leaves the tab bar showing', async () => {
+  await open(12, (feed) => feed.splice(3, 1, media('Cgone', 'carol', { ago: 103 })));
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await press('Home');
+  // Its author unfollowed, from a card further down, would do the same.
+  await page.evaluate(() => {
+    const was = Sinsta.home.seenBefore;
+    Sinsta.home.seenBefore = (code) => code === 'Cgone' || was(code);
+    document.body.append(document.createElement('i')); // (wakes the sync)
+  });
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length === 11);
+  assert.equal(await settled(() => page.evaluate(() => document.getElementById('sinsta-surface').scrollTop)), 0);
 });

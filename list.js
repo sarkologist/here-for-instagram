@@ -11,6 +11,7 @@ Sinsta.list = (surface) => {
   const { root, header, content, status, inline, isGrid, shape } = surface;
   const EDGE = 16; // px around a post, as in list.css
   const FIRST_MIN = 320; // px the first post needs beside the tab bar, else it has its own screen
+  let going = null; // the node a key press is scrolling to, so that quick presses add up
   const on = () => root.isConnected && !inline() && !isGrid();
 
   // How wide a post shows, for picking its photo's size.
@@ -27,6 +28,9 @@ Sinsta.list = (surface) => {
     const share = root.clientHeight - top >= FIRST_MIN;
     root.toggleAttribute('data-sf-share', share);
     root.style.setProperty('--sf-top', `${top}px`);
+    // On its way to a post, which has moved: there at once.
+    const to = going && on() && stops().find((s) => s.node === going);
+    if (to) root.scrollTo({ top: to.top, behavior: 'instant' });
   });
   sizes.observe(header);
   sizes.observe(root);
@@ -53,13 +57,12 @@ Sinsta.list = (surface) => {
     };
     const posts = [...content.children];
     const own = root.hasAttribute('data-sf-share') ? posts.slice(1) : posts;
-    const rest = status.childNodes.length && posts.length ? [status] : [];
+    const rest = posts.length ? [status] : [];
     return [{ node: header, top: 0 }, ...[...own, ...rest].map((node) => ({ node, top: middle(node) }))];
   }
 
   const nearest = (all, top) => all.reduce((best, s, i) => (Math.abs(s.top - top) < Math.abs(all[best].top - top) ? i : best), 0);
 
-  let going = null; // the node a key press is scrolling to, so that quick presses add up
   root.addEventListener('scrollend', (e) => {
     if (e.target === root) going = null;
   });
@@ -78,14 +81,15 @@ Sinsta.list = (surface) => {
 
   return {
     width,
-    watch: (art) => near.observe(art),
+    // (Inline, the surface is as tall as its posts: all would be near.)
+    watch: (art) => !inline() && near.observe(art),
     // A scrolling key moves a post; false leaves it to the surface.
     key(e) {
       const by = e.key === ' ' ? (e.shiftKey ? -1 : 1) : BY[e.key];
       if (!on() || !by) return false;
       e.preventDefault();
       e.stopPropagation();
-      step(by);
+      if (!e.repeat || !going) step(by); // (held down, a post at a time)
       return true;
     },
     // The posts are about to be drawn again, some gone or new ones above: the
@@ -101,7 +105,8 @@ Sinsta.list = (surface) => {
         going = null;
         const left = new Map([...content.children].map((n) => [n.dataset.pk, n]));
         const to = left.get(pks.find((pk) => left.has(pk))) || (node === status && status) || content.lastElementChild;
-        const stop = stops().find((s) => s.node === to); // (none: the first post, at the top)
+        // At the top stays at the top, unless newer posts came in above.
+        const stop = (node !== header || to !== content.firstElementChild) && stops().find((s) => s.node === to);
         root.scrollTo({ top: stop ? stop.top : 0, behavior: 'instant' });
       };
     },
