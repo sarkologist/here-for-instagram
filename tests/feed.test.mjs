@@ -890,9 +890,14 @@ test('Profile card: unfollowing keeps the grid where it was, not back at its top
     await page.click('.sinsta-card .sinsta-card-follow');
     await page.click('.sinsta-confirm-yes');
     await page.waitForFunction((pk) => !document.querySelector(`#sinsta-surface [data-pk="${pk}"]`), pk);
+    const now = await onScreen();
+    if (layout === 'list') {
+      // The only post on screen went: the one after it takes its place.
+      assert.deepEqual(now.map(([p, top]) => [p, top]), [[String(Number(pk) + 1), before[0][1]]]);
+      continue;
+    }
     // The first post on screen that's still drawn is where it was.
     const [kept, top] = before.find(([, , u]) => u !== user);
-    const now = await onScreen();
     assert.equal(now.find(([p]) => p === kept)?.[1], top, layout);
   }
 });
@@ -1252,7 +1257,7 @@ const colsAre = (n) => page.waitForFunction((n) => document.querySelectorAll('#s
 const SMALL = ['Ca-480.jpg', 'Cb-480.jpg', 'Cc-480.jpg'];
 const BIG = ['Ca-1080.jpg', 'Cb-1080.jpg', 'Cc-1080.jpg'];
 
-test('Grid: more or fewer columns, or the list, keep each picture showing: as is where sharp enough, else until the new size is in', async () => {
+test('Grid: more or fewer columns keep each picture showing: as is where sharp enough, else until the new size is in', async () => {
   const g = await sizedGrid();
   assert.deepEqual(await cellsShow(), SMALL);
   // More columns: smaller tiles, the 480s sharp enough. Nothing is asked for.
@@ -1260,12 +1265,6 @@ test('Grid: more or fewer columns, or the list, keep each picture showing: as is
   await page.keyboard.press('+');
   await colsAre(4);
   assert.deepEqual(await cellsShow(), SMALL);
-  // The list (470 px), likewise.
-  await page.keyboard.press('g');
-  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-list .sf-post'));
-  assert.deepEqual(await cellsShow(), SMALL);
-  await page.keyboard.press('g');
-  await colsAre(4);
   await page.waitForTimeout(300);
   assert.deepEqual(g.asked, []);
   // Two columns (640 px), then one (624), before the 1080s are in: the
@@ -1287,6 +1286,17 @@ test('Grid: more or fewer columns, or the list, keep each picture showing: as is
   await page.evaluate(() => document.getElementById('sinsta-surface').scrollTo(0, 1e6));
   await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-behind'));
   assert.deepEqual(await cellsShow(), BIG);
+});
+
+test('From the grid to the list, whose posts are bigger, each picture shows until the sharper one is in', async () => {
+  const g = await sizedGrid();
+  const go = g.hold();
+  await page.keyboard.press('g');
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-list .sf-behind'));
+  assert.deepEqual(await cellsShow(), SMALL);
+  go();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-post:first-child .sf-behind'));
+  assert.equal((await cellsShow()).includes('Ca-1080.jpg'), true);
 });
 
 test('Grid: a window made wider sharpens pictures kept from a smaller size, which show until the bigger ones are in', async () => {

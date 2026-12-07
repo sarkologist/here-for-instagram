@@ -29,6 +29,7 @@
         "inline.js",
         "stored.js",
         "newer.js",
+        "list.js",
         "feed.js"
       ],
       "css": [
@@ -37,7 +38,8 @@
         "zoom.css",
         "details.css",
         "sending.css",
-        "stored.css"
+        "stored.css",
+        "list.css"
       ],
       "run_at": "document_start"
     }
