@@ -504,5 +504,12 @@ Object.assign(Sinsta, (() => {
     sync();
   }
 
-  return { zoomed, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
+  // Whether scrolling `t` moves `node`: not a carousel's track what lies over
+  // its photos, which it holds still (.sf-over).
+  const scrollMoves = (t, node) => {
+    const over = node.closest('.sf-over');
+    return t === document || !t.contains || (t.contains(node) && !(over && over.parentElement === t));
+  };
+
+  return { zoomed, scrollMoves, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
 })());

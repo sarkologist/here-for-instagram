@@ -1547,6 +1547,54 @@ test('Carousels: dots along the bottom without hovering; a sideways swipe scroll
   }
 });
 
+test('Carousels: a swipe over the name, buttons or caption scrolls the photos under them, which they stay over', async () => {
+  for (const [storage, node, spots] of [[LIST, '.sf-post:has(.sf-dots)', ['.sf-time', '.sf-act', '.sf-cap']], [GRID, '.sf-tile[href="/p/Ccarol1/"]', ['.sf-tcap']]]) {
+    await freshContext(storage);
+    await logIn('111');
+    // A caption long enough to scroll in the list.
+    accounts['111'].feeds.following = [media('Ccarol1', 'carol', { ago: 300, slides: 3, caption: 'a line\n'.repeat(60) })];
+    await page.goto(`${ORIGIN}/?variant=following`);
+    await page.waitForSelector(`${node} .sf-dots`);
+    const rest = (i) => page.waitForFunction(([s, i]) => {
+      const t = document.querySelector(`${s} .sf-track`);
+      return t.scrollLeft === i * t.clientWidth && (document.querySelector(s).dataset.slide || '0') === String(i);
+    }, [node, i], { timeout: 5000 });
+    const width = await page.evaluate((s) => document.querySelector(`${s} .sf-track`).clientWidth, node);
+    for (const spot of spots) {
+      const at = () => page.evaluate(([s, p]) => {
+        const r = document.querySelector(`${s} ${p}`).getBoundingClientRect();
+        return [r.left, r.top, r.width];
+      }, [node, spot]);
+      await page.hover(node, { position: { x: 5, y: 60 } });
+      const was = await at();
+      await page.mouse.move(was[0] + 4, was[1] + 4);
+      await rest(0);
+      await page.mouse.wheel(width * 1.6, 0);
+      await rest(2);
+      assert.deepEqual(await at(), was, spot);
+      await page.waitForTimeout(300);
+      await page.mouse.wheel(-width * 1.6, 0);
+      await rest(0);
+      await page.waitForTimeout(300);
+    }
+    // Nor do they widen the track, where they don't fit a narrow tile.
+    assert.equal(await page.evaluate((s) => {
+      const t = document.querySelector(`${s} .sf-track`);
+      t.querySelector('.sf-over').firstChild.style.minWidth = '200%';
+      const wide = t.scrollWidth - 3 * t.clientWidth;
+      t.querySelector('.sf-over').firstChild.style.minWidth = '';
+      return wide;
+    }, node), 0);
+    if (storage !== LIST) continue;
+    // Up and down still scrolls a long caption (once Firefox lets go of the
+    // track: a mouse wheel stays with what it last scrolled for 1.5 s).
+    await page.waitForTimeout(1700);
+    await page.hover(`${node} .sf-foot`);
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction((s) => document.querySelector(`${s} .sf-foot`).scrollTop > 50, node, { timeout: 5000 });
+  }
+});
+
 test('Player: in a carousel, clicking goes through its photos as in the story viewer', async () => {
   await open('following', GRID);
   await page.click('.sf-tile[href="/p/Ccarol1/"]', { position: { x: 5, y: 100 } }); // on its first photo
