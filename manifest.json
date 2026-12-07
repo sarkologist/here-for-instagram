@@ -33,6 +33,7 @@
       ],
       "css": [
         "content.css",
+        "carousel.css",
         "zoom.css",
         "details.css",
         "sending.css",

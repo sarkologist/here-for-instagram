@@ -467,7 +467,7 @@
     const info = el('div', { className: 'sf-tinfo' },
       el('div', { className: 'sf-tcap' }, it.caption),
       el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), el('span', { className: 'sf-tuser' }, whose(el('span', {}, it.username), it), ...others(it, { links: false })), likes, kept));
-    a.append(info);
+    a.querySelector('.sf-track').append(el('div', { className: 'sf-over' }, info));
     return a;
   }
 
@@ -521,7 +521,7 @@
       all.dataset.act = 'comments';
       foot.append(all);
     }
-    art.append(head, foot);
+    art.querySelector('.sf-track').append(el('div', { className: 'sf-over' }, head, foot));
     if (it.slides.length > 1) art.append(dotsOf(it));
     art.append(...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
     syncSeen(art, it);
@@ -553,7 +553,7 @@
   // A post's photos side by side, in a track that scrolls sideways natively
   // (a trackpad's two-finger swipe, a finger, Shift + mouse wheel), with
   // momentum, coming to rest on a photo. A cell gets its photo once the track
-  // comes near it.
+  // comes near it. After the cells comes what lies over them (.sf-over).
   function trackOf(it, first) {
     const t = el('div', { className: 'sf-track' }, ...it.slides.map(() => el('div', { className: 'sf-cell' })));
     t.firstChild.append(first);

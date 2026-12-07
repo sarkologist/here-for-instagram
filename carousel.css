@@ -1,0 +1,65 @@
+/* A post's carousel, in the list, the grid and the player (trackOf in
+   feed.js): its track of photos, what lies over them, and its dots. */
+
+/* A post's photos side by side, scrolled sideways natively, with momentum,
+   coming to rest on a photo. Its edges hold rather than go back a page. */
+.sf-track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.sf-cell {
+  position: relative;
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+}
+
+/* The name, buttons and caption: in the track, so that a swipe over them
+   scrolls the photos, but staying put. */
+.sf-over {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  flex: 0 0 100%;
+  margin-left: -100%;
+  pointer-events: none;
+}
+
+/* A carousel's dots, always showing, along the bottom of a post or tile.
+   The name, likes and caption, while showing, go above them. */
+.sf-dots {
+  position: absolute;
+  bottom: 8px;
+  left: 6px;
+  right: 6px;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sf-post:has(.sf-dots) .sf-foot,
+.sf-tile:has(.sf-dots) .sf-tinfo {
+  padding-bottom: 22px;
+}
+
+.sf-dots i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+}
+
+.sf-dots i.sf-on {
+  background: #fff;
+}

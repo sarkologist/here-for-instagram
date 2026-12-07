@@ -1651,7 +1651,7 @@
   window.addEventListener('scroll', (e) => {
     const t = e.target;
     if (!card || card.contains(t)) return;
-    if (!cardLink || t === document || !t.contains || t.contains(cardLink)) hideCard();
+    if (!cardLink || Sinsta.scrollMoves(t, cardLink)) hideCard();
   }, true);
   document.addEventListener('click', (e) => {
     if (cardLink && !(card && card.contains(e.target))) hideCard();
