@@ -227,3 +227,35 @@ test('List: in a short window, a post going further down leaves the tab bar show
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length === 11);
   assert.equal(await settled(() => page.evaluate(() => document.getElementById('sinsta-surface').scrollTop)), 0);
 });
+
+test('List: leaving while a key scrolls doesn\'t move the view opened next from its place', async () => {
+  await open(12, (feed) => {
+    accounts['111'].feeds.favorites = Array.from({ length: 12 }, (_, i) => media(`Cf${i}`, 'fav_of_a', { ago: 100 + i }));
+    accounts['111'].posts = { alice: feed.slice(0, 6) };
+  });
+  // As Instagram's router: a new address, a new page in main.
+  const pages = await page.evaluate(async () => ({
+    home: document.querySelector('main').outerHTML,
+    alice: (await (await fetch('/alice/')).text()).match(/<main>[\s\S]*<\/main>/)[0],
+  }));
+  const nav = (path, html) => page.evaluate(([p, h]) => {
+    history.pushState({}, '', p);
+    document.querySelector('main').outerHTML = h;
+  }, [path, html]);
+  const view = (name) => page.waitForFunction((u) => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post .sf-user')?.textContent === u, name);
+  await nav('/?variant=favorites', pages.home);
+  await view('fav_of_a');
+  await press('ArrowDown', 3);
+  assert.deepEqual(await showing(), [3]);
+  await nav('/?variant=following', pages.home);
+  await view('alice');
+  await press('ArrowDown');
+  assert.deepEqual(await showing(), [1]);
+  await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(60);
+  await nav('/alice/', pages.alice);
+  await page.waitForSelector('#sinsta-surface.sf-inline .sf-post');
+  await nav('/?variant=favorites', pages.home);
+  await view('fav_of_a');
+  assert.deepEqual(await showing(), [3]);
+});

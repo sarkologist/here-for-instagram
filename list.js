@@ -24,6 +24,7 @@ Sinsta.list = (surface) => {
 
   // The first post's room is what the tab bar and stories leave.
   const sizes = new ResizeObserver(() => {
+    if (!on()) going = null; // (gone from the page mid-scroll, without a scrollend)
     const top = header.offsetHeight;
     const share = root.clientHeight - top >= FIRST_MIN;
     root.toggleAttribute('data-sf-share', share);
