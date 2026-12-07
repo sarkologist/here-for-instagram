@@ -21,13 +21,15 @@
 }
 
 /* The name, buttons and caption: in the track, so that a swipe over them
-   scrolls the photos, but staying put. */
+   scrolls the photos, but staying put. Clipped, as what sticks out of it (on
+   a narrow tile) would make the track wider than its photos. */
 .sf-over {
   position: sticky;
   right: 0;
   z-index: 2;
   flex: 0 0 100%;
   margin-left: -100%;
+  overflow: clip;
   pointer-events: none;
 }
 

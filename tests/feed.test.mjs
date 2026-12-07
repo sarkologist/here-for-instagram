@@ -1577,6 +1577,14 @@ test('Carousels: a swipe over the name, buttons or caption scrolls the photos un
       await rest(0);
       await page.waitForTimeout(300);
     }
+    // Nor do they widen the track, where they don't fit a narrow tile.
+    assert.equal(await page.evaluate((s) => {
+      const t = document.querySelector(`${s} .sf-track`);
+      t.querySelector('.sf-over').firstChild.style.minWidth = '200%';
+      const wide = t.scrollWidth - 3 * t.clientWidth;
+      t.querySelector('.sf-over').firstChild.style.minWidth = '';
+      return wide;
+    }, node), 0);
     if (storage !== LIST) continue;
     // Up and down still scrolls a long caption (once Firefox lets go of the
     // track: a mouse wheel stays with what it last scrolled for 1.5 s).
