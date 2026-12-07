@@ -1,0 +1,51 @@
+/* The list, one post at a time (see list.js): a screen for each post, which
+   scrolling comes to rest on. Not on profiles and search results (.sf-inline),
+   where Instagram's page scrolls. */
+#sinsta-surface:not(.sf-inline):has(> .sf-list) {
+  --sf-screen: calc(100vh - var(--sr-bottom, 0px));
+  scroll-snap-type: y mandatory;
+}
+
+#sinsta-surface:not(.sf-inline):has(> .sf-list) > .sf-header {
+  scroll-snap-align: start;
+}
+
+#sinsta-surface:not(.sf-inline) > .sf-list {
+  display: grid;
+  grid-template-columns: 100%;
+  grid-auto-rows: var(--sf-screen);
+  align-items: center;
+  justify-items: center;
+  gap: 0;
+}
+
+#sinsta-surface:not(.sf-inline) > .sf-list > .sf-post {
+  --sf-room: var(--sf-screen);
+  /* Whole pixels, so that a carousel's photos rest exactly in place. */
+  width: round(down, min((var(--sf-room) - 32px) * var(--ar), 100%), 1px);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+/* The first post shares its screen with the tab bar and stories. */
+#sinsta-surface[data-sf-share]:not(.sf-inline) > .sf-list {
+  grid-template-rows: calc(var(--sf-screen) - var(--sf-top, 0px));
+}
+
+#sinsta-surface[data-sf-share]:not(.sf-inline) > .sf-list > .sf-post:first-child {
+  --sf-room: calc(var(--sf-screen) - var(--sf-top, 0px));
+  scroll-snap-align: none;
+}
+
+/* After the last post: loading, caught up. */
+#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) ~ .sr-status {
+  box-sizing: border-box;
+  justify-content: center;
+  height: var(--sf-screen);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) ~ .sr-status:empty {
+  display: none;
+}

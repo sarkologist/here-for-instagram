@@ -220,6 +220,7 @@
   for (const type of ['load', 'error']) content.addEventListener(type, () => ahead.soon(), true); // (a picture in, or failed)
   const status = el('div', { className: 'sr-status' });
   const root = el('div', { id: 'sinsta-surface', tabIndex: -1 }, header, content, status);
+  const oneList = Sinsta.list({ root, header, content, status, inline: () => inline(), isGrid: () => isGrid(), shape });
   const newer = Sinsta.newer({ root, content, inline: () => inline(), viewBox, nodeOf });
   // Holds the tab bar over Instagram's own Reels player.
   const float = el('div', { id: 'sinsta-float' });
@@ -406,10 +407,9 @@
   // for the new size, else behind the new one until that is in.
   let redraw = null; // slide -> the <img> it showed, loaded
   const ready = new WeakMap(); // slide -> its <img>, loaded before it showed (see loadMore)
-  const cssWidth = (sizes) => (sizes === LIST_SIZES ? Math.min(470, window.innerWidth) : parseFloat(sizes));
   function picture(slide, sizes) {
     const was = (redraw && redraw.get(slide)) || ready.get(slide);
-    if (was && sharpFor(slide, was, cssWidth(sizes))) return was;
+    if (was && sharpFor(slide, was, parseFloat(sizes))) return was;
     const img = photo(slide, sizes);
     if (was) laterBehind.set(img, was);
     return img;
@@ -497,7 +497,7 @@
     const art = el('article', { className: 'sf-post' });
     art.dataset.pk = it.pk;
     art.style.setProperty('--ar', String(shape(it)));
-    art.append(el('div', { className: 'sf-media' }, trackOf(it, picture(it.slides[0], LIST_SIZES))));
+    art.append(el('div', { className: 'sf-media' }, trackOf(it, picture(it.slides[0], oneList.width(it)))));
 
     const user = el('a', { className: 'sf-user', href: `/${it.username}/` }, it.username);
     const head = el('div', { className: 'sf-head' }, avatar(it, 'sf-pic'), el('span', { className: 'sf-names' }, user, ...others(it)),
@@ -547,8 +547,6 @@
   }
 
   const slideOf = (node) => Number(node.dataset.slide || 0);
-
-  const LIST_SIZES = 'min(470px, 100vw)';
 
   // A post's photos side by side, in a track that scrolls sideways natively
   // (a trackpad's two-finger swipe, a finger, Shift + mouse wheel), with
@@ -610,7 +608,7 @@
     const it = itemOf(node);
     const t = node && node.querySelector('.sf-track');
     if (!it || !t || it.slides.length < 2) return;
-    const sizes = node.classList.contains('sf-tile') ? tileWidth() : LIST_SIZES;
+    const sizes = node.classList.contains('sf-tile') ? tileWidth() : oneList.width(it);
     fillCells(t, it, cellAt(t), (sl) => picture(sl, sizes), all ? it.slides.length : 1);
   }
 
@@ -744,7 +742,7 @@
     shownKey = key;
     // Posts gone from the view (an account unfollowed, a favourite removed,
     // seen ones hidden) redraw it where it was, not at its top.
-    const held = same && !grows ? holdPlace() : null;
+    const held = same && !grows ? oneList.keep() || holdPlace() : null;
     if (!grows) {
       stopPreview(), ahead.clear();
       for (const art of content.querySelectorAll('.sf-post')) {
@@ -769,13 +767,15 @@
       }
     }
     shown = list;
+    const grown = grows && oneList.growing();
     if (isGrid()) for (const it of fresh) place(it);
     else for (const it of fresh) {
       const art = post(it);
       content.append(art);
-      listWatch.observe(art);
+      listWatch.observe(art), oneList.watch(art);
     }
     redraw = null;
+    if (grown) grown();
     if (held) held();
     newer.reached();
   }
@@ -1154,9 +1154,8 @@
     const moved = () => movedAt >= f.stored && old.size && page.items.some((it) => old.has(it.pk));
     if (timed && !moved() && news.length && view === cur && active) {
       f.loading = true;
-      const sizes = isGrid() ? tileWidth() : LIST_SIZES;
       const loads = news.slice(0, 12).map((it) => {
-        const img = photo(it.slides[0], sizes);
+        const img = photo(it.slides[0], isGrid() ? tileWidth() : oneList.width(it));
         img.loading = 'eager'; // (it isn't on the page yet)
         ready.set(it.slides[0], img);
         return img.decode().catch(() => {});
@@ -1375,7 +1374,7 @@
     measuredAt = 0;
     // Photos kept from an earlier size (see picture) included: the browser
     // loads the right size for each, showing the one it has until then.
-    for (const img of content.querySelectorAll(`.sf-cell > ${PHOTO}[srcset]`)) img.sizes = img.closest('.sf-tile') ? tileWidth() : LIST_SIZES;
+    for (const img of content.querySelectorAll(`.sf-cell > ${PHOTO}[srcset]`)) img.sizes = img.closest('.sf-tile') ? tileWidth() : oneList.width(itemOf(img.closest('.sf-post')));
     if (postPlayer.open) sizeStage();
     schedule();
   });
@@ -1461,7 +1460,7 @@
       return;
     }
     // Inline, the keys scroll the page, as usual.
-    if (!SCROLL_KEYS.has(e.key) || inline()) return;
+    if (!SCROLL_KEYS.has(e.key) || inline() || oneList.key(e)) return;
     e.stopPropagation();
     // Scroll it here unless it has the focus itself, so that Space on a
     // focused button (the column count, a like) scrolls rather than presses.
