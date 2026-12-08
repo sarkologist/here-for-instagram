@@ -81,7 +81,7 @@ The accounts before and after the current one fan out on either side of it: the 
 
 Unwatched stories come first, then fully watched ones with a grey ring, each group newest first. Watched ones stay until their stories expire. The row shows profile pictures only; hovering one shows the account's name.
 
-- **Favourites** asks Instagram for every favourite's stories directly, so the row is complete, including stories you watched on your phone.
+- **Favourites** asks Instagram directly for the stories of every favourite the extension knows of, so none of those is missing, including stories you watched on your phone. It may not know all of them (see [Limits](#limits)).
 - **Following** uses Instagram's stories tray, which is Instagram's own pick of at most 120 accounts, so it can miss some; favourites are left out. Accounts you fully watch in this browser are remembered (separately for each Instagram account you log in with) and kept at the end even after the tray drops them.
 
 | Input | Action |
@@ -168,7 +168,7 @@ The Firefox window opens on a second display if there is one, and must stay unco
 - Home's views use the internal query Instagram's home page loads its feeds with, and Reels the one its Reels tab uses. If the home query changes, a view falls back to Instagram's own page; if the Reels one does, the grid says it couldn't load reels and List switches to Instagram's player. Algo also relies on the feed saying whether you follow each author; without that, it falls back too.
 - Story replies, reactions and likes, likes and comments in the list and player, and sending posts and stories, use Instagram's comments endpoint and the saved queries its own like, comment, reply and share buttons send. If those change, a like flips back and a reply, comment or send says it couldn't be sent.
 - The stories row and viewer rely on Instagram's internal endpoints (the stories tray, and two saved queries its own viewer uses). If the row's endpoints change, the row disappears; if the viewer's queries change, stories open in Instagram's viewer instead. The rest keeps working.
-- Instagram's web app lists your favourites nowhere, so the extension keeps the list itself: from what each post in the home feeds and each profile card says about its author, and from the stars you set here. A favourite who hasn't posted lately is missing from it until a post or card of theirs comes by: until then their stories show in Following's row, not Favourites'.
+- Instagram's web app lists your favourites nowhere, so the extension keeps the list itself: from what each post in the home feeds and each profile card says about its author, and from the stars you set here. It starts from the latest 150 posts in Favourites, so a favourite with none among them is missing until a post or card of theirs comes by. Until then their stories are not in Favourites' row, only in Following's, and there only if Instagram's tray includes them.
 - On Instagram's own page (when a feed can't be loaded), when several hidden posts load in a row (in Algo, a run of posts from accounts you follow), a note says so and the space below stays blank until more arrive as you scroll.
 
 ## License
