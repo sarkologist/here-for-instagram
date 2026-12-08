@@ -505,6 +505,43 @@ test('Grid: video tiles on screen are made ready once every picture on screen is
   assert.equal(await page.evaluate(() => document.querySelectorAll('.sf-tile[href="/reel/Calice2/"] .sr-preview').length), 1);
 });
 
+test('Grid: a video made ready that failed to load is asked for again on hover', async () => {
+  const { g, go } = await heldGrid();
+  let failed = 0;
+  await page.route('**/test/vid/**', (route) => (failed++ ? route.fallback() : route.abort()));
+  const failure = page.waitForEvent('requestfailed', (r) => r.url().includes('/test/vid/'));
+  go();
+  await failure;
+  await page.waitForTimeout(300);
+  assert.deepEqual(g.vids, []);
+  await page.hover('.sf-tile[href="/reel/Calice2/"]');
+  await page.waitForSelector('.sf-tile[href="/reel/Calice2/"] .sr-preview.sr-on', { timeout: 3000 });
+});
+
+test('Player: a video that failed in the list, or on its tile, is asked for again', async () => {
+  for (const [storage, node] of [[LIST, '.sf-post .sf-media'], [GRID, '.sf-tile']]) {
+    await freshContext(storage);
+    await logIn('111');
+    accounts['111'].feeds.following = [media('Cclip', 'alice', { video: true })];
+    let working = false;
+    let asked = 0;
+    await page.route('**/test/vid/**', (route) => {
+      asked++;
+      return working ? route.fallback() : route.abort();
+    });
+    await page.goto(`${ORIGIN}/?variant=following`);
+    await page.hover(node);
+    while (!asked) await page.waitForTimeout(50);
+    await page.waitForTimeout(700);
+    working = true;
+    const before = asked;
+    await page.click(node);
+    await page.waitForSelector('#sinsta-reel-player .sr-video');
+    for (let i = 0; i < 40 && asked === before; i++) await page.waitForTimeout(50);
+    assert.ok(asked > before, node);
+  }
+});
+
 test('Grid: at most four videos are made ready at a time, and the view moving gives up one still loading', async () => {
   const clips = Array.from({ length: 9 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
   const { g, go } = await heldGrid(clips);
@@ -2283,7 +2320,7 @@ test('A link to a post opens it in the player, in place of its page; closing goe
   await page.keyboard.press('Escape');
   await closed();
   await page.waitForFunction(() => location.pathname === '/alice/');
-  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-post').length), 0);
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-post')); // (emptied a frame later)
   await page.evaluate(() => history.back());
   await playing('alice');
   assert.equal(await where(), '/reel/Calice2/');

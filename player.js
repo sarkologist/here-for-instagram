@@ -719,7 +719,7 @@ const SinstaPlayer = (surface) => {
     const it = list()[pi];
     si = start;
     slideTarget = null;
-    if (preload && preload.index !== pi) {
+    if (preload && (preload.index !== pi || preload.video.error)) {
       unload(preload.video);
       preload = null;
     }
@@ -852,11 +852,12 @@ const SinstaPlayer = (surface) => {
     const same = tileNode && slideOf(tileNode) === start;
     const host = same && surface.previewTile === tileNode && tileNode.querySelector('.sr-preview');
     let preview = host && previews.get(host);
-    // A smaller video than the player's is left behind, for stopPreview.
-    if (preview && preview.getAttribute('src') !== it.slides[start].video) preview = null;
+    // A smaller video than the player's, or one that failed, is left behind,
+    // for stopPreview (or stopListVideo).
+    if (preview && (preview.error || preview.getAttribute('src') !== it.slides[start].video)) preview = null;
     else if (host) host.remove();
     stopPreview();
-    if (!preview && same && listVideos.has(tileNode)) {
+    if (!preview && same && listVideos.has(tileNode) && !listVideos.get(tileNode).error) {
       preview = listVideos.get(tileNode);
       listVideos.delete(tileNode);
       hostOf(preview).remove();

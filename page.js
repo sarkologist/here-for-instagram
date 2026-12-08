@@ -327,7 +327,7 @@ Object.assign(Sinsta, (() => {
   // moves first; at most MAX, nearest the pointer first. `spots()`: the
   // posts on screen, [{ key, cell, src }], or null while a picture is
   // loading or nothing should (the one loading then given up). take(): a
-  // spot's video, if made, its own from then on. moved(): the view moved.
+  // spot's video, if made and not failed, its own from then on. moved(): the view moved.
   // clear(): it was drawn afresh.
   function videosAhead(spots, { STILL_MS = 150, MAX = 4 } = {}) {
     const made = new Map(); // key -> <video>, hosted in its cell
@@ -393,7 +393,7 @@ Object.assign(Sinsta, (() => {
       const v = made.get(key);
       if (!v) return null;
       drop(key, v);
-      if (hostOf(v).parentNode === cell && v.getAttribute('src') === src) return v;
+      if (!v.error && hostOf(v).parentNode === cell && v.getAttribute('src') === src) return v;
       unload(v);
       return null;
     }

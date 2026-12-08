@@ -684,12 +684,13 @@
   const listVideos = new WeakMap(); // article -> its playing video
 
   function startListVideo(art) {
-    const it = itemOf(art);
-    const slide = it && it.slides[slideOf(art)];
-    if (!slide || !slide.video || listVideos.has(art)) return;
+    const slide = itemOf(art)?.slides[slideOf(art)];
+    if (!slide || !slide.video) return;
+    if (listVideos.get(art)?.error && listVideos.get(art).getAttribute('src') !== slide.video) stopListVideo(art); // (its address is new since)
+    if (listVideos.has(art)) return;
     const v = shadowVideo({ muted: true, loop: true, autoplay: true, playsInline: true, src: slide.video }, 'cover');
-    const host = hostOf(v);
-    host.className = 'sr-preview';
+    const host = Object.assign(hostOf(v), { className: 'sr-preview' });
+    v.addEventListener('error', () => listVideos.get(art) === v && startListVideo(art));
     v.addEventListener('playing', () => host.classList.add('sr-on'), { once: true });
     listVideos.set(art, v);
     art.querySelector('.sf-track').children[slideOf(art)].append(host);
@@ -1018,8 +1019,7 @@
     const cell = a.querySelector('.sf-track').children[slideOf(a)];
     if (!src || !cell) return;
     const v = ahead.take(a, cell, src) || shadowVideo({ muted: true, loop: true, playsInline: true, preload: 'auto', src }, 'cover');
-    const host = hostOf(v);
-    host.className = 'sr-preview';
+    const host = Object.assign(hostOf(v), { className: 'sr-preview' });
     previews.set(host, v);
     v.addEventListener('playing', () => host.classList.add('sr-on'), { once: true });
     if (host.parentNode !== cell) cell.append(host);
@@ -1166,8 +1166,7 @@
     if (timed) f.newer = new Set(news.filter((it) => (it.takenAt || 0) > latest).map((it) => it.pk));
     if (timed && view !== cur) f.scroll = 0; // (its order changed while away)
     if (f.stored) {
-      const keep = (it, was) => Object.assign(was, { ...it, slides: was.slides, thumbs: was.thumbs, video: was.video });
-      page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? keep(it, old.get(it.pk)) : it)) };
+      page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? Sinsta.stored.renew(old.get(it.pk), it) : it)) };
       if (!RANKED.has(view)) Object.assign(f, { items: [], known: new Set() });
       f.stored = false;
     }
@@ -1182,6 +1181,7 @@
     if (JUMP_VIEWS.has(view) && home()) Sinsta.stored.reached(view, f.items, (it) => (belongs(view, it) ? home().seenAt(it.code) !== undefined : null), JUMP_AFTER);
     if (view === cur && active) render();
     else schedule(); // (a profile's grid may go in now: see spot)
+    for (const art of content.querySelectorAll('.sf-post.sf-video')) startListVideo(art); // (one that failed, from its new address)
     if (top && view === cur) {
       if (inline()) window.scrollTo(0, at);
       else root.scrollTop = at;
