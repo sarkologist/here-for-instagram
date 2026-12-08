@@ -1021,7 +1021,7 @@
     const v = ahead.take(a, cell, src) || shadowVideo({ muted: true, loop: true, playsInline: true, preload: 'auto', src }, 'cover');
     const host = Object.assign(hostOf(v), { className: 'sr-preview' });
     previews.set(host, v);
-    v.addEventListener('playing', () => host.classList.add('sr-on'), { once: true });
+    v.addEventListener('playing', () => (host.classList.add('sr-on'), ahead.soon()), { once: true }); // (those near it, held back meanwhile)
     if (host.parentNode !== cell) cell.append(host);
     v.play().catch(() => {});
   }

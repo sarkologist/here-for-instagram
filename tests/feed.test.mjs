@@ -567,6 +567,12 @@ test('Grid: at most eight videos are made ready, one at a time, and the view mov
 test('Grid: the videos made ready follow the pointer, the farthest given up', async () => {
   const clips = Array.from({ length: 24 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
   const { go } = await heldGrid(clips, SIX);
+  // Slow enough that a hovered one isn't playing yet when those near it would
+  // be made: they are once it plays, without the pointer moving.
+  await page.route('**/test/vid/**', async (route) => {
+    await new Promise((r) => setTimeout(r, 200));
+    route.fallback().catch(() => {});
+  });
   go();
   // The tiles on screen, by how far their middle is from the pointer's tile,
   // and whether each has its video ready.
@@ -582,7 +588,7 @@ test('Grid: the videos made ready follow the pointer, the farthest given up', as
   for (const corner of [0, -1]) { // top left, then bottom right
     const { x, y } = await around(corner);
     await page.mouse.move(x, y);
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 160; i++) {
       const { ready } = await around(corner);
       if (ready.slice(0, 4).every(Boolean) && ready.filter(Boolean).length === 8) break;
       await page.waitForTimeout(50);
