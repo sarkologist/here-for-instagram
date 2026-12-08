@@ -59,9 +59,26 @@
   z-index: 2;
 }
 
-.sf-post:has(.sf-dots) .sf-foot,
 .sf-tile:has(.sf-dots) .sf-tinfo {
   padding-bottom: 22px;
+}
+
+/* A long caption scrolls: a border, unlike padding, keeps it off the dots
+   all the way. In the colour the shade behind the caption ends in. */
+.sf-post:has(.sf-dots) .sf-foot {
+  padding-bottom: 0;
+  border-bottom: 22px solid rgba(0, 0, 0, 0.75);
+  background-clip: padding-box;
+}
+
+/* The player's caption, over the photo while the comments are closed; on a
+   video the dots are between it and the seekbar. */
+.sr-stage:has(.sr-dots:not([hidden])) .sr-caption {
+  margin-bottom: 12px;
+}
+
+.sr-stage:has(.sr-dots:not([hidden])):has(.sinsta-seekrow:not([hidden])) .sr-caption {
+  margin-bottom: 30px;
 }
 
 /* A 6px dot in a 10px cell. Where there are too many for a narrow tile, the
