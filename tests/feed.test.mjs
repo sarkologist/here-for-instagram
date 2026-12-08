@@ -198,7 +198,7 @@ test('Every request to Instagram goes through one limiter: a burst of 4, then on
 
 const FEED_DOCS = ['40856843000596438', '29639616438977013'];
 const followingPages = () => queryLog.filter((q) => FEED_DOCS.includes(q.doc) && q.vars.variant === 'following');
-const scrollForMore = (timeout) => page.waitForFunction(() => /Scroll for more/.test(document.querySelector('#sinsta-surface').innerText), null, { timeout });
+const scrollForMore = (timeout) => page.waitForFunction(() => /Scroll for more/.test(document.querySelector('#sinsta-surface')?.innerText), null, { timeout });
 
 test('Feed pages are paced: 2.5 s apart, three on their own once the screen is full, then more only as you scroll', async () => {
   // Two posts fill the screen; then a favourite's posts, which Following
