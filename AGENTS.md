@@ -6,10 +6,10 @@ Firefox loads the extension from the project's test slot, `~/test-slots/sinstagr
 
 - Do feature work in a worktree under `~/worktrees/sinstagram/`, on a branch cut from `origin/master`.
 - Keep the main checkout (`~/Dropbox/projects/sinstagram`) on `master`, pulled (`git pull --ff-only`) after every merge. If it is off `master` or has edits, and you didn't do that, leave it and tell the user.
-- To have the user test a branch, run `bash ~/.claude/hooks/test-slot.sh put` in its worktree, and again after new commits. Tell them to click Reload in `about:debugging#/runtime/this-firefox`, then reload their Instagram tab, and which label they should see in the page's bottom left corner. It refuses while the user is testing another session's branch: ask them.
+- To have the user test a branch, run `bash ~/.claude/hooks/test-slot.sh put` in its worktree, and again when they are to test new commits. Tell them to click Reload in `about:debugging#/runtime/this-firefox`, then reload their Instagram tab, and which label they should see in the page's bottom left corner. It refuses while the user is testing another session's branch: ask them.
 - Once they are done, run `bash ~/.claude/hooks/test-slot.sh release`; if they approved the change, only after it has merged.
 
-A Stop hook (`test-slot.sh hook`, in the user's own settings) puts `master` in the slot as it moves on, unless a test is there, and tells the session whose test is there when its branch has moved on or merged. `master` shows no label.
+A Stop hook (`test-slot.sh hook`, in the user's own settings) puts `master` in the slot as it moves on, unless a test is there, and tells the session whose test is there when its branch has moved on or merged. `master` shows no label. It runs only in Claude sessions and sees `master` as last fetched; other agents follow the rules above unprompted.
 
 ## Shipping
 
@@ -17,7 +17,7 @@ A Stop hook (`test-slot.sh hook`, in the user's own settings) puts `master` in t
 - That permission covers turning on auto-merge (`gh pr merge --auto --merge`): `master`'s ruleset requires the `check` and `test` jobs, which are all the jobs CI runs on a PR, so auto-merge can't merge past a red run. If CI gains a job the ruleset doesn't require, stop using auto-merge until it does.
   - Turn it on only after the independent review and its fixes are done.
   - To push more after turning it on, turn it off first (`gh pr merge --disable-auto`), have the new commits reviewed, then turn it back on.
-  - Once it has merged, clean up: pull `master` in the main checkout, remove the worktree, delete the branch locally and on GitHub (the repository doesn't delete merged branches).
+  - Once it has merged, clean up: if its test is in the slot and the user is done, release it (before removing the worktree, which is how a session without an id is recognized); pull `master` in the main checkout, remove the worktree, delete the branch locally and on GitHub (the repository doesn't delete merged branches).
 
 # Design rules
 
