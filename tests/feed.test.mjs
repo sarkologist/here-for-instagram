@@ -1531,12 +1531,12 @@ test('Grid: a window made wider sharpens pictures kept from a smaller size, whic
   assert.deepEqual(await settled(cellsShow), BIG);
 });
 
-test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid', async () => {
+test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid, then Feedback', async () => {
   await open('following', LIST);
   await posts();
   const groups = await page.evaluate(() => [...document.querySelectorAll('#sinsta-bar .sinsta-controls > *')]
     .map((n) => n.matches('.sinsta-tabs') ? [...n.querySelectorAll('.sinsta-tab')].map((t) => t.textContent).join('+') : n.getAttribute('class')));
-  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-slot']);
+  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-slot', 'sinsta-feedback']);
   // Algo and Explore, both Instagram's picks, each say why you might go to the other.
   const why = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#sinsta-bar .sinsta-tab')].map((t) => [t.textContent, t.title])));
   assert.match(why.Algo, /mostly recent and from smaller accounts\. They run out; Explore has more/);

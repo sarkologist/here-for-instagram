@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, besideColumn, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
+  const { api, go, besideColumn, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard, feedbackLink } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -662,7 +662,7 @@
     return svg;
   }
   const stories = el('div', { className: 'sinsta-stories', hidden: true });
-  const controls = el('div', { className: 'sinsta-controls' }, wordmark(), tabs, seenToggle, picks, slot);
+  const controls = el('div', { className: 'sinsta-controls' }, wordmark(), tabs, seenToggle, picks, slot, feedbackLink);
   const bar = el('div', { id: 'sinsta-bar' }, controls, stories);
 
   // The controls stay on one line. Where they don't fit, they give up room
