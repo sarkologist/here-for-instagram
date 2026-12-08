@@ -31,7 +31,8 @@ const look = () => page.evaluate((counts) => {
   };
 }, counts);
 
-// Whether the pills at `boxes` are painted: without them it looks different.
+// Whether the dots of the pills at `boxes` are painted: without them it looks
+// different. (Not the pills: their dark ground alone would do.)
 async function painted(boxes) {
   const shots = async () => {
     const all = [];
@@ -39,7 +40,7 @@ async function painted(boxes) {
     return all;
   };
   const before = await shots();
-  const style = await page.addStyleTag({ content: '.sf-dots { visibility: hidden !important; }' });
+  const style = await page.addStyleTag({ content: '.sf-dots i { visibility: hidden !important; }' });
   const without = await shots();
   await style.evaluate((n) => n.remove());
   return before.map((b, i) => !b.equals(without[i]));

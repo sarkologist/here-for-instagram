@@ -283,7 +283,8 @@ export let page;
 // An exception in the extension's scripts fails a test, even when what the
 // test looks at still came out right: the one it was thrown in or, if it came
 // from async work a test left running, the next one to end (or, after a
-// file's last test, the file).
+// file's last test, the file). Not seen when the extension is installed:
+// Playwright tells of the page's own exceptions only.
 const pageErrors = [];
 const checkPageErrors = (where) => {
   const errors = pageErrors.splice(0);
@@ -323,7 +324,9 @@ async function installAddon(port) {
     });
   }
   let buffer = Buffer.alloc(0);
-  const ask = (packet, answers) => new Promise((done) => {
+  const ask = (packet, answers) => new Promise((done, failed) => {
+    const fail = () => failed(new Error(`Firefox didn't answer ${packet.type}`));
+    socket.once('close', fail).setTimeout(20000, fail);
     const read = (data) => {
       buffer = Buffer.concat([buffer, data]);
       for (let at; (at = buffer.indexOf(':')) > 0 && buffer.length > at + Number(buffer.subarray(0, at));) {
@@ -331,7 +334,7 @@ async function installAddon(port) {
         const answer = JSON.parse(buffer.subarray(at + 1, end));
         buffer = buffer.subarray(end);
         if (answers(answer)) {
-          socket.off('data', read);
+          socket.off('data', read).off('close', fail).setTimeout(0);
           done(answer);
         }
       }
@@ -371,7 +374,8 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
     const port = await freePort();
     context = await firefox.launchPersistentContext('', {
       viewport, args: ['-start-debugger-server', String(port)],
-      firefoxUserPrefs: { 'devtools.debugger.remote-enabled': true, 'devtools.debugger.prompt-connection': false, 'devtools.chrome.enabled': true },
+      proxy: { server: 'http://127.0.0.1:1' }, // nothing there: offline doesn't stop an installed extension's requests, and none may reach Instagram
+      firefoxUserPrefs: { 'devtools.debugger.remote-enabled': true, 'devtools.debugger.prompt-connection': false, 'devtools.chrome.enabled': true, 'network.proxy.failover_direct': false },
     });
     await installAddon(port);
   } else context = await browser.newContext({ viewport });
