@@ -2320,7 +2320,7 @@ test('A link to a post opens it in the player, in place of its page; closing goe
   await page.keyboard.press('Escape');
   await closed();
   await page.waitForFunction(() => location.pathname === '/alice/');
-  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-post').length), 0);
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-post')); // (emptied a frame later)
   await page.evaluate(() => history.back());
   await playing('alice');
   assert.equal(await where(), '/reel/Calice2/');
