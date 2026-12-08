@@ -22,6 +22,7 @@
         "sending.js",
         "stories.js",
         "seen.js",
+        "feedback.js",
         "content.js",
         "saving.js",
         "tags.js",
@@ -39,7 +40,8 @@
         "details.css",
         "sending.css",
         "stored.css",
-        "list.css"
+        "list.css",
+        "feedback.css"
       ],
       "run_at": "document_start"
     }

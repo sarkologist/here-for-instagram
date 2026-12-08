@@ -123,6 +123,10 @@ Reels is a tab in the bar, and leaves Instagram's menu. In the grid, more reels 
   - Stories come from Instagram's stories tray (at most 120 accounts) plus every favourite; posts from the Following feed.
 - **Carousels:** with the cursor over a carousel's photos, scrolling steps through its slides (down = next, up = previous). Past the last slide, or before the first, the feed scrolls as usual. A trackpad is left to Instagram's own carousel, which scrolls sideways with momentum, while scrolling up and down moves the feed.
 
+## Feedback
+
+The speech bubble at the end of the tab bar opens a short form on [Tally](https://tally.so) in a new tab, with no account needed. Its address carries the extension's version and nothing else; the extension itself sends nothing.
+
 ## Install
 
 Temporary (gone on restart): open `about:debugging#/runtime/this-firefox`, click "Load Temporary Add-on", pick `manifest.json`. After editing files, click "Reload" there.

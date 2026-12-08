@@ -1,0 +1,28 @@
+/* The tab bar's Feedback button (feedback.js), at its end. */
+.sinsta-feedback {
+  display: flex;
+  padding: 7px;
+  border-radius: 50%;
+  opacity: 0.6;
+}
+
+/* Out of room with every label gone (see fitBar in content.js). */
+#sinsta-bar.sinsta-no-feedback .sinsta-feedback {
+  display: none;
+}
+
+.sinsta-feedback:hover,
+.sinsta-feedback:focus-visible {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.sinsta-feedback svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
