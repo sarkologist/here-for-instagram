@@ -294,11 +294,11 @@ before(async () => {
   browser = await firefox.launch();
 });
 // Requests still being answered when a page goes are dropped, not errors:
-// their route callbacks would fail after the test ended.
-const quiet = async () => {
-  if (page) await page.unrouteAll({ behavior: 'ignoreErrors' });
-  if (context) await context.unrouteAll({ behavior: 'ignoreErrors' });
-};
+// their route callbacks would fail after the test ended. The page's and the
+// context's go at once: as the page's go, Playwright lets its requests in
+// flight through itself, also those the context's callback is answering (after
+// a `fallback()`), whose `fulfill` then fails with "Route is already handled!".
+const quiet = () => Promise.all([page, context].map((x) => x && x.unrouteAll({ behavior: 'ignoreErrors' })));
 after(async () => {
   await quiet();
   if (browser) await browser.close();
