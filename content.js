@@ -86,7 +86,6 @@
   // they stay invisible but keep their height.
   const TAIL_LIMIT = 5;
   const TRAY_TTL = 60000;
-  const FAV_TTL = 5 * 60000;
 
   let queued = false;
   let reels = null; // [{ id, username, pic, unseen, seenAt }]
@@ -96,9 +95,6 @@
   const favNames = favs.names; // favourites' usernames
   let trayAt = 0;
   let trayBusy = false;
-  let favReels = null; // complete story list for favourites
-  let favReelsAt = 0;
-  let favReelsBusy = false;
   let rendered = '';
 
   // ---- Feed filtering -----------------------------------------------------
@@ -618,18 +614,10 @@
     schedule();
   });
 
-  // Instagram's stories tray is ranked and cut off at 120 accounts, so it can
-  // miss favourites entirely. Ask for every favourite's stories directly.
   async function loadFavReels() {
-    if (!favIds || !favIds.size || favReelsBusy || Date.now() - favReelsAt < FAV_TTL) return;
-    favReelsBusy = true;
-    const list = await fetchReels([...favIds]);
-    favReelsBusy = false;
-    favReelsAt = Date.now();
-    if (!list) return;
-    favReels = list;
-    rememberSeenReels(favReels);
-    schedule();
+    if (!(await favs.loadReels())) return;
+    rememberSeenReels(favs.reels());
+    schedule(); // which also asks for favourites heard of meanwhile
   }
 
   // ---- Switcher and stories bar -------------------------------------------
@@ -778,13 +766,13 @@
 
   function renderStories(view) {
     // Following: Instagram's tray (its own pick of up to 120 accounts) plus
-    // remembered watched ones. Favourites: the complete list, falling back to
+    // remembered watched ones. Favourites: every known one's, falling back to
     // the tray until it arrives. Either way: unwatched first, newest first.
     let source = [];
     if (view === 'favorites' && favIds) {
       // Both: a favourite heard of since the full list came may be in the tray.
       const ids = new Set();
-      const base = [...(favReels || []), ...(reels || [])]
+      const base = [...favs.reels(), ...(reels || [])]
         .filter((r) => favIds.has(r.id) && !ids.has(r.id) && ids.add(r.id));
       source = base.concat(rememberedReels(base).filter((r) => favIds.has(r.id)));
     } else if (view === 'following' && reels) {
@@ -1304,10 +1292,7 @@
     } else if (now !== want) {
       favNote(b, 'Instagram refused the change.');
     }
-    if (now !== null) {
-      favs.set(id, b.dataset.user, now, true);
-      favReelsAt = 0; // refetch the Favourites stories row
-    }
+    if (now !== null) favs.set(id, b.dataset.user, now, true);
     syncFav(b);
     schedule();
   }
@@ -1554,7 +1539,6 @@
       // Only accounts you follow can be favourites.
       if (!now.following && favNames.has(c.username)) {
         favs.set(String(c.id), c.username, false, true);
-        favReelsAt = 0;
       }
       buildFavCss();
       changed();

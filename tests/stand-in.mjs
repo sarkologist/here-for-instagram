@@ -65,7 +65,7 @@ let pks = 1000;
 export const songs = {};
 // The ids of the accounts in the stories trays (see reset), which their posts
 // carry too.
-const TRAY_IDS = { alice: '1', carol: '2', fav_of_a: '3', dave: '4', fav_of_b: '5' };
+const TRAY_IDS = { alice: '1', carol: '2', fav_of_a: '3', dave: '4', fav_of_b: '5', late_fav: '6' };
 export const media = (code, username, { following = true, ago = 3600, slides = 1, video = false, caption = '', song = null, saved = false, inCollections = null, coauthors = [], tags = [], comments = null } = {}) => {
   const pk = String(pks++);
   const user = (name, follows) => ({
@@ -130,7 +130,8 @@ export const ad = (m) => ({ ad: true, media: m });
 // A suggested post, as the home feed sends it.
 export const suggested = (m) => ({ explore_story: { media: m } });
 
-// What Instagram tells each logged-in account: its stories tray, its
+// What Instagram tells each logged-in account: its stories tray (less the
+// accounts in `cut`, by id, which have stories all the same), its
 // favourites (by user id: Instagram says so with each of their posts in the
 // home feeds, and on their profile card, but lists them nowhere), its home
 // feeds (`feeds[variant]`: edges, newest first; null makes the query fail;
@@ -142,7 +143,7 @@ export const accounts = {};
 // (see favourites.js).
 export const FAVS = {
   'sinsta-favourites-by-account': { 111: { 3: 'fav_of_a' }, 222: { 5: 'fav_of_b' } },
-  'sinsta-favourites-started': { 111: true, 222: true },
+  'sinsta-favourites-started': { 111: { posts: 150 }, 222: { posts: 150 } },
 };
 export const songLookups = []; // pks of the posts asked for their song
 // Saving: { doc, input } of each save, unsave, add-to-collection and
@@ -417,7 +418,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
     }
     const thread = path.match(/^\/api\/v1\/media\/(\d+)\/comments\/$/);
     if (thread) return json({ comments: commentsOf[thread[1]] || [], has_more_comments: false, status: 'ok' });
-    if (path === '/api/v1/feed/reels_tray/') return json({ tray: acc.tray });
+    if (path === '/api/v1/feed/reels_tray/') return json({ tray: acc.tray.filter((r) => !(acc.cut || []).includes(r.id)) });
     const seenBy = path.match(/^\/api\/v1\/media\/(\d+)\/list_reel_media_viewer\/$/);
     if (seenBy) {
       // Pages of 20, max_id being the index to start at.
@@ -604,6 +605,8 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
         });
       }
       if (vars.variant && vars.data) {
+        // `favsGate` (a promise, when set) lets Favourites' pages through.
+        if (vars.variant === 'favorites' && acc.favsGate) await acc.favsGate;
         // The feed query ids this session accepts (`feedDocs`; all if unset).
         if (acc.feedDocs && !acc.feedDocs.includes(form.get('doc_id'))) {
           return json({ errors: [{ message: 'execution error', severity: 'CRITICAL' }] });

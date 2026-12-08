@@ -22,7 +22,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 
 **Three views, no overlap**
 - **Following:** the accounts you follow, newest first, with their stories on top.
-- **Favourites:** only the accounts you starred, newest first, with every one of their stories.
+- **Favourites:** only the accounts you starred, newest first, with their stories on top.
 - **Algo:** Instagram's suggestions, kept apart, for when you want them.
 - **Explore** sits beside Algo: older, popular posts where Algo has recent ones from smaller accounts, and it keeps going where Algo runs out.
 - Opening Instagram returns to the view you were last on. Ads are hidden everywhere.
@@ -39,7 +39,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - Carousels swipe and scroll natively; in the grid, moving the pointer across one flips through it.
 
 **Stories where you want them**
-- Following and Favourites get a stories row, which Instagram doesn't show on those views. The Favourites row has every favourite's stories, not just the ones Instagram's tray happens to include.
+- Following and Favourites get a stories row, which Instagram doesn't show on those views. Following's row has the accounts Instagram picks for it (up to 120), so it can miss some. The Favourites row asks for your favourites' stories directly; one who hasn't posted in a while may be missing until a post or profile card of theirs comes by.
 - Start on an unwatched account and the viewer stops after the last unwatched story, instead of rolling on into ones you've already seen.
 - Nothing moves on by itself: a photo stays until you click on, and a video loops.
 - The accounts before and after the current one fan out on either side. Swipe or scroll to turn through them; hover one to flip through its stories.

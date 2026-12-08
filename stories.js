@@ -7,7 +7,7 @@ Object.assign(Sinsta, (() => {
   'use strict';
 
   const {
-    gql, forgetTokens, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
+    gql, forgetTokens, heldBack, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     go, nav, title, el, stillOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago, sendButton, sendOpen,
   } = Sinsta;
 
@@ -576,7 +576,7 @@ Object.assign(Sinsta, (() => {
     }, true, opts);
     const reelsOf = (data) => data && data.data && data.data.xdt_api__v1__feed__reels_media;
     const job = send().then((data) => {
-      if (reelsOf(data)) return data;
+      if (reelsOf(data) || heldBack()) return data;
       forgetTokens(); // tokens may have rotated: re-read them once
       return send();
     }).then((data) => {

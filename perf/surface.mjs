@@ -381,7 +381,7 @@ async function openPage(page, images, videos) {
       localStorage.clear();
       localStorage.setItem('sinsta-surface', JSON.stringify(prefs));
       localStorage.setItem('sinsta-favourites-by-account', JSON.stringify({ 111: { 90: 'fav_a', 91: 'fav_b', 92: 'fav_c' } }));
-      localStorage.setItem('sinsta-favourites-started', JSON.stringify({ 111: true }));
+      localStorage.setItem('sinsta-favourites-started', JSON.stringify({ 111: { posts: 150 } }));
     }, prefs);
     page.netlog = [];
     page.navAt = Date.now(); // (requests from the page before may still come in: not this one's)

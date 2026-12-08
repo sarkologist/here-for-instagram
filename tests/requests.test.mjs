@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, media, page, freshContext, logIn, settled, queryLog, requestLog } from './stand-in.mjs';
+import { ORIGIN, accounts, media, page, freshContext, logIn, settled, queryLog, requestLog, FAVS } from './stand-in.mjs';
 
 const BADGE = '26853171684350625'; // the notifications check, on a timer of its own
 const REELS = '28739385832429456'; // favourites' stories, for the row
@@ -48,7 +48,7 @@ const tiles = () => settled(() => page.evaluate(() => [...document.querySelector
 const playing = (code) => page.waitForFunction((c) => location.pathname === `/p/${c}/` && document.querySelector('#sinsta-reel-player .sr-track'), code);
 
 async function open() {
-  await freshContext(GRID);
+  await freshContext({ ...GRID, ...FAVS }); // favourites' list started: that asks once, whenever it does
   await logIn('111');
   feeds();
   await page.goto(`${ORIGIN}/?variant=following`);

@@ -4,12 +4,15 @@
 // (watchFavourites in api.js). So the list is kept from what those say and
 // the stars set here, per logged-in account, as account id -> { user id:
 // username }. Someone who hasn't posted lately is missing from it until a
-// post or card of theirs comes by. Each account's list is started from a page
-// of Favourites, once (STARTED_KEY: account id -> true).
+// post or card of theirs comes by. Each account's list is started from one
+// long page of Favourites (STARTED_KEY: account id -> { posts } asked for,
+// once it came, or { triedAt } until then; `true` in 2.2.0, whose page was
+// too short to find most favourites: started again).
 //
-// Unlike the seen posts (seen.js), each tab keeps its own copy and saves it
-// whole: a star set in another tab meanwhile can be lost, until a post says
-// so again.
+// Their stories, for the stories row on Favourites, are kept here too.
+//
+// Each tab keeps its own copy, as of when it loaded, and saves only what it
+// heard or set itself, into what is stored by then.
 Object.assign(Sinsta, (() => {
   'use strict';
 
@@ -17,7 +20,9 @@ Object.assign(Sinsta, (() => {
   const STARTED_KEY = 'sinsta-favourites-started';
   const PIN_MS = 2 * 60000;
   const START_DELAY = 3000;
-  const BACKGROUND = { background: true };
+  const START_POSTS = 150; // Instagram gives a first page this long in one request, in about 10 s
+  const START_RETRY = 6 * 3600000;
+  const REELS_TTL = 5 * 60000;
   const storage = typeof browser === 'object' && browser.storage && browser.storage.local;
   const account = () => (document.cookie.match(/(?:^|; )ds_user_id=(\d+)/) || [])[1] || '';
 
@@ -25,24 +30,23 @@ Object.assign(Sinsta, (() => {
   const names = new Set(); // and by username
   const removed = new Set(); // usernames taken out since the page loaded
   let byAccount = null; // null until loaded
-  let started = {}; // accounts whose list a page of Favourites has started
+  const unsaved = []; // [account id, user id, username or null] set since the last save
+  let saving = Promise.resolve();
   let unreadable = false; // storage failed to load: saving would wipe it
-  const heard = []; // [id, username, on] heard before that
+  const heard = []; // [id, username, on] heard before it loaded
   // A star set here outranks what responses already on their way say.
   const pinnedUntil = new Map(); // user id -> ms
   const listeners = [];
   let queued = false;
   let starting = false;
 
+  const read = async (key) => (storage ? (await storage.get(key))[key] : JSON.parse(localStorage.getItem(key) || 'null')) || {};
+  const write = async (key, value) => (storage ? storage.set({ [key]: value }) : localStorage.setItem(key, JSON.stringify(value)));
+
   async function load() {
     let stored = {};
     try {
-      const got = storage ? await storage.get([KEY, STARTED_KEY]) : {
-        [KEY]: JSON.parse(localStorage.getItem(KEY) || 'null'),
-        [STARTED_KEY]: JSON.parse(localStorage.getItem(STARTED_KEY) || 'null'),
-      };
-      stored = got[KEY] || {};
-      started = got[STARTED_KEY] || {};
+      stored = await read(KEY);
     } catch (_) {
       unreadable = true;
     }
@@ -55,27 +59,35 @@ Object.assign(Sinsta, (() => {
     changed();
   }
 
+  // Resolves to whether everything set so far is stored. What isn't is tried
+  // again with the next save.
   function save() {
-    if (unreadable) return;
-    try {
-      if (storage) storage.set({ [KEY]: byAccount, [STARTED_KEY]: started });
-      else {
-        localStorage.setItem(KEY, JSON.stringify(byAccount));
-        localStorage.setItem(STARTED_KEY, JSON.stringify(started));
+    saving = saving.then(async () => {
+      if (unreadable) return false;
+      if (!unsaved.length) return true;
+      try {
+        const stored = await read(KEY);
+        const n = unsaved.length;
+        for (const [me, id, username] of unsaved.slice(0, n)) {
+          const list = stored[me] || (stored[me] = {});
+          if (username === null) delete list[id];
+          else list[id] = username;
+        }
+        await write(KEY, stored);
+        unsaved.splice(0, n);
+        return true;
+      } catch (_) {
+        return false;
       }
-    } catch (_) {}
+    });
+    return saving;
   }
 
-  // What a home feed's post (`from` its variant) or a profile card said
-  // about an account.
-  function hear(id, username, on, from) {
+  // What a home feed's post or a profile card said about an account.
+  function hear(id, username, on) {
     if (!byAccount) {
-      heard.push([id, username, on, from]);
+      heard.push([id, username, on]);
       return;
-    }
-    if (from === 'favorites' && account() && !started[account()]) {
-      started[account()] = true;
-      changed();
     }
     if ((pinnedUntil.get(id) || 0) > Date.now()) return;
     set(id, username, on);
@@ -93,6 +105,7 @@ Object.assign(Sinsta, (() => {
     const was = mine[id];
     if (on ? was === username : was === undefined) return;
     byAccount[me] = mine;
+    unsaved.push([me, id, on ? username : null]);
     if (on) {
       if (was !== undefined) names.delete(was); // renamed
       mine[id] = username;
@@ -119,22 +132,54 @@ Object.assign(Sinsta, (() => {
     });
   }
 
-  // An account whose list was never started: one page of Favourites, asked
-  // for in the background a little after Following or Favourites opens
-  // (Favourites may load that page itself meanwhile), once a page load
-  // whatever the answer, and not once Instagram has pushed back. Its posts
-  // mark the list started (hear), favourites or not.
+  // An account whose list was never started: one long page of Favourites,
+  // asked for in the background a little after Following or Favourites opens,
+  // at most once a page load, and not once Instagram has pushed back. The try
+  // is noted before asking, so that a page that fails, or is left before it
+  // came, isn't asked for again at every load.
   function start() {
-    if (starting || !byAccount || !account() || started[account()]) return;
+    if (starting || !byAccount || unreadable || !account()) return;
     starting = true;
     setTimeout(async () => {
       const me = account();
-      if (!me || started[me] || !Sinsta.allowBackground(1)) return;
-      const got = await Sinsta.feedPage('favorites', null, 12, BACKGROUND);
-      if (!got || started[me]) return;
-      started[me] = true; // no posts: started all the same
-      changed();
+      if (!me || !Sinsta.allowBackground(1)) return;
+      // Read again each time: another tab may have started it.
+      const note = async (value) => write(STARTED_KEY, { ...await read(STARTED_KEY), [me]: value });
+      try {
+        const was = (await read(STARTED_KEY))[me] || {};
+        if (was.posts >= START_POSTS || Date.now() - (was.triedAt || 0) < START_RETRY) return;
+        await note({ triedAt: Date.now() });
+        // Its posts say who is a favourite (hear); none, and it's started all
+        // the same.
+        let sent = false;
+        const got = await Sinsta.feedPage('favorites', null, START_POSTS, { background: true, onSend: () => { sent = true; } });
+        if (!sent) await note(was); // no try after all (too busy, say)
+        else if (got && account() === me && await save()) await note({ posts: START_POSTS });
+      } catch (_) {} // storage failed: not asked for, as it couldn't be noted
     }, START_DELAY);
+  }
+
+  // Instagram's stories tray is ranked and cut off at 120 accounts, so it can
+  // miss favourites entirely. Ask for every favourite's stories directly: all
+  // of them every REELS_TTL, and in between only those of favourites heard of
+  // since; none once Instagram has pushed back (the row falls back to the
+  // tray). Resolves to whether it asked.
+  let reels = null; // null until they first came
+  let reelsAt = 0;
+  let reelsBusy = false;
+  let asked = new Set(); // user ids
+  async function loadReels() {
+    if (!byAccount || reelsBusy) return false;
+    const all = Date.now() - reelsAt >= REELS_TTL;
+    const want = [...ids].filter((id) => all || !asked.has(id));
+    if (!want.length || Sinsta.heldBack()) return false;
+    reelsBusy = true;
+    const got = await Sinsta.fetchReels(want);
+    reelsBusy = false;
+    if (all) reelsAt = Date.now();
+    asked = new Set(all ? want : [...asked, ...want]); // failed or not: not again before REELS_TTL
+    if (got) reels = all ? got : [...(reels || []), ...got];
+    return true;
   }
 
   load();
@@ -146,6 +191,8 @@ Object.assign(Sinsta, (() => {
       removed,
       set,
       start,
+      reels: () => reels || [],
+      loadReels,
       // Called after each run of changes; and soon, if the list is loaded
       // already.
       onChange(fn) {
