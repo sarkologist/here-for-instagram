@@ -38,7 +38,8 @@ Sinsta.newer = (surface) => {
       if (!on) return [];
       const span = document.createElement('span');
       span.className = 'sf-new';
-      span.textContent = 'New';
+      span.setAttribute('role', 'img');
+      span.setAttribute('aria-label', 'New');
       return [span];
     },
     show(newer) {
