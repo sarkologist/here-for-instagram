@@ -450,15 +450,15 @@
     return Math.ceil(width / cols()) + 'px';
   }
 
+  // On a tile or list post while it shows a video (in Reels all do).
+  const videoMark = (it) => (cur !== 'reels' && it.slides.some((s) => s.isVideo) ? [el('span', { className: 'sf-badge', hidden: !it.slides[0].isVideo }, icon(PLAY))] : []);
+
   function tile(it) {
     const a = el('a', { className: 'sf-tile', href: link(it) });
     a.dataset.pk = it.pk;
     a.style.aspectRatio = String(shape(it));
     a.append(trackOf(it, picture(it.slides[0], tileWidth())));
-    if (cur !== 'reels' && it.slides.some((s) => s.isVideo)) {
-      a.append(el('span', { className: 'sf-badge', hidden: !it.slides[0].isVideo }, icon(PLAY)));
-    }
-    a.append(...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
+    a.append(...videoMark(it), ...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
     syncSeen(a, it);
     if (it.slides.length > 1) a.append(dotsOf(it));
     const likes = el('span', { className: 'sf-tlikes' });
@@ -523,7 +523,7 @@
     }
     art.querySelector('.sf-track').append(el('div', { className: 'sf-over' }, head, foot));
     if (it.slides.length > 1) art.append(dotsOf(it));
-    art.append(...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
+    art.append(...videoMark(it), ...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
     oneList.side(art, it);
     syncSeen(art, it);
     syncPost(art, it);
@@ -620,9 +620,9 @@
     }
     if (!it || i === slideOf(node)) return;
     node.dataset.slide = i;
+    const badge = node.querySelector('.sf-badge');
+    if (badge) badge.hidden = !it.slides[i].isVideo;
     if (node.classList.contains('sf-tile')) {
-      const badge = node.querySelector('.sf-badge');
-      if (badge) badge.hidden = !it.slides[i].isVideo;
       if (previewTile === node) {
         stopPreview();
         startPreview(node);

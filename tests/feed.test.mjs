@@ -609,6 +609,42 @@ test('Grid: a tile counts as seen once scrolled past, or once the pointer rests 
   await page.waitForFunction(() => document.querySelector('.sf-tile[href="/p/Cg23/"] .sf-mark').hasAttribute('data-on'), null, { timeout: 3000 });
 });
 
+test('A video has a play mark, hovered or not, in the grid and the list; a carousel while it shows one', async () => {
+  for (const storage of [GRID, LIST]) {
+    await freshContext(storage);
+    await logIn('111');
+    const mixed = media('Cmixed', 'carol', { ago: 20, slides: 2 });
+    Object.assign(mixed.carousel_media[1], { media_type: 2, video_versions: [{ url: `${ORIGIN}/test/vid/Cmixed.mp4` }] });
+    const clip = media('Cclip', 'alice', { ago: 10, video: true });
+    const pic = media('Cpic', 'alice', { ago: 30 });
+    accounts['111'].feeds.following = [clip, mixed, pic];
+    await page.goto(`${ORIGIN}/?variant=following`);
+    await settled(() => page.evaluate(() => document.querySelectorAll('#sinsta-surface [data-pk]').length));
+    // Whether it shows, and is clear of the seen mark.
+    const mark = (m) => page.evaluate((pk) => {
+      const node = document.querySelector(`#sinsta-surface [data-pk="${pk}"]`);
+      const badge = node.querySelector('.sf-badge');
+      if (!badge || !badge.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      return badge.getBoundingClientRect().left >= node.querySelector('.sf-mark').getBoundingClientRect().right;
+    }, m.pk);
+    await page.mouse.move(0, 0);
+    assert.deepEqual([await mark(clip), await mark(mixed), await mark(pic)], [true, false, false], storage === GRID ? 'grid' : 'list');
+    await page.hover(`#sinsta-surface [data-pk="${clip.pk}"]`);
+    await page.waitForSelector(`[data-pk="${clip.pk}"] .sr-preview.sr-on`);
+    assert.equal(await mark(clip), true, 'while it plays');
+    // The carousel, swiped to its video and back.
+    await page.mouse.move(0, 0);
+    for (const i of [1, 0]) {
+      await page.evaluate(([pk, n]) => {
+        const t = document.querySelector(`#sinsta-surface [data-pk="${pk}"] .sf-track`);
+        t.scrollLeft = n * t.clientWidth;
+      }, [mixed.pk, i]);
+      await page.waitForFunction(([pk, n]) => document.querySelector(`#sinsta-surface [data-pk="${pk}"]`).dataset.slide === String(n), [mixed.pk, i]);
+      assert.equal(await mark(mixed), i === 1);
+    }
+  }
+});
+
 test('List: name, buttons and caption appear only while hovered', async () => {
   await open('following', LIST);
   await posts();
