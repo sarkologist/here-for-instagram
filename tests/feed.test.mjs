@@ -505,6 +505,19 @@ test('Grid: video tiles on screen are made ready once every picture on screen is
   assert.equal(await page.evaluate(() => document.querySelectorAll('.sf-tile[href="/reel/Calice2/"] .sr-preview').length), 1);
 });
 
+test('Grid: a video made ready that failed to load is asked for again on hover', async () => {
+  const { g, go } = await heldGrid();
+  let failed = 0;
+  await page.route('**/test/vid/**', (route) => (failed++ ? route.fallback() : route.abort()));
+  const failure = page.waitForEvent('requestfailed', (r) => r.url().includes('/test/vid/'));
+  go();
+  await failure;
+  await page.waitForTimeout(300);
+  assert.deepEqual(g.vids, []);
+  await page.hover('.sf-tile[href="/reel/Calice2/"]');
+  await page.waitForSelector('.sf-tile[href="/reel/Calice2/"] .sr-preview.sr-on', { timeout: 3000 });
+});
+
 test('Grid: at most four videos are made ready at a time, and the view moving gives up one still loading', async () => {
   const clips = Array.from({ length: 9 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
   const { g, go } = await heldGrid(clips);
