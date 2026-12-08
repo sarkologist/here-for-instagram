@@ -479,10 +479,15 @@ async function heldGrid(feed, storage = GRID) {
   return { g, go };
 }
 // For page.evaluate, before any video is made: their shadow roots open, to see
-// into (shadowVideo in page.js closes them).
+// into (shadowVideo in page.js closes them). While window.__held, none hears
+// that it can play through.
 const openShadows = () => {
   const attach = Element.prototype.attachShadow;
-  Element.prototype.attachShadow = function (init) { return attach.call(this, { ...init, mode: 'open' }); };
+  Element.prototype.attachShadow = function (init) {
+    const shadow = attach.call(this, { ...init, mode: 'open' });
+    shadow.addEventListener('canplaythrough', (e) => window.__held && e.stopImmediatePropagation(), true);
+    return shadow;
+  };
 };
 const madeAhead = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile')]
   .filter((t) => t.querySelector('.sr-preview:not(.sr-on)')).map((t) => t.getAttribute('href')));
@@ -613,13 +618,11 @@ test('Grid: a hovered video shows once it can play on without a stop, or after a
     const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState').get;
     window.__held = true;
     Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { configurable: true, get() { return Math.min(real.call(this), window.__held ? 3 : 4); } });
-    addEventListener('canplaythrough', (e) => window.__held && e.stopImmediatePropagation(), true);
   });
   go();
   const tile = '#sinsta-surface .sf-tile[href="/reel/Cclip/"]';
   const made = () => page.waitForFunction((s) => document.querySelector(`${s} .sr-preview:not(.sr-on)`)?.shadowRoot.firstChild.readyState === 3, tile);
   await made();
-  await page.waitForTimeout(300); // (its own canplaythrough is past)
   await page.hover(tile);
   await page.waitForTimeout(600);
   assert.equal(await page.$(`${tile} .sr-preview.sr-on`), null, 'the photo stays');
@@ -632,17 +635,18 @@ test('Grid: a hovered video shows once it can play on without a stop, or after a
   await page.evaluate(() => { window.__held = true; });
   await page.hover('#sinsta-surface .sf-tile[href="/p/Cpic/"]');
   await made();
-  await page.waitForTimeout(300);
   await page.hover(tile);
   await page.waitForTimeout(600);
   assert.equal(await page.$(`${tile} .sr-preview.sr-on`), null);
   await page.waitForSelector(`${tile} .sr-preview.sr-on`, { timeout: 3000 });
 });
 
-test('Grid: the video the pointer heads for loads on, one at a time', async () => {
+test('Grid: the video the pointer heads for loads on, one at a time, and none under the player', async () => {
   const clips = Array.from({ length: 24 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
   const { go } = await heldGrid(clips, SIX);
   await page.evaluate(openShadows);
+  // Each is as if only its first frames were in.
+  await page.evaluate(() => Object.defineProperty(HTMLMediaElement.prototype, 'buffered', { configurable: true, get: () => ({ length: 1, start: () => 0, end: () => 0.1 }) }));
   const row = await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile')].map((a) => ({ href: a.getAttribute('href'), r: a.getBoundingClientRect() }))
     .sort((s, t) => s.r.top - t.r.top || s.r.left - t.r.left).slice(0, 6).map(({ href, r }) => ({ href, x: r.left + r.width / 2, y: r.top + r.height / 2 })));
   const [left, mid, right] = row.slice(1, 4);
@@ -652,10 +656,24 @@ test('Grid: the video the pointer heads for loads on, one at a time', async () =
     .filter((a) => !a.matches(':hover') && a.querySelector('.sr-preview')?.shadowRoot.firstChild.preload === 'auto').map((a) => a.getAttribute('href')));
   await page.waitForFunction((hrefs) => hrefs.every((h) => document.querySelector(`#sinsta-surface .sf-tile[href="${h}"] .sr-preview`)?.shadowRoot.firstChild.readyState >= 2), [left.href, right.href]);
   assert.deepEqual(await loadsOn(), [], 'none while the pointer rests');
+  await page.waitForSelector(`#sinsta-surface .sf-tile[href="${mid.href}"] .sr-on`);
+  await page.waitForTimeout(400); // (those near it are in)
   await page.mouse.move(mid.x + 14, mid.y);
   assert.deepEqual(await loadsOn(), [right.href]);
-  await page.mouse.move(mid.x - 14, mid.y);
-  assert.ok((await loadsOn()).includes(left.href));
+  // To and fro near the middle: the same one goes on.
+  for (const d of [-14, 14, -14, 14, -14]) await page.mouse.move(mid.x + d, mid.y);
+  assert.deepEqual(await loadsOn(), [right.href]);
+  // Well on the way to another: that one, and the one before is given up.
+  await page.mouse.move(mid.x - 60, mid.y);
+  assert.deepEqual(await loadsOn(), [left.href]);
+  // None under the player.
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForSelector('#sinsta-reel-player .sr-video');
+  await page.waitForFunction(() => [...document.querySelectorAll('#sinsta-surface .sr-preview')].every((h) => h.shadowRoot.firstChild.preload !== 'auto'), null, { timeout: 2000 });
+  await page.mouse.move(mid.x + 20, mid.y);
+  await page.waitForTimeout(300);
+  assert.deepEqual(await loadsOn(), []);
 });
 
 test('Grid: a tile previews the smallest video sharp enough for it; the player plays the full one', async () => {

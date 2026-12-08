@@ -210,8 +210,7 @@
   const header = el('div', { className: 'sf-header' });
   const content = el('div', { className: 'sf-content' });
   // The tiles on screen, their videos made ahead (see videosAhead).
-  const ahead = videosAhead(() => {
-    if (!active || covered() || document.hidden || (previewTile && previewTile.querySelector('.sr-preview:not(.sr-on)'))) return null; // (nothing beside a video awaited)
+  const ahead = videosAhead(() => active && !covered() && !document.hidden && !(previewTile && previewTile.querySelector('.sr-preview:not(.sr-on)')), () => { // (nothing beside a video awaited)
     const box = viewBox();
     const on = [...content.querySelectorAll('.sf-tile')].filter((a) => a !== previewTile && a.getBoundingClientRect().bottom > box.top && a.getBoundingClientRect().top < box.bottom);
     const spots = on.map((a) => ({ key: a, cell: a.querySelector('.sf-track').children[slideOf(a)], src: tileVideo(itemOf(a)?.slides[slideOf(a)]) }));

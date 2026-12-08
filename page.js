@@ -344,20 +344,25 @@ Object.assign(Sinsta, (() => {
   // moves first; at most MAX, nearest the pointer first. Once there are MAX,
   // the farthest gives way to any of the NEAR nearest the pointer not made
   // yet, so they follow it (fewer than MAX, so that one isn't given up and
-  // made again at each small move). `spots()`: the posts on screen,
-  // [{ key, cell, src }], or null while a picture is loading or nothing
-  // should (the one loading then given up). take(): a spot's video, if made
+  // made again at each small move). `may()`: whether
+  // anything should load. `spots()`: the posts on screen, [{ key, cell, src }],
+  // or null while a picture is loading. While neither, what is loading is
+  // given up. take(): a spot's video, if made
   // and not failed, its own from then on. moved(): the view moved. clear():
   // it was drawn afresh.
   // The one the pointer is heading for loads on, so that it plays without
   // waiting (see playOnceReady). That is all of its file, as Firefox can't be
-  // told to stop, so one at a time: the one before, if not all in, is given up.
-  function videosAhead(spots, { STILL_MS = 150, MAX = 8, NEAR = 4, HEADING_PX = 10 } = {}) {
+  // told to stop, so one at a time: the one before, if not all in, is given up,
+  // but only for one less than half as far, so that a pointer moving to and fro
+  // doesn't load them over and over.
+  function videosAhead(may, spots, { STILL_MS = 150, MAX = 8, NEAR = 4, HEADING_PX = 10 } = {}) {
     const made = new Map(); // key -> <video>, hosted in its cell
     let loading = null;
     let timer = 0;
     let at = { x: innerWidth / 2, y: innerHeight / 2 };
     let next = null; // the one loading on
+    let held = true; // nothing should load, as of the last step
+    const allIn = (v) => v.buffered.length > 0 && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.1;
     let from = at; // where the pointer was, HEADING_PX ago or more
     addEventListener('pointermove', (e) => {
       at = { x: e.clientX, y: e.clientY };
@@ -369,24 +374,32 @@ Object.assign(Sinsta, (() => {
       from = at;
       if (e.pointerType !== 'touch') loadNext(e.target, dx / moved, dy / moved);
     }, { passive: true, capture: true });
+    const toEdge = (r) => Math.hypot(Math.max(r.left - at.x, 0, at.x - r.right), Math.max(r.top - at.y, 0, at.y - r.bottom));
     // The nearest one made whose middle is within 45° of where the pointer is
     // heading, (dx, dy), and less than its width away.
     function loadNext(over, dx, dy) {
+      if (held || !may()) return;
       let best = null;
+      let now = Infinity; // how far `next` is, if still made
       for (const v of made.values()) {
         const host = hostOf(v);
-        if (v === loading || v.error || !host.closest('#sinsta-surface')?.contains(over)) continue; // (the player may be over it)
+        if (v === loading || v.error || !host.closest('#sinsta-surface')?.contains(over)) continue; // (a layer may be over it)
         const r = host.getBoundingClientRect();
+        const d = toEdge(r);
+        if (v === next) now = d;
         const x = r.left + r.width / 2 - at.x;
         const y = r.top + r.height / 2 - at.y;
-        const d = Math.hypot(Math.max(r.left - at.x, 0, at.x - r.right), Math.max(r.top - at.y, 0, at.y - r.bottom));
         if (d < r.width && x * dx + y * dy > Math.hypot(x, y) * Math.SQRT1_2 && (!best || d < best.d)) best = { v, d };
       }
-      if (!best || best.v === next) return;
-      const was = next;
+      if (!best || best.v === next || allIn(best.v) || (now < Infinity && !allIn(next) && best.d * 2 > now)) return;
+      dropNext();
       next = best.v;
       next.preload = 'auto';
-      giveUp((k, v) => v !== was || (v.buffered.length && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.1));
+    }
+    function dropNext() {
+      const was = next;
+      next = null;
+      if (was) giveUp((k, v) => v !== was || allIn(v));
     }
     document.addEventListener('visibilitychange', () => soon());
     const away = (cell) => {
@@ -406,8 +419,12 @@ Object.assign(Sinsta, (() => {
     };
     function step() {
       timer = 0;
-      const on = spots();
-      if (!on) return giveUp((k, v) => v !== loading && hostOf(v).isConnected);
+      const on = may() && spots();
+      held = !on;
+      if (held) {
+        dropNext();
+        return giveUp((k, v) => v !== loading && hostOf(v).isConnected);
+      }
       const want = new Map(on.filter((s) => s.cell && s.src).map((s) => [s.key, s]));
       giveUp((k, v) => {
         const s = want.get(k);
@@ -437,6 +454,8 @@ Object.assign(Sinsta, (() => {
       timer = setTimeout(step, STILL_MS);
     }
     function moved() {
+      held = true;
+      dropNext();
       giveUp((k, v) => v !== loading);
       soon();
     }
