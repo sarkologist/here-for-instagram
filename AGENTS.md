@@ -2,14 +2,14 @@
 
 ## Checkout
 
-Firefox loads the extension straight from the main checkout (`~/Dropbox/projects/sinstagram`), so whatever is checked out there is what the user tests.
+Firefox loads the extension from the project's test slot, `~/test-slots/sinstagram`, a copy of one commit that nothing done in a checkout reaches (`~/.claude/hooks/test-slot.sh`, from agent-config).
 
 - Do feature work in a worktree under `~/worktrees/sinstagram/`, on a branch cut from `origin/master`.
-- Keep the main checkout on `master`, pulled (`git pull --ff-only`) after every merge.
-- To test a branch in Firefox, check it out in the main checkout on purpose (`git switch --detach <branch>` there, since the branch itself is checked out in its worktree), tell the user which branch is checked out, and run it again after new commits land on the branch, as a detached checkout doesn't follow them. Once the test is done, put it back with `git switch master`.
-- If the main checkout is off `master` and you didn't put it there (detached for someone's test, or with edits you didn't make), leave it and tell the user.
+- Keep the main checkout (`~/Dropbox/projects/sinstagram`) on `master`, pulled (`git pull --ff-only`) after every merge. If it is off `master` or has edits, and you didn't do that, leave it and tell the user.
+- To have the user test a branch, run `bash ~/.claude/hooks/test-slot.sh put` in its worktree, and again after new commits. Tell them to click Reload in `about:debugging#/runtime/this-firefox`, then reload their Instagram tab, and which label they should see in the page's bottom left corner. It refuses while the user is testing another session's branch: ask them.
+- Once they are done, run `bash ~/.claude/hooks/test-slot.sh release`; if they approved the change, only after it has merged.
 
-A Stop hook in the user's own settings (`~/.claude/hooks/sinstagram-stale-checkout.sh`, since `.claude/` is git-excluded here) stops each Claude session in this repository once per stale state, when the main checkout is on an already-merged branch or behind `origin/master` as last fetched, and stays quiet while it has uncommitted changes. It doesn't cover other agents or a deliberate test of an unmerged branch, so the rules above stand in full.
+A Stop hook (`test-slot.sh hook`, in the user's own settings) puts `master` in the slot as it moves on, unless a test is there, and tells the session whose test is there when its branch has moved on or merged. `master` shows no label.
 
 ## Shipping
 
