@@ -32,7 +32,7 @@ Sinsta.list = (surface) => {
     const acts = art.querySelector('.sf-acts');
     acts.className = 'sf-side';
     for (const b of acts.querySelectorAll('[data-act="like"], [data-act="comments"]')) b.append(el('span', { className: 'sf-n' }));
-    acts.prepend(el('a', { className: 'sf-who', href: `/${it.username}/` }, el('img', { src: it.pic || '', alt: it.username, loading: 'lazy' })));
+    acts.prepend(el('a', { className: 'sf-who', href: `/${it.username}/`, ariaLabel: it.username }, el('img', { src: it.pic || '', alt: '', loading: 'lazy' })));
     acts.append(...acts.querySelectorAll('a.sf-act, .st-btn')); // after Save
     // A click between two of them doesn't open the post.
     acts.addEventListener('click', (e) => {

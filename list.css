@@ -41,7 +41,7 @@
 /* A post's buttons, beside the middle of it; smaller in a window too short
    for all of them. */
 .sf-side {
-  --sf-size: clamp(20px, (var(--sf-room) - 68px) / 6.75, 54px);
+  --sf-size: clamp(20px, (var(--sf-room) - 68px) / 7.75, 54px);
   position: absolute;
   top: 50%;
   left: 100%;
@@ -57,6 +57,17 @@
   cursor: default;
 }
 
+/* Only some posts have tagged people: under the others, which stay in place. */
+#sinsta-surface .sf-post > .sf-side .st-btn {
+  position: absolute;
+  top: calc(100% + var(--sf-size) * 0.26);
+}
+
+#sinsta-surface .sf-post > .sf-side .sf-who {
+  color: inherit;
+}
+
+/* (A circle of its own while there is no picture.) */
 .sf-who img {
   display: block;
   width: calc(var(--sf-size) * 0.84);

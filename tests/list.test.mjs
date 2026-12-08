@@ -111,18 +111,22 @@ test('List: beside a post are its author and buttons, with its likes and comment
     feed[0].comment_count = 6216;
     feed[1].like_and_view_counts_disabled = true;
     feed[1].comment_count = 0;
+    feed[2].usertags = { in: [{ position: [0.5, 0.5], user: { pk: 'u-bob', username: 'bob' } }] };
   });
   await answering();
   const column = (n) => page.evaluate((k) => [...document.querySelectorAll(`.sf-post:nth-child(${k}) .sf-side > :not([hidden])`)].map((b) => [b.title || b.getAttribute('href'), b.textContent]), n);
   assert.deepEqual(await column(1), [['/alice/', ''], ['Like (L)', '36K'], ['Comments (C)', '6,216'], ['Send', ''], ['Save (S)', ''], ['Open post', '']]);
   assert.equal(await page.$('.sf-post .sf-likes'), null);
-  // Each button has its own place, whether or not there is a count.
+  // Each button has its own place on the screen, whether or not there are
+  // counts and tagged people.
   assert.deepEqual((await column(2)).map(([, n]) => n), ['', '', '', '', '', '']);
   const spots = (n) => page.evaluate((k) => {
     const all = [...document.querySelectorAll(`.sf-post:nth-child(${k}) .sf-side > :not([hidden])`)].map((b) => b.getBoundingClientRect().top);
-    return all.map((y) => Math.round(y - all[0]));
+    const photo = document.querySelector(`.sf-post:nth-child(${k}) .sf-media`).getBoundingClientRect().top;
+    return all.map((y) => Math.round(y - photo));
   }, n);
-  assert.deepEqual(await spots(2), await spots(3));
+  assert.equal((await spots(3)).length, 7);
+  assert.deepEqual(await spots(2), (await spots(3)).slice(0, 6));
 
   // A like, and a comment made in the player, count at once.
   await press('ArrowDown', 2);
@@ -138,6 +142,13 @@ test('List: beside a post are its author and buttons, with its likes and comment
   // The picture goes to the profile.
   await page.click('.sf-post:nth-child(3) .sf-who');
   await page.waitForFunction(() => location.pathname === '/alice/');
+});
+
+test('List: an author without a picture has a circle in its place', async () => {
+  await open(1, (feed) => (feed[0].user.profile_pic_url = ''));
+  const [name, text, circle] = await page.$eval('.sf-who', (a) => [a.ariaLabel, getComputedStyle(a.closest('.sf-side')).color, getComputedStyle(a).color]);
+  assert.equal(name, 'alice');
+  assert.equal(circle, text);
 });
 
 test('List: the photo stays clear with the pointer on the buttons, and after a click there', async () => {
@@ -162,24 +173,34 @@ test('List: the photo stays clear with the pointer on the buttons, and after a c
   assert.equal(await page.$('#sinsta-reel-player .sr-photo'), null);
 });
 
-test('List: the collections open beside the buttons, covering none of them', async () => {
+test('List: the collections, and the author\'s profile card, open beside the buttons, covering none of them', async () => {
   // With room on the far side of the photo, and without.
   for (const width of [1280, 700]) {
     await open(3);
     await page.setViewportSize({ width, height: 900 });
     await page.waitForTimeout(300);
-    await page.hover('.sf-post .sf-side .sf-save');
-    await page.waitForSelector('.sf-saveto .sf-saveto-row');
-    const at = await page.evaluate(() => {
-      const r = (s) => document.querySelector(s).getBoundingClientRect();
-      const [box, side, save] = [r('.sf-saveto'), r('.sf-post .sf-side .sf-act'), r('.sf-post .sf-side .sf-save')];
-      return {
-        clear: box.left >= side.right || box.right <= side.left,
-        near: box.top < save.bottom && box.bottom > save.top && Math.min(Math.abs(box.left - save.right), Math.abs(save.left - box.right)) < 12,
-        inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
-      };
-    });
-    assert.deepEqual(at, { clear: true, near: true, inside: true }, `${width}px`);
+    for (const [from, box, row] of [['.sf-save', '.sf-saveto', ' .sf-saveto-row'], ['.sf-who', '.sinsta-card', '']]) {
+      await page.hover(`.sf-post .sf-side ${from}`);
+      await page.waitForSelector(box + row);
+      await page.waitForTimeout(300); // (the card grows as its posts come)
+      const at = await page.evaluate(([f, b]) => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect();
+        const [over, side, own] = [r(b), r('.sf-post .sf-side .sf-act'), r(`.sf-post .sf-side ${f}`)];
+        return {
+          clear: over.left >= side.right || over.right <= side.left,
+          near: over.top < own.bottom && over.bottom > own.top && Math.min(Math.abs(over.left - side.right), Math.abs(side.left - over.right)) <= 12,
+          inside: over.left >= 0 && over.top >= 0 && over.right <= innerWidth && over.bottom <= innerHeight,
+        };
+      }, [from, box]);
+      assert.deepEqual(at, { clear: true, near: true, inside: true }, `${box}, ${width}px`);
+      // The pointer can cross over to it.
+      const r = await page.locator(box).boundingBox();
+      await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 8 });
+      await page.waitForTimeout(600);
+      assert.ok(await page.$(box), `${box} stays, ${width}px`);
+      await page.mouse.move(5, 890);
+      await page.waitForSelector(box, { state: 'detached' });
+    }
   }
 });
 
