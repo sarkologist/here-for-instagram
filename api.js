@@ -159,9 +159,10 @@ const Sinsta = (() => {
 
   let lastFailure = ''; // why the last request failed, for the console
   // `opts.background`: see Pacing. `opts.text`: the page itself is wanted,
-  // not JSON.
+  // not JSON. `opts.onSend`: called if it does go out.
   async function request(path, init, opts = {}) {
     if (!(await admit(!!opts.background))) return null;
+    if (opts.onSend) opts.onSend();
     const url = location.origin + path;
     const where = path.split('?')[0];
     // Firefox: content.fetch sends the request exactly as the page would;
@@ -336,6 +337,7 @@ const Sinsta = (() => {
       variant,
       ...FEED_FLAGS,
     };
+    const asker = me();
     let res = null;
     for (let n = 0; n < DOC_FEEDS.length && !(n && heldBack()); n++) {
       const i = (feedDoc + n) % DOC_FEEDS.length;
@@ -346,7 +348,7 @@ const Sinsta = (() => {
         for (const e of conn.edges || []) {
           const m = e && e.node && (e.node.media || (e.node.explore_story && e.node.explore_story.media));
           if (!m) continue;
-          for (const u of [m.user, ...(Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])]) noteFavourite(u);
+          for (const u of [m.user, ...(Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])]) noteFavourite(u, asker);
         }
         return conn;
       }
@@ -1123,14 +1125,15 @@ const Sinsta = (() => {
   // says so with every post in the home feeds (each author of a collab post)
   // and on a profile card. Only those are passed on, as other responses may
   // say false by default: to the listeners, as (id, username, on), for
-  // favourites.js to keep a list from.
+  // favourites.js to keep a list from. Not if another account than `asker`,
+  // who asked, has logged in since.
   const favListeners = [];
   const watchFavourites = (fn) => {
     favListeners.push(fn);
   };
-  function noteFavourite(user) {
+  function noteFavourite(user, asker) {
     const fs = user && user.friendship_status;
-    if (!fs || typeof fs.is_feed_favorite !== 'boolean' || !user.username || !(user.pk || user.pk_id || user.id)) return;
+    if (asker !== me() || !fs || typeof fs.is_feed_favorite !== 'boolean' || !user.username || !(user.pk || user.pk_id || user.id)) return;
     const id = idOf(user);
     for (const fn of favListeners) fn(id, user.username, fs.is_feed_favorite);
   }
@@ -1144,6 +1147,7 @@ const Sinsta = (() => {
     // Only profile cards ask, which nobody waits for: background.
     const send = () => gql(DOC_USER_CARD, { userID: String(userId) }, true, { background: true });
     const of = (res) => res && res.data && res.data.xig_user_by_igid_v2;
+    const asker = me();
     let got = of(await send());
     if (!got) {
       cachedTokens = null; // tokens may have rotated: re-read them once
@@ -1151,7 +1155,7 @@ const Sinsta = (() => {
     }
     const u = got && got.user_dict;
     if (!u || !u.username) return null;
-    noteFavourite(u);
+    noteFavourite(u, asker);
     const fs = u.friendship_status || {};
     // Square crops, a little larger than the card shows them.
     const thumb = (cands) => {

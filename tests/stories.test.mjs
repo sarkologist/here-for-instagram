@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, reel, videoReel, highlight, storyViewers, page, freshContext, logIn, settled, requestLog, queryLog, media, FAVS, sendCalls, shareUser, shareGroup } from './stand-in.mjs';
+import { ORIGIN, accounts, reel, videoReel, highlight, storyViewers, page, freshContext, logIn, settled, requestLog, queryLog, media, FAVS, sendCalls, shareUser, shareGroup, newTab } from './stand-in.mjs';
 
 // The usernames in the stories row once it has settled, watched ones marked.
 async function row(view) {
@@ -58,6 +58,14 @@ async function untilStarted() {
   assert.equal((await startNote()).posts, 150);
 }
 
+// The row on Favourites, once `name` is in it.
+async function favRowWith(name) {
+  await page.goto(`${ORIGIN}/?variant=favorites`);
+  await page.waitForSelector(`.sinsta-story[title="${name}"]`, { state: 'attached', timeout: 10000 });
+  return page.evaluate(() => [...document.querySelectorAll('.sinsta-story')].map((a) => a.title));
+}
+const storedFavs = (id = '111') => page.evaluate((k) => JSON.parse(localStorage.getItem('sinsta-favourites-by-account') || '{}')[k] || {}, id);
+
 // A favourite whose only post is further down Favourites than a short page
 // reaches, and whose story Instagram's tray leaves out.
 function farFavourite() {
@@ -82,7 +90,7 @@ test('Favourites list: one never started comes from one long page of Favourites,
   await page.waitForTimeout(4000);
   assert.equal(favPages().length, 1);
   assert.ok(!requestLog.some((r) => r.path.includes('feed_favorites')));
-  assert.deepEqual(await row('favorites'), ['late_fav', 'fav_of_a']);
+  assert.deepEqual(await favRowWith('late_fav'), ['late_fav', 'fav_of_a']);
 });
 
 test('Favourites list: one started by 2.2.0, from a short page, is started again', async () => {
@@ -92,7 +100,7 @@ test('Favourites list: one started by 2.2.0, from a short page, is started again
   accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 })];
   await page.goto(`${ORIGIN}/?variant=following`);
   await untilStarted();
-  assert.deepEqual(await row('favorites'), ['late_fav', 'fav_of_a']);
+  assert.deepEqual(await favRowWith('late_fav'), ['late_fav', 'fav_of_a']);
 });
 
 test('Favourites list: a start that failed is not tried again at the next load', async () => {
@@ -111,14 +119,61 @@ test('Favourites list: a start that failed is not tried again at the next load',
   assert.equal(favPages().length, tried);
 });
 
+test('Favourites list: another tab, open since before it started, keeps what that found', async () => {
+  await freshContext({ ...FAVS, 'sinsta-favourites-started': {} });
+  await logIn('111');
+  farFavourite();
+  await page.goto(`${ORIGIN}/explore/`);
+  await page.waitForTimeout(500);
+  const other = await newTab();
+  await other.goto(`${ORIGIN}/?variant=following`);
+  await untilStarted();
+  await other.close();
+  assert.deepEqual(await storedFavs(), { 3: 'fav_of_a', 6: 'late_fav' });
+  // The older tab hears of carol, and saves.
+  await page.evaluate(() => Sinsta.favourites.set('2', 'carol', true));
+  for (let i = 0; i < 100 && !(await storedFavs())[2]; i++) await page.waitForTimeout(100);
+  assert.deepEqual(await storedFavs(), { 2: 'carol', 3: 'fav_of_a', 6: 'late_fav' });
+});
+
+test('Favourites list: another account logging in while it starts gets none of it', async () => {
+  await freshContext();
+  await logIn('111');
+  farFavourite();
+  accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 })];
+  let answer;
+  accounts['111'].favsGate = new Promise((r) => { answer = r; });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  for (let i = 0; i < 100 && !favPages().length; i++) await page.waitForTimeout(100);
+  assert.equal(favPages().length, 1);
+  await logIn('222');
+  answer();
+  await page.waitForTimeout(1000);
+  assert.deepEqual(await storedFavs('222'), {});
+  assert.equal((await startNote()).posts, undefined);
+});
+
 test('Favourites: one heard of after the row loaded gets its stories at once, and only its own are asked for', async () => {
   await freshContext(FAVS);
   await logIn('111');
   farFavourite();
+  // Its post comes once the row's own request is out.
+  const asked = () => queryLog.filter((q) => q.vars && q.vars.reel_ids_arr).map((q) => q.vars.reel_ids_arr);
   accounts['111'].feeds.favorites = [media('Cf1', 'fav_of_a', { ago: 100 }), media('Cl1', 'late_fav', { ago: 200 })];
-  assert.deepEqual(await row('favorites'), ['late_fav', 'fav_of_a']);
-  const asked = queryLog.filter((q) => q.vars && q.vars.reel_ids_arr).map((q) => q.vars.reel_ids_arr);
-  assert.deepEqual(asked, [['3'], ['6']]);
+  accounts['111'].favsGate = (async () => {
+    for (let i = 0; i < 100 && !asked().length; i++) await new Promise((r) => setTimeout(r, 50));
+  })();
+  assert.deepEqual(await favRowWith('late_fav'), ['late_fav', 'fav_of_a']);
+  assert.deepEqual(asked(), [['3'], ['6']]);
+});
+
+test('Favourites: once Instagram has pushed back, their stories are not asked for again', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  accounts['111'].blocked = true;
+  await page.goto(`${ORIGIN}/?variant=favorites`);
+  await page.waitForTimeout(3000);
+  assert.ok(queryLog.filter((q) => q.vars && q.vars.reel_ids_arr).length <= 1);
 });
 
 test('Favourites list: what the posts in Following say about their authors updates it', async () => {

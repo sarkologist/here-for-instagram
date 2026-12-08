@@ -605,6 +605,8 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
         });
       }
       if (vars.variant && vars.data) {
+        // `favsGate` (a promise, when set) lets Favourites' pages through.
+        if (vars.variant === 'favorites' && acc.favsGate) await acc.favsGate;
         // The feed query ids this session accepts (`feedDocs`; all if unset).
         if (acc.feedDocs && !acc.feedDocs.includes(form.get('doc_id'))) {
           return json({ errors: [{ message: 'execution error', severity: 'CRITICAL' }] });
