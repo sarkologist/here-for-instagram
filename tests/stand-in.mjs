@@ -298,7 +298,12 @@ before(async () => {
 // context's go at once: as the page's go, Playwright lets its requests in
 // flight through itself, also those that have gone on to the context's
 // callback, whose `fulfill` then fails with "Route is already handled!".
-const quiet = () => Promise.all([page, context].map((x) => x && x.unrouteAll({ behavior: 'ignoreErrors' })));
+// Offline first, so that those let through fail instead of reaching Instagram.
+const quiet = async () => {
+  if (!context) return;
+  await context.setOffline(true);
+  await Promise.all([page, context].map((x) => x && x.unrouteAll({ behavior: 'ignoreErrors' })));
+};
 after(async () => {
   await quiet();
   if (browser) await browser.close();
