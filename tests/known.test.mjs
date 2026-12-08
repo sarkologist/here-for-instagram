@@ -64,6 +64,7 @@ test('Profile: back to one whose posts are known, they show under its header whi
   // Instagram's header and tabs are in; its grid isn't.
   await nav('/alice/', await mainOf('/alice/', { grid: false }));
   await shows(12);
+  await page.waitForFunction(() => [...document.querySelectorAll('#sinsta-surface .sf-tile img')].some((i) => i.complete && i.naturalWidth));
   const before = await page.evaluate(() => {
     const s = document.querySelector('#sinsta-surface');
     window.__imgs = [...s.querySelectorAll('.sf-tile img')].filter((i) => i.complete && i.naturalWidth);
