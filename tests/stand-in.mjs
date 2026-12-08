@@ -7,6 +7,7 @@
 
 import { before, after, afterEach } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { firefox } from 'playwright';
@@ -301,19 +302,74 @@ before(async () => {
 const quiet = () => Promise.all([page, context].map((x) => x && x.unrouteAll({ behavior: 'ignoreErrors' })));
 after(async () => {
   await quiet();
+  if (context && installed) await context.close(); // (it has a browser of its own)
   if (browser) await browser.close();
   checkPageErrors("after this file's last test");
 });
 
+// Installs the extension as about:debugging's "Load Temporary Add-on" does,
+// over Firefox's remote debugging protocol: JSON packets, each after its
+// length and a colon.
+async function installAddon(port) {
+  let socket;
+  for (let tries = 40; !socket; tries--) {
+    socket = await new Promise((done, failed) => {
+      const s = connect(port, '127.0.0.1', () => done(s)).on('error', (e) => (tries ? setTimeout(done, 250) : failed(e)));
+    });
+  }
+  let buffer = Buffer.alloc(0);
+  const ask = (packet, answers) => new Promise((done) => {
+    const read = (data) => {
+      buffer = Buffer.concat([buffer, data]);
+      for (let at; (at = buffer.indexOf(':')) > 0 && buffer.length > at + Number(buffer.subarray(0, at));) {
+        const end = at + 1 + Number(buffer.subarray(0, at));
+        const answer = JSON.parse(buffer.subarray(at + 1, end));
+        buffer = buffer.subarray(end);
+        if (answers(answer)) {
+          socket.off('data', read);
+          done(answer);
+        }
+      }
+    };
+    socket.on('data', read);
+    const text = JSON.stringify(packet);
+    socket.write(`${Buffer.byteLength(text)}:${text}`);
+  });
+  const { addonsActor } = await ask({ to: 'root', type: 'getRoot' }, (a) => a.addonsActor);
+  const got = await ask({ to: addonsActor, type: 'installTemporaryAddon', addonPath: ROOT }, (a) => a.from === addonsActor);
+  socket.end();
+  if (!got.addon) throw new Error(`the extension didn't install: ${JSON.stringify(got)}`);
+}
+
+const freePort = () => new Promise((done) => {
+  const s = createServer().listen(0, '127.0.0.1', () => {
+    const { port } = s.address();
+    s.close(() => done(port));
+  });
+});
+
 // A new browser profile. `storage`: localStorage to start with (the
 // extension's own storage falls back to it outside an extension).
-export async function freshContext(storage = {}) {
+// `asInstalled`: with the extension installed, rather than its scripts and
+// styles put in the page: they run apart from the page's own, with the
+// extension's storage (so `storage` doesn't reach them).
+let installed = false;
+export async function freshContext(storage = {}, { asInstalled = false } = {}) {
   if (context) {
     await quiet();
     await context.close();
   }
   reset();
-  context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  installed = asInstalled;
+  const viewport = { width: 1280, height: 900 };
+  if (installed) {
+    const port = await freePort();
+    context = await firefox.launchPersistentContext('', {
+      viewport, args: ['-start-debugger-server', String(port)],
+      firefoxUserPrefs: { 'devtools.debugger.remote-enabled': true, 'devtools.debugger.prompt-connection': false, 'devtools.chrome.enabled': true },
+    });
+    await installAddon(port);
+  } else context = await browser.newContext({ viewport });
   await context.addInitScript((s) => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
@@ -334,6 +390,7 @@ export async function freshContext(storage = {}) {
     const profile = path.match(/^\/([\w.]+)\/((?:reels|reposts|tagged)\/)?$/);
     if (profile && PROFILES[profile[1]]) return route.fulfill({ contentType: 'text/html', body: PROFILE(PROFILES[profile[1]], profile[1], profile[2] || '', (acc && acc.highlights && acc.highlights[profile[1]]) || []) });
     const ext = path.match(/^\/test\/ext\/([\w.]+)$/);
+    if (ext && installed) return route.fulfill({ body: '' });
     if (ext) return route.fulfill({ contentType: ext[1].endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(join(ROOT, ext[1])) });
     // Every video is the same 4 seconds (VP9: Playwright's Firefox has no H.264).
     if (path.startsWith('/test/vid/')) return route.fulfill({ contentType: 'video/webm', body: readFileSync(VIDEO) });
