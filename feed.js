@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, videosAhead, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, playOnceReady, videosAhead, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
     likeMedia, sendButton, tagButton, toggleTags,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -1023,7 +1023,7 @@
     previews.set(host, v);
     v.addEventListener('playing', () => (host.classList.add('sr-on'), ahead.soon()), { once: true }); // (those near it, held back meanwhile)
     if (host.parentNode !== cell) cell.append(host);
-    v.play().catch(() => {});
+    playOnceReady(v, () => previewTile === a && cell.contains(host));
   }
 
   content.addEventListener('pointerover', (e) => {
