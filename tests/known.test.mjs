@@ -195,6 +195,35 @@ test('Reopening the tab: Following\'s last posts show before its feed answers; a
   assert.deepEqual(await newOnes(), ['Cnew']);
 });
 
+test('Reopening the tab: a stored post\'s video plays from the address that just came, its picture kept', async () => {
+  await start(ONE);
+  const clip = media('Cclip', 'alice', { ago: 50, video: true });
+  accounts['111'].feeds.following.unshift(clip);
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await codesSoon(['Cclip', 'Calice1', 'Ccarol1', 'Calice2']);
+  await stored();
+  // The stored address has run out since.
+  const [was] = clip.video_versions;
+  clip.video_versions = [{ ...was, url: was.url.replace('Cclip', 'Cclip-again') }];
+  await page.route('**/test/vid/Cclip.mp4', (route) => route.fulfill({ status: 403, body: '' }));
+  const asked = [];
+  page.on('request', (r) => r.url().includes('/test/vid/') && asked.push(r.url().split('/').pop()));
+  const gate = await holdFeeds();
+  await page.reload();
+  const tile = '#sinsta-surface .sf-tile[href="/reel/Cclip/"]';
+  await page.waitForFunction((s) => document.querySelector(`${s} .sf-cell > img`)?.naturalWidth, tile);
+  await page.evaluate((s) => { window.__img = document.querySelector(`${s} .sf-cell > img`); }, tile);
+  const came = page.waitForResponse((r) => /graphql/.test(r.url()) && /variant/.test(r.request().postData() || ''));
+  gate.open();
+  await came;
+  await page.waitForTimeout(300);
+  await page.mouse.move(0, 0);
+  await page.hover(tile);
+  await page.waitForSelector(`${tile} .sr-preview.sr-on`, { timeout: 3000 });
+  assert.ok(asked.includes('Cclip-again.mp4'), asked.join());
+  assert.equal(await page.evaluate(() => window.__img.isConnected), true, 'its picture kept');
+});
+
 test('Reopening the tab after scrolling: the newer post goes above, the reader\'s place kept, and a pill takes them there', async () => {
   await openFollowing(ONE);
   await stored();

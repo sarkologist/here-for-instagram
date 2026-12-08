@@ -1166,8 +1166,7 @@
     if (timed) f.newer = new Set(news.filter((it) => (it.takenAt || 0) > latest).map((it) => it.pk));
     if (timed && view !== cur) f.scroll = 0; // (its order changed while away)
     if (f.stored) {
-      const keep = (it, was) => Object.assign(was, { ...it, slides: was.slides, thumbs: was.thumbs, video: was.video });
-      page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? keep(it, old.get(it.pk)) : it)) };
+      page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? Sinsta.stored.renew(old.get(it.pk), it) : it)) };
       if (!RANKED.has(view)) Object.assign(f, { items: [], known: new Set() });
       f.stored = false;
     }

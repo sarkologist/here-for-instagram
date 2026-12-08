@@ -71,6 +71,19 @@
       const page = pages[view];
       return usable(page) ? JSON.parse(JSON.stringify(page.items)) : null;
     },
+    // A stored post, `was`, come again as `it`: all of it new but its
+    // pictures, which are showing. Its videos' addresses are the new ones, as
+    // the stored ones may have run out.
+    renew(was, it) {
+      const { slides, thumbs } = was;
+      if (slides.length === it.slides.length) {
+        slides.forEach((s, i) => {
+          const { video, videos } = it.slides[i];
+          if (video) Object.assign(s, { video, videos });
+        });
+      }
+      return Object.assign(was, { ...it, slides, thumbs, video: slides[0].video });
+    },
     // The view's first page just came.
     put(view, items) {
       if (!key || !VIEWS.test(view) || !items.length) return;
