@@ -79,7 +79,7 @@
       if (slides.length === it.slides.length) {
         slides.forEach((s, i) => {
           const { video, videos } = it.slides[i];
-          if (video) Object.assign(s, { video, videos });
+          if (video && s.isVideo) Object.assign(s, { video, videos });
         });
       }
       return Object.assign(was, { ...it, slides, thumbs, video: slides[0].video });

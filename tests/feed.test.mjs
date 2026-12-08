@@ -518,6 +518,30 @@ test('Grid: a video made ready that failed to load is asked for again on hover',
   await page.waitForSelector('.sf-tile[href="/reel/Calice2/"] .sr-preview.sr-on', { timeout: 3000 });
 });
 
+test('Player: a video that failed in the list, or on its tile, is asked for again', async () => {
+  for (const [storage, node] of [[LIST, '.sf-post .sf-media'], [GRID, '.sf-tile']]) {
+    await freshContext(storage);
+    await logIn('111');
+    accounts['111'].feeds.following = [media('Cclip', 'alice', { video: true })];
+    let working = false;
+    let asked = 0;
+    await page.route('**/test/vid/**', (route) => {
+      asked++;
+      return working ? route.fallback() : route.abort();
+    });
+    await page.goto(`${ORIGIN}/?variant=following`);
+    await page.hover(node);
+    while (!asked) await page.waitForTimeout(50);
+    await page.waitForTimeout(700);
+    working = true;
+    const before = asked;
+    await page.click(node);
+    await page.waitForSelector('#sinsta-reel-player .sr-video');
+    for (let i = 0; i < 40 && asked === before; i++) await page.waitForTimeout(50);
+    assert.ok(asked > before, node);
+  }
+});
+
 test('Grid: at most four videos are made ready at a time, and the view moving gives up one still loading', async () => {
   const clips = Array.from({ length: 9 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
   const { g, go } = await heldGrid(clips);
