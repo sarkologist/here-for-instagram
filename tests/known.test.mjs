@@ -277,6 +277,11 @@ test('Reopening the tab after scrolling: the newer post goes above, the reader\'
   assert.ok(Math.abs(await top() - before) <= 2, 'kept in place');
   // A pill counts the newer posts above, and takes the reader there.
   assert.equal(await page.textContent('#sinsta-surface .sf-newer button'), '1 newer ↑');
+  // It is over the marks on the posts that scroll under it.
+  assert.ok(await page.evaluate(() => {
+    const z = (s) => Number(getComputedStyle(document.querySelector(`#sinsta-surface ${s}`)).zIndex);
+    return z('.sf-newer') > z('.sf-mark');
+  }));
   assert.deepEqual(await newOnes(), ['Cnew']);
   await page.click('#sinsta-surface .sf-newer button');
   await page.waitForFunction(() => document.querySelector('#sinsta-surface').scrollTop === 0);

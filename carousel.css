@@ -1,5 +1,6 @@
 /* A post's carousel, in the list, the grid and the player (trackOf in
-   feed.js): its track of photos, what lies over them, and its dots. */
+   feed.js): its track of photos, what lies over them, its dots, and the mark
+   on a video. */
 
 /* A post's photos side by side, scrolled sideways natively, with momentum,
    coming to rest on a photo. Its edges hold rather than go back a page. */
@@ -96,4 +97,41 @@
 .sf-dots i.sf-on,
 .sr-dots i.sr-on {
   background: #fff;
+}
+
+/* On a video, always showing, top right of a post or tile: a play mark, on a
+   dark disc, so that it shows on a light picture too. The seen mark goes
+   beside it. */
+.sf-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  pointer-events: none;
+}
+
+.sf-badge[hidden] {
+  display: none;
+}
+
+.sf-badge svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+:is(.sf-post, .sf-tile):has(> .sf-badge:not([hidden])) .sf-mark {
+  right: 38px;
+}
+
+.sf-post:has(> .sf-badge:not([hidden])) .sf-head {
+  padding-right: 74px;
 }
