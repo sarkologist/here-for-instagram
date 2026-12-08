@@ -1515,6 +1515,41 @@ test('Player: a photo post\'s song plays its part on a loop, with the sound cont
   assert.deepEqual(songLookups.sort(), [tune.pk, quiet.pk].sort());
 });
 
+test('Carousels: the dots are on a dark pill; on the narrowest tile, twenty shrink to fit in it', async () => {
+  const pill = (sel) => page.evaluate((s) => {
+    const d = document.querySelector(s);
+    const r = d.getBoundingClientRect();
+    const box = d.parentElement.getBoundingClientRect();
+    const dots = [...d.children].map((i) => i.getBoundingClientRect());
+    return {
+      dark: /^rgba\(0, 0, 0, 0\.[4-9]/.test(getComputedStyle(d).backgroundColor),
+      centred: Math.abs((r.left + r.right) / 2 - (box.left + box.right) / 2) < 1,
+      inTile: r.left >= box.left && r.right <= box.right,
+      inPill: dots.every((i) => i.left >= r.left && i.right <= r.right && i.top >= r.top && i.bottom <= r.bottom),
+      apart: dots.every((i, k) => !k || i.left - dots[k - 1].right > 1),
+      size: dots[0].width,
+      round: dots.every((i) => Math.abs(i.width - i.height) < 0.1),
+    };
+  }, sel);
+  const fine = { dark: true, centred: true, inTile: true, inPill: true, apart: true, round: true };
+  await freshContext({ 'sinsta-surface': { layout: 'grid', cols: { following: 8 } } });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cmany', 'alice', { slides: 20 }), media('Cfew', 'carol', { ago: 4000, slides: 3 })];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('.sf-tile[href="/p/Cfew/"] .sf-dots');
+  const { size: many, ...manyRest } = await pill('.sf-tile[href="/p/Cmany/"] .sf-dots');
+  assert.deepEqual(manyRest, fine);
+  assert.ok(many > 2 && many < 6, `shrunk, to ${many}px`);
+  const { size: few, ...fewRest } = await pill('.sf-tile[href="/p/Cfew/"] .sf-dots');
+  assert.deepEqual(fewRest, fine);
+  assert.ok(Math.abs(few - 6) < 0.1, `${few}px`);
+  await page.click('.sf-tile[href="/p/Cmany/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-dots i');
+  const { size, ...rest } = await pill('#sinsta-reel-player .sr-dots');
+  assert.deepEqual(rest, fine);
+  assert.ok(Math.abs(size - 6) < 0.1, `${size}px`);
+});
+
 test('Carousels: dots along the bottom without hovering; a sideways swipe scrolls through the photos', async () => {
   const src = (sel) => page.evaluate((s) => document.querySelector(s).currentSrc || document.querySelector(s).src, sel);
   const at = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].findIndex((d) => d.classList.contains('sf-on')), sel);

@@ -2321,30 +2321,6 @@ html[data-sinsta-surface] {
   object-fit: contain;
 }
 
-/* A carousel's dots. */
-.sr-dots {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 14px;
-  z-index: 2;
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  pointer-events: none;
-}
-
-.sr-dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.45);
-}
-
-.sr-dots i.sr-on {
-  background: #fff;
-}
-
 /* Beside the post: its author, caption and comments, as tall as the post.
    A faint tint of the backdrop rather than a box. */
 .sr-comments {
@@ -2570,7 +2546,7 @@ html[data-sinsta-surface] {
 
 /* A carousel's dots go above a video slide's seekbar. */
 .sr-stage:has(.sinsta-seekrow:not([hidden])) .sr-dots {
-  bottom: 48px;
+  bottom: 44px;
 }
 
 .sinsta-seek {

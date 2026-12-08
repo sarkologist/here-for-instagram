@@ -33,19 +33,30 @@
   pointer-events: none;
 }
 
-/* A carousel's dots, always showing, along the bottom of a post or tile.
-   The name, likes and caption, while showing, go above them. */
-.sf-dots {
+/* A carousel's dots (.sr-dots in the player), always showing, along the bottom
+   of a post or tile, on a dark pill so that they, and which one is lit, show
+   on a light photo too. The name, likes and caption, while showing, go above
+   them. */
+.sf-dots,
+.sr-dots {
   position: absolute;
-  bottom: 8px;
-  left: 6px;
-  right: 6px;
+  bottom: 4px;
+  left: 50%;
   z-index: 3;
   display: flex;
-  justify-content: center;
-  gap: 4px;
-  overflow: hidden;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  padding: 2px 4px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
   pointer-events: none;
+}
+
+.sr-dots {
+  bottom: 10px;
+  z-index: 2;
 }
 
 .sf-post:has(.sf-dots) .sf-foot,
@@ -53,15 +64,19 @@
   padding-bottom: 22px;
 }
 
-.sf-dots i {
-  flex: none;
-  width: 6px;
-  height: 6px;
+/* A 6px dot in a 10px cell. Where there are too many for a narrow tile, the
+   cells shrink to fit, dots and gaps alike. */
+.sf-dots i,
+.sr-dots i {
+  width: 10px; /* (not a flex-basis: Firefox would size the pill without it) */
+  min-width: 0;
+  aspect-ratio: 1;
+  scale: 0.6;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.55);
-  box-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+  background: rgba(255, 255, 255, 0.5);
 }
 
-.sf-dots i.sf-on {
+.sf-dots i.sf-on,
+.sr-dots i.sr-on {
   background: #fff;
 }
