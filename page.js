@@ -511,5 +511,20 @@ Object.assign(Sinsta, (() => {
     return t === document || !t.contains || (t.contains(node) && !(over && over.parentElement === t));
   };
 
-  return { zoomed, scrollMoves, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
+  // Where `box`, opened from `from` in the list's column of buttons (list.js),
+  // goes: beside the column, not over the other buttons, and on the side away
+  // from the photo if there's room. Null if `from` is anywhere else.
+  function besideColumn(from, box) {
+    const column = from.closest('.sf-side');
+    if (!column) return null;
+    const c = column.getBoundingClientRect();
+    const r = from.getBoundingClientRect();
+    const { offsetWidth: w, offsetHeight: h } = box;
+    return {
+      top: Math.max(8, Math.min((r.top + r.bottom - h) / 2, window.innerHeight - h - 8)),
+      left: c.right + 8 + w + 8 <= window.innerWidth ? c.right + 8 : Math.max(8, c.left - w),
+    };
+  }
+
+  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
 })());

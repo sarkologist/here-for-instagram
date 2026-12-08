@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
+  const { api, go, besideColumn, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -1439,14 +1439,14 @@
 
   function placeCard(a) {
     const r = a.getBoundingClientRect();
-    const w = card.offsetWidth;
-    const h = card.offsetHeight;
+    const { offsetWidth: w, offsetHeight: h } = card;
     const gap = 6;
     const below = r.bottom + gap + h <= window.innerHeight || r.top - gap - h < 0;
     const top = below ? r.bottom + gap : r.top - gap - h;
     const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-    card.style.setProperty('top', `${Math.max(8, top)}px`, 'important');
-    card.style.setProperty('left', `${left}px`, 'important');
+    const at = besideColumn(a, card) || { top: Math.max(8, top), left };
+    card.style.setProperty('top', `${at.top}px`, 'important');
+    card.style.setProperty('left', `${at.left}px`, 'important');
   }
 
   function buildCard(c) {

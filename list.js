@@ -2,14 +2,17 @@
 // fit it, and scrolling always comes to rest on one (the browser's own scroll
 // snapping, see list.css). The tab bar and stories share the first post's
 // screen, and what the feed has to say (loading, caught up) has the last one.
-// On profiles and search results, which sit in Instagram's page, the list
-// scrolls freely. feed.js makes this once, giving it the parts of the surface
-// it uses (`surface`).
+// A post's buttons are beside it. On profiles and search results, which sit in
+// Instagram's page, the list scrolls freely, with the buttons over the posts.
+// feed.js makes this once, giving it the parts of the surface it uses
+// (`surface`).
 Sinsta.list = (surface) => {
   'use strict';
 
-  const { root, header, content, status, inline, isGrid, shape } = surface;
+  const { el } = Sinsta;
+  const { root, header, content, status, inline, isGrid, shape, compact } = surface;
   const EDGE = 16; // px around a post, as in list.css
+  const SIDE = 66; // px its buttons take beside it (--sf-side)
   const FIRST_MIN = 320; // px the first post needs beside the tab bar, else it has its own screen
   let going = null; // the node a key press is scrolling to, so that quick presses add up
   const on = () => root.isConnected && !inline() && !isGrid();
@@ -17,9 +20,37 @@ Sinsta.list = (surface) => {
   // How wide a post shows, for picking its photo's size.
   function width(it) {
     if (inline()) return `${Math.min(470, window.innerWidth)}px`;
-    const w = (root.clientWidth || window.innerWidth) - 2 * EDGE;
+    const w = (root.clientWidth || window.innerWidth) - 2 * EDGE - SIDE;
     const h = (root.clientHeight || window.innerHeight) - 2 * EDGE;
     return `${Math.ceil(Math.min(w, h * shape(it)))}px`;
+  }
+
+  // A new post's buttons go from over its photos to beside them, under its
+  // author's picture, with the likes and comments counted under theirs.
+  function side(art, it) {
+    if (inline()) return;
+    const acts = art.querySelector('.sf-acts');
+    acts.className = 'sf-side';
+    for (const b of acts.querySelectorAll('[data-act="like"], [data-act="comments"]')) b.append(el('span', { className: 'sf-n' }));
+    acts.prepend(el('a', { className: 'sf-who', href: `/${it.username}/`, ariaLabel: it.username }, el('img', { src: it.pic || '', alt: '', loading: 'lazy' })));
+    acts.append(...acts.querySelectorAll('a.sf-act, .st-btn')); // after Save
+    // A click between two of them doesn't open the post.
+    acts.addEventListener('click', (e) => {
+      if (!e.target.closest('a, button')) e.stopPropagation();
+    });
+    for (const n of art.querySelectorAll('.sf-likes, .sf-all')) n.remove();
+    art.append(acts);
+  }
+
+  // The post's likes and comments, as they are now.
+  function count(art, it) {
+    const put = (sel, text) => {
+      const n = art.querySelector(sel);
+      if (n && n.textContent !== text) n.textContent = text;
+    };
+    put('.sf-likes', it.likes != null ? `${it.likes.toLocaleString('en')} like${it.likes === 1 ? '' : 's'}` : '');
+    put('[data-act="like"] .sf-n', it.likes != null ? compact(it.likes) : '');
+    put('[data-act="comments"] .sf-n', it.comments ? compact(it.comments) : '');
   }
 
   // The first post's room is what the tab bar and stories leave.
@@ -82,6 +113,8 @@ Sinsta.list = (surface) => {
 
   return {
     width,
+    side,
+    count,
     // (Inline, the surface is as tall as its posts: all would be near.)
     watch: (art) => !inline() && near.observe(art),
     // A scrolling key moves a post; false leaves it to the surface.

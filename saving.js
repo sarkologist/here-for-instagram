@@ -3,7 +3,7 @@
 const SinstaSaving = (surface) => {
   'use strict';
 
-  const { go, el, icon, onTop, savePost, collections, addToCollection, removeFromCollection, newCollection } = Sinsta;
+  const { go, besideColumn, el, icon, onTop, savePost, collections, addToCollection, removeFromCollection, newCollection } = Sinsta;
   const { button, plainClick, syncEverywhere, playerOpen, closePlayer, PLUS, CLOSE, CHECK } = surface;
 
   // As on Instagram: saving puts a post in "All posts" and opens a list of
@@ -167,8 +167,9 @@ const SinstaSaving = (surface) => {
     let top = r.top - h - 8;
     if (top < 8) top = Math.min(r.bottom + 8, window.innerHeight - h - 8);
     const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
-    node.style.setProperty('top', `${Math.max(8, top)}px`, 'important');
-    node.style.setProperty('left', `${left}px`, 'important');
+    const at = besideColumn(from, node) || { top: Math.max(8, top), left };
+    node.style.setProperty('top', `${at.top}px`, 'important');
+    node.style.setProperty('left', `${at.left}px`, 'important');
   }
 
   function closeSaveTo() {

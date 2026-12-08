@@ -220,7 +220,7 @@
   for (const type of ['load', 'error']) content.addEventListener(type, () => ahead.soon(), true); // (a picture in, or failed)
   const status = el('div', { className: 'sr-status' });
   const root = el('div', { id: 'sinsta-surface', tabIndex: -1 }, header, content, status);
-  const oneList = Sinsta.list({ root, header, content, status, inline: () => inline(), isGrid: () => isGrid(), shape });
+  const oneList = Sinsta.list({ root, header, content, status, inline: () => inline(), isGrid: () => isGrid(), shape, compact });
   const newer = Sinsta.newer({ root, content, inline: () => inline(), viewBox, nodeOf });
   // Holds the tab bar over Instagram's own Reels player.
   const float = el('div', { id: 'sinsta-float' });
@@ -492,7 +492,8 @@
   const NEAR = { rootMargin: '50% 0px' };
   let nearWatch = new IntersectionObserver(nearSeen, { root, ...NEAR });
 
-  // List: the photos, with their name, buttons and caption over them.
+  // List: the photos, with their name and caption over them, and their buttons
+  // beside them (inline, over them too).
   function post(it) {
     const art = el('article', { className: 'sf-post' });
     art.dataset.pk = it.pk;
@@ -513,8 +514,7 @@
     keep.dataset.act = 'save';
     hoverSave(keep, () => itemOf(art) || it);
     const acts = el('div', { className: 'sf-acts' }, like, cmt, sendButton('sf-act', () => ({ post: (itemOf(art) || it).pk })), open, tagButton(it, 'sf-act', 'tags'), keep);
-    const likes = el('div', { className: 'sf-likes' });
-    const foot = el('div', { className: 'sf-foot' }, acts, likes);
+    const foot = el('div', { className: 'sf-foot' }, acts, el('div', { className: 'sf-likes' }));
     if (it.caption) foot.append(el('div', { className: 'sf-cap' }, ...richText(it.caption)));
     if (it.comments) {
       const all = el('button', { type: 'button', className: 'sf-all' }, `View all ${compact(it.comments)} comments`);
@@ -524,6 +524,7 @@
     art.querySelector('.sf-track').append(el('div', { className: 'sf-over' }, head, foot));
     if (it.slides.length > 1) art.append(dotsOf(it));
     art.append(...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
+    oneList.side(art, it);
     syncSeen(art, it);
     syncPost(art, it);
     return art;
@@ -536,9 +537,7 @@
     const keep = art.querySelector('[data-act="save"]');
     keep.toggleAttribute('data-on', it.saved);
     keep.title = it.saved ? 'Remove from saved (S)' : 'Save (S)';
-    const likes = art.querySelector('.sf-likes');
-    const text = it.likes != null ? `${it.likes.toLocaleString('en')} like${it.likes === 1 ? '' : 's'}` : '';
-    if (likes.textContent !== text) likes.textContent = text;
+    oneList.count(art, it);
   }
 
   // A carousel's dots, along the bottom of a list post or a grid tile.

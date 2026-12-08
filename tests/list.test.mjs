@@ -65,11 +65,22 @@ test('List: the scrolling keys move a post each, quick presses adding up', async
   assert.deepEqual(await showing(), [1]);
 });
 
-test('List: wide, square and tall posts all fit the window, whatever its size', async () => {
+test('List: wide, square and tall posts all fit the window, whatever its size, their buttons beside them', async () => {
   const shapes = [[1080, 1350], [1080, 566], [1080, 1080], [1080, 1920]];
+  // Beside the post, whole, and clear of it and of each other.
+  const beside = (i) => page.evaluate((n) => {
+    const art = document.querySelectorAll('#sinsta-surface .sf-post')[n];
+    const root = document.getElementById('sinsta-surface');
+    const photo = art.querySelector('.sf-media').getBoundingClientRect();
+    const all = [...art.querySelectorAll('.sf-side > :not([hidden])')].map((b) => b.getBoundingClientRect());
+    const box = root.getBoundingClientRect();
+    return all.length === 7 && root.scrollWidth === root.clientWidth
+      && all.every((r, k) => r.left >= photo.right && r.right <= box.left + root.clientWidth && r.top >= box.top && r.bottom <= box.bottom && (!k || r.top >= all[k - 1].bottom));
+  }, i);
   for (const size of [{ width: 1280, height: 900 }, { width: 700, height: 900 }, { width: 1280, height: 420 }]) {
     await open(8, (feed) => feed.forEach((m, i) => {
       [m.original_width, m.original_height] = shapes[i % 4];
+      m.usertags = { in: [{ position: [0.5, 0.5], user: { pk: 'u-bob', username: 'bob' } }] };
       Object.assign(m.image_versions2.candidates[0], { width: shapes[i % 4][0], height: shapes[i % 4][1] });
     }));
     await page.setViewportSize(size);
@@ -79,7 +90,116 @@ test('List: wide, square and tall posts all fit the window, whatever its size', 
     if (size.height === 420) await press('ArrowDown');
     for (let i = 0; i < 6; i++) {
       assert.deepEqual(await showing(), [i], JSON.stringify(size));
+      assert.ok(await beside(i), `buttons of ${i}, ${JSON.stringify(size)}`);
       await press('ArrowDown');
+    }
+  }
+});
+
+// Instagram takes every like and comment.
+const answering = () => page.route('**/api/graphql*', (route) => {
+  const vars = JSON.parse(new URLSearchParams(route.request().postData() || '').get('variables') || '{}');
+  const said = vars.data && vars.data.comment_text;
+  if (!said && !(vars.input && vars.input.media_id)) return route.fallback();
+  const body = said ? { comment: { pk: 'c1', text: said, created_at: NOW, user: { pk: '1', username: 'me' } } } : { status: 'ok' };
+  return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { done: body } }) });
+});
+
+test('List: beside a post are its author and buttons, with its likes and comments counted', async () => {
+  await open(3, (feed) => {
+    feed[0].like_count = 36340;
+    feed[0].comment_count = 6216;
+    feed[1].like_and_view_counts_disabled = true;
+    feed[1].comment_count = 0;
+    feed[2].usertags = { in: [{ position: [0.5, 0.5], user: { pk: 'u-bob', username: 'bob' } }] };
+  });
+  await answering();
+  const column = (n) => page.evaluate((k) => [...document.querySelectorAll(`.sf-post:nth-child(${k}) .sf-side > :not([hidden])`)].map((b) => [b.title || b.getAttribute('href'), b.textContent]), n);
+  assert.deepEqual(await column(1), [['/alice/', ''], ['Like (L)', '36K'], ['Comments (C)', '6,216'], ['Send', ''], ['Save (S)', ''], ['Open post', '']]);
+  assert.equal(await page.$('.sf-post .sf-likes'), null);
+  // Each button has its own place on the screen, whether or not there are
+  // counts and tagged people.
+  assert.deepEqual((await column(2)).map(([, n]) => n), ['', '', '', '', '', '']);
+  const spots = (n) => page.evaluate((k) => {
+    const all = [...document.querySelectorAll(`.sf-post:nth-child(${k}) .sf-side > :not([hidden])`)].map((b) => b.getBoundingClientRect().top);
+    const photo = document.querySelector(`.sf-post:nth-child(${k}) .sf-media`).getBoundingClientRect().top;
+    return all.map((y) => Math.round(y - photo));
+  }, n);
+  assert.equal((await spots(3)).length, 7);
+  assert.deepEqual(await spots(2), (await spots(3)).slice(0, 6));
+
+  // A like, and a comment made in the player, count at once.
+  await press('ArrowDown', 2);
+  const likes = '.sf-post:nth-child(3) .sf-side [data-act="like"]';
+  await page.click(likes);
+  assert.deepEqual(await page.$eval(likes, (b) => [b.textContent, b.title]), ['13', 'Unlike (L)']);
+  await page.click('.sf-post:nth-child(3) .sf-side [data-act="comments"]');
+  await page.fill('#sinsta-reel-player .sr-cinput', 'hello');
+  await page.click('#sinsta-reel-player .sr-cpost');
+  await page.waitForFunction(() => document.querySelector('.sf-post:nth-child(3) .sf-side [data-act="comments"]').textContent === '4');
+  await press('Escape');
+
+  // The picture goes to the profile.
+  await page.click('.sf-post:nth-child(3) .sf-who');
+  await page.waitForFunction(() => location.pathname === '/alice/');
+});
+
+test('List: an author without a picture has a circle in its place', async () => {
+  await open(1, (feed) => (feed[0].user.profile_pic_url = ''));
+  const [name, text, circle] = await page.$eval('.sf-who', (a) => [a.ariaLabel, getComputedStyle(a.closest('.sf-side')).color, getComputedStyle(a).color]);
+  assert.equal(name, 'alice');
+  assert.equal(circle, text);
+});
+
+test('List: the photo stays clear with the pointer on the buttons, and after a click there', async () => {
+  await open(3, (feed) => (feed[0].caption = { text: 'a caption' }));
+  await answering();
+  const over = (want) => page.waitForFunction((w) => ['.sf-head', '.sf-foot', '.sf-mark:not([data-on])']
+    .every((s) => [...document.querySelectorAll(`.sf-post:first-child ${s}`)].every((n) => getComputedStyle(n).opacity === w)), want, { timeout: 3000 });
+  await page.hover('.sf-post .sf-media');
+  await over('1');
+  await page.hover('.sf-post .sf-side [data-act="like"]');
+  await over('0');
+  await page.click('.sf-post .sf-side [data-act="like"]');
+  await page.mouse.move(100, 450);
+  await page.waitForTimeout(400);
+  await over('0');
+  await page.hover('.sf-post .sf-media');
+  await over('1');
+  // Between two buttons, a click does nothing.
+  const [a, b] = await page.$$eval('.sf-post:first-child .sf-side > .sf-act', (ns) => ns.slice(3, 5).map((n) => n.getBoundingClientRect().toJSON()));
+  await page.mouse.click(a.left + a.width / 2, (a.bottom + b.top) / 2);
+  await page.waitForTimeout(300);
+  assert.equal(await page.$('#sinsta-reel-player .sr-photo'), null);
+});
+
+test('List: the collections, and the author\'s profile card, open beside the buttons, covering none of them', async () => {
+  // With room on the far side of the photo, and without.
+  for (const width of [1280, 700]) {
+    await open(3);
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    for (const [from, box, row] of [['.sf-save', '.sf-saveto', ' .sf-saveto-row'], ['.sf-who', '.sinsta-card', '']]) {
+      await page.hover(`.sf-post .sf-side ${from}`);
+      await page.waitForSelector(box + row);
+      await page.waitForTimeout(300); // (the card grows as its posts come)
+      const at = await page.evaluate(([f, b]) => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect();
+        const [over, side, own] = [r(b), r('.sf-post .sf-side .sf-act'), r(`.sf-post .sf-side ${f}`)];
+        return {
+          clear: over.left >= side.right || over.right <= side.left,
+          near: over.top < own.bottom && over.bottom > own.top && Math.min(Math.abs(over.left - side.right), Math.abs(side.left - over.right)) <= 12,
+          inside: over.left >= 0 && over.top >= 0 && over.right <= innerWidth && over.bottom <= innerHeight,
+        };
+      }, [from, box]);
+      assert.deepEqual(at, { clear: true, near: true, inside: true }, `${box}, ${width}px`);
+      // The pointer can cross over to it.
+      const r = await page.locator(box).boundingBox();
+      await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 8 });
+      await page.waitForTimeout(600);
+      assert.ok(await page.$(box), `${box} stays, ${width}px`);
+      await page.mouse.move(5, 890);
+      await page.waitForSelector(box, { state: 'detached' });
     }
   }
 });
@@ -136,6 +256,9 @@ test('List: on a profile, in Instagram\'s page, it scrolls freely', async () => 
   const snaps = await page.evaluate(() => [document.documentElement, document.getElementById('sinsta-surface')].map((n) => getComputedStyle(n).scrollSnapType));
   assert.deepEqual(snaps, ['none', 'none']);
   assert.ok((await page.locator('#sinsta-surface .sf-post').first().boundingBox()).width <= 470);
+  // The buttons and likes are over the photo, with the name and caption.
+  assert.equal(await page.$('.sf-side'), null);
+  assert.equal(await page.textContent('.sf-post .sf-foot .sf-acts + .sf-likes'), '12 likes');
   // Photos far down wait until they're scrolled to.
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-post')].at(-1).querySelector('.sf-cell img').loading), 'lazy');
