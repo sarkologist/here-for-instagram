@@ -456,8 +456,8 @@ test('Grid: a hovered video tile plays its video at once', async () => {
 
 // A grid whose photos are held until go(), and whose videos' requests are
 // counted (`vids`) and, while `g.holdVids`, held too.
-async function heldGrid(feed) {
-  await freshContext(GRID);
+async function heldGrid(feed, storage = GRID) {
+  await freshContext(storage);
   await logIn('111');
   feeds111();
   if (feed) accounts['111'].feeds.following = feed;
@@ -542,9 +542,10 @@ test('Player: a video that failed in the list, or on its tile, is asked for agai
   }
 });
 
-test('Grid: at most four videos are made ready at a time, and the view moving gives up one still loading', async () => {
-  const clips = Array.from({ length: 9 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
-  const { g, go } = await heldGrid(clips);
+const SIX = { 'sinsta-surface': { layout: 'grid', cols: { following: 6 } } };
+test('Grid: at most eight videos are made ready, one at a time, and the view moving gives up one still loading', async () => {
+  const clips = Array.from({ length: 24 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
+  const { g, go } = await heldGrid(clips, SIX);
   let letVids;
   g.holdVids = new Promise((r) => { letVids = r; });
   go();
@@ -557,10 +558,45 @@ test('Grid: at most four videos are made ready at a time, and the view moving gi
   await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sr-preview'));
   letVids();
   g.holdVids = null;
-  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sr-preview').length === 4);
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sr-preview').length === 8);
   await page.waitForTimeout(800);
-  assert.equal((await madeAhead()).length, 4);
-  assert.equal(new Set(g.vids).size, 4);
+  assert.equal((await madeAhead()).length, 8);
+  assert.equal(new Set(g.vids).size, 8);
+});
+
+test('Grid: the videos made ready follow the pointer, the farthest given up', async () => {
+  const clips = Array.from({ length: 24 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
+  const { go } = await heldGrid(clips, SIX);
+  // Slow enough that a hovered one isn't playing yet when those near it would
+  // be made: they are once it plays, without the pointer moving.
+  await page.route('**/test/vid/**', async (route) => {
+    await new Promise((r) => setTimeout(r, 200));
+    route.fallback().catch(() => {});
+  });
+  go();
+  // The tiles on screen, by how far their middle is from the pointer's tile,
+  // and whether each has its video ready.
+  const around = (i) => page.evaluate((n) => {
+    const on = [...document.querySelectorAll('#sinsta-surface .sf-tile')].map((a) => ({ a, r: a.getBoundingClientRect() })).filter(({ r }) => r.top < innerHeight);
+    const mid = ({ r }) => [r.left + r.width / 2, r.top + r.height / 2];
+    const byPlace = on.filter((t) => mid(t)[1] < innerHeight).sort((s, t) => mid(s)[0] + mid(s)[1] - mid(t)[0] - mid(t)[1]);
+    const from = byPlace.at(n);
+    const [x, y] = mid(from);
+    const rest = on.filter((t) => t !== from).sort((s, t) => Math.hypot(mid(s)[0] - x, mid(s)[1] - y) - Math.hypot(mid(t)[0] - x, mid(t)[1] - y));
+    return { x, y, ready: rest.map(({ a }) => !!a.querySelector('.sr-preview')) };
+  }, i);
+  for (const corner of [0, -1]) { // top left, then bottom right
+    const { x, y } = await around(corner);
+    await page.mouse.move(x, y);
+    for (let i = 0; i < 160; i++) {
+      const { ready } = await around(corner);
+      if (ready.slice(0, 4).every(Boolean) && ready.filter(Boolean).length === 8) break;
+      await page.waitForTimeout(50);
+    }
+    const { ready } = await around(corner);
+    assert.deepEqual(ready.slice(0, 4), [true, true, true, true], 'the nearest four');
+    assert.equal(ready.filter(Boolean).length, 8);
+  }
 });
 
 test('Grid: a tile previews the smallest video sharp enough for it; the player plays the full one', async () => {

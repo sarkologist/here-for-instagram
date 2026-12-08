@@ -324,12 +324,15 @@ Object.assign(Sinsta, (() => {
   // hovered tile) starts at once. Behind what shows: only once the view has
   // been still a moment and every picture on screen is in; one at a time,
   // each only to its first frames (preload metadata), given up if the view
-  // moves first; at most MAX, nearest the pointer first. `spots()`: the
-  // posts on screen, [{ key, cell, src }], or null while a picture is
-  // loading or nothing should (the one loading then given up). take(): a
-  // spot's video, if made and not failed, its own from then on. moved(): the view moved.
-  // clear(): it was drawn afresh.
-  function videosAhead(spots, { STILL_MS = 150, MAX = 4 } = {}) {
+  // moves first; at most MAX, nearest the pointer first. Once there are MAX,
+  // the farthest gives way to any of the NEAR nearest the pointer not made
+  // yet, so they follow it (fewer than MAX, so that one isn't given up and
+  // made again at each small move). `spots()`: the posts on screen,
+  // [{ key, cell, src }], or null while a picture is loading or nothing
+  // should (the one loading then given up). take(): a spot's video, if made
+  // and not failed, its own from then on. moved(): the view moved. clear():
+  // it was drawn afresh.
+  function videosAhead(spots, { STILL_MS = 150, MAX = 8, NEAR = 4 } = {}) {
     const made = new Map(); // key -> <video>, hosted in its cell
     let loading = null;
     let timer = 0;
@@ -363,9 +366,14 @@ Object.assign(Sinsta, (() => {
         const s = want.get(k);
         return s && hostOf(v).parentNode === s.cell && v.getAttribute('src') === s.src;
       });
-      if (loading || made.size >= MAX) return;
-      const next = [...want.values()].filter((s) => !made.has(s.key)).sort((a, b) => away(a.cell) - away(b.cell))[0];
+      if (loading) return;
+      const near = [...want.values()].map((s) => ({ s, d: away(s.cell) })).sort((a, b) => a.d - b.d).map(({ s }) => s);
+      const next = (made.size < MAX ? near : near.slice(0, NEAR)).find((s) => !made.has(s.key));
       if (!next) return;
+      if (made.size >= MAX) {
+        const far = near.findLast((s) => made.has(s.key)).key;
+        giveUp((k) => k !== far);
+      }
       const v = shadowVideo({ muted: true, loop: true, playsInline: true, preload: 'metadata', src: next.src }, 'cover');
       hostOf(v).className = 'sr-preview';
       next.cell.append(hostOf(v));
@@ -373,7 +381,7 @@ Object.assign(Sinsta, (() => {
       const done = () => {
         if (loading !== v) return;
         loading = null;
-        soon();
+        if (!timer) step(); // (else it's due)
       };
       for (const type of ['loadeddata', 'suspend', 'stalled', 'error']) v.addEventListener(type, done, { once: true });
     }
