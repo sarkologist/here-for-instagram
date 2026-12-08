@@ -667,8 +667,8 @@
 
   // The controls stay on one line. Where they don't fit, they give up room
   // a step at a time: tighter spacing, then the labels of the tabs you're
-  // not on, then every label (tooltips keep the names).
-  const FIT_STEPS = ['sinsta-snug', 'sinsta-icons', 'sinsta-bare'];
+  // not on, then every label (tooltips keep the names), then Feedback.
+  const FIT_STEPS = ['sinsta-snug', 'sinsta-icons', 'sinsta-bare', 'sinsta-no-feedback'];
   function fitBar() {
     if (!bar.isConnected) return;
     bar.classList.remove(...FIT_STEPS);

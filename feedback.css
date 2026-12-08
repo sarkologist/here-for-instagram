@@ -6,6 +6,11 @@
   opacity: 0.6;
 }
 
+/* Out of room with every label gone (see fitBar in content.js). */
+#sinsta-bar.sinsta-no-feedback .sinsta-feedback {
+  display: none;
+}
+
 .sinsta-feedback:hover,
 .sinsta-feedback:focus-visible {
   opacity: 1;
