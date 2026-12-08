@@ -1515,6 +1515,79 @@ test('Player: a photo post\'s song plays its part on a loop, with the sound cont
   assert.deepEqual(songLookups.sort(), [tune.pk, quiet.pk].sort());
 });
 
+test('Carousels: the dots are on a dark pill; on the narrowest tile, twenty shrink to fit in it', async () => {
+  const pill = (sel) => page.evaluate((s) => {
+    const d = document.querySelector(s);
+    const r = d.getBoundingClientRect();
+    const box = d.parentElement.getBoundingClientRect();
+    const dots = [...d.children].map((i) => i.getBoundingClientRect());
+    return {
+      dark: /^rgba\(0, 0, 0, 0\.[4-9]/.test(getComputedStyle(d).backgroundColor),
+      centred: Math.abs((r.left + r.right) / 2 - (box.left + box.right) / 2) < 1,
+      inTile: r.left >= box.left && r.right <= box.right,
+      inPill: dots.every((i) => i.left >= r.left && i.right <= r.right && i.top >= r.top && i.bottom <= r.bottom),
+      apart: dots.every((i, k) => !k || i.left - dots[k - 1].right > 1),
+      size: dots[0].width,
+      round: dots.every((i) => Math.abs(i.width - i.height) < 0.1),
+      oneLit: [...d.children].map((i) => getComputedStyle(i).backgroundColor).filter((c) => c === 'rgb(255, 255, 255)').length === 1,
+    };
+  }, sel);
+  const fine = { dark: true, centred: true, inTile: true, inPill: true, apart: true, round: true, oneLit: true };
+  await freshContext({ 'sinsta-surface': { layout: 'grid', cols: { following: 8 } } });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cmany', 'alice', { slides: 20 }), media('Cfew', 'carol', { ago: 4000, slides: 3 })];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('.sf-tile[href="/p/Cfew/"] .sf-dots');
+  const { size: many, ...manyRest } = await pill('.sf-tile[href="/p/Cmany/"] .sf-dots');
+  assert.deepEqual(manyRest, fine);
+  assert.ok(many > 2 && many < 6, `shrunk, to ${many}px`);
+  const { size: few, ...fewRest } = await pill('.sf-tile[href="/p/Cfew/"] .sf-dots');
+  assert.deepEqual(fewRest, fine);
+  assert.ok(Math.abs(few - 6) < 0.1, `${few}px`);
+  await page.click('.sf-tile[href="/p/Cmany/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-dots i');
+  const { size, ...rest } = await pill('#sinsta-reel-player .sr-dots');
+  assert.deepEqual(rest, fine);
+  assert.ok(Math.abs(size - 6) < 0.1, `${size}px`);
+});
+
+test('Carousels: a long caption stays clear of the dots, in the list and the player', async () => {
+  const long = Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n');
+  const feed = () => [media('Cphotos', 'alice', { slides: 3, caption: long }), media('Cvideos', 'carol', { ago: 4000, slides: 3, video: true, caption: long })];
+  await freshContext(LIST);
+  await logIn('111');
+  accounts['111'].feeds.following = feed();
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.hover('.sf-post:has(.sf-dots)');
+  // What scrolls is clipped at the foot's padding box, above its border.
+  const list = await page.evaluate(() => {
+    const post = document.querySelector('.sf-post:has(.sf-dots)');
+    const foot = post.querySelector('.sf-foot');
+    return { clip: foot.getBoundingClientRect().top + foot.clientTop + foot.clientHeight, pill: post.querySelector('.sf-dots').getBoundingClientRect().top, scrolls: foot.scrollHeight > foot.clientHeight };
+  });
+  assert.ok(list.scrolls && list.clip <= list.pill, JSON.stringify(list));
+
+  await freshContext(GRID);
+  await logIn('111');
+  accounts['111'].feeds.following = feed();
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.click('.sf-tile[href="/p/Cphotos/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-dots i');
+  await page.keyboard.press('c'); // closes the comments: the caption goes over the photo
+  for (const [user, video] of [['alice', false], ['carol', true]]) {
+    if (video) await page.keyboard.press('ArrowDown');
+    await page.waitForFunction((u) => document.querySelector('#sinsta-reel-player .sr-user').textContent === u, user);
+    await page.waitForSelector('#sinsta-reel-player .sr-caption');
+    const at = await page.evaluate(() => {
+      const box = (s) => document.querySelector(`#sinsta-reel-player ${s}`).getBoundingClientRect();
+      const seek = box('.sinsta-seekrow');
+      return { caption: box('.sr-caption').bottom, top: box('.sr-dots').top, bottom: box('.sr-dots').bottom, seek: seek.height ? seek.top : null };
+    });
+    assert.equal(at.seek !== null, video);
+    assert.ok(at.caption <= at.top && (!video || at.bottom <= at.seek), `${user}: ${JSON.stringify(at)}`);
+  }
+});
+
 test('Carousels: dots along the bottom without hovering; a sideways swipe scrolls through the photos', async () => {
   const src = (sel) => page.evaluate((s) => document.querySelector(s).currentSrc || document.querySelector(s).src, sel);
   const at = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].findIndex((d) => d.classList.contains('sf-on')), sel);
