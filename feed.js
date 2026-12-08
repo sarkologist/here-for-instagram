@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, videosAhead, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, playOnceReady, videosAhead, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
     likeMedia, sendButton, tagButton, toggleTags,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -210,8 +210,7 @@
   const header = el('div', { className: 'sf-header' });
   const content = el('div', { className: 'sf-content' });
   // The tiles on screen, their videos made ahead (see videosAhead).
-  const ahead = videosAhead(() => {
-    if (!active || covered() || document.hidden || (previewTile && previewTile.querySelector('.sr-preview:not(.sr-on)'))) return null; // (nothing beside a video awaited)
+  const ahead = videosAhead(() => active && !covered() && !document.hidden && !(previewTile && previewTile.querySelector('.sr-preview:not(.sr-on)')), () => { // (nothing beside a video awaited)
     const box = viewBox();
     const on = [...content.querySelectorAll('.sf-tile')].filter((a) => a !== previewTile && a.getBoundingClientRect().bottom > box.top && a.getBoundingClientRect().top < box.bottom);
     const spots = on.map((a) => ({ key: a, cell: a.querySelector('.sf-track').children[slideOf(a)], src: tileVideo(itemOf(a)?.slides[slideOf(a)]) }));
@@ -1023,7 +1022,7 @@
     previews.set(host, v);
     v.addEventListener('playing', () => (host.classList.add('sr-on'), ahead.soon()), { once: true }); // (those near it, held back meanwhile)
     if (host.parentNode !== cell) cell.append(host);
-    v.play().catch(() => {});
+    playOnceReady(v, () => previewTile === a && cell.contains(host));
   }
 
   content.addEventListener('pointerover', (e) => {

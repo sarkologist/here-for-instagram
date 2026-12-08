@@ -320,6 +320,23 @@ Object.assign(Sinsta, (() => {
     hostOf(v).remove();
   }
 
+  // Plays `v` once it can go on without a stop (readyState 4): one made ahead
+  // (see videosAhead) has only its first frames, and would play those, then
+  // stand still till the network answers. On a slow network that may not come:
+  // after WAIT_MS it plays with what it has. Not if `wanted()` is no longer so.
+  const WAIT_MS = 1500;
+  function playOnceReady(v, wanted) {
+    v.preload = 'auto';
+    const play = () => {
+      clearTimeout(late);
+      v.removeEventListener('canplaythrough', play);
+      if (wanted()) v.play().catch(() => {});
+    };
+    const late = setTimeout(play, WAIT_MS);
+    if (v.readyState === 4) play();
+    else v.addEventListener('canplaythrough', play);
+  }
+
   // Videos made ahead, hidden, for posts on screen, so one played (a
   // hovered tile) starts at once. Behind what shows: only once the view has
   // been still a moment and every picture on screen is in; one at a time,
@@ -327,20 +344,63 @@ Object.assign(Sinsta, (() => {
   // moves first; at most MAX, nearest the pointer first. Once there are MAX,
   // the farthest gives way to any of the NEAR nearest the pointer not made
   // yet, so they follow it (fewer than MAX, so that one isn't given up and
-  // made again at each small move). `spots()`: the posts on screen,
-  // [{ key, cell, src }], or null while a picture is loading or nothing
-  // should (the one loading then given up). take(): a spot's video, if made
+  // made again at each small move). `may()`: whether
+  // anything should load. `spots()`: the posts on screen, [{ key, cell, src }],
+  // or null while a picture is loading. While neither, what is loading is
+  // given up. take(): a spot's video, if made
   // and not failed, its own from then on. moved(): the view moved. clear():
   // it was drawn afresh.
-  function videosAhead(spots, { STILL_MS = 150, MAX = 8, NEAR = 4 } = {}) {
+  // The one the pointer is heading for loads on, so that it plays without
+  // waiting (see playOnceReady). That is all of its file, as Firefox can't be
+  // told to stop, so one at a time: the one before, if not all in, is given up,
+  // but only for one less than half as far, so that a pointer moving to and fro
+  // doesn't load them over and over.
+  function videosAhead(may, spots, { STILL_MS = 150, MAX = 8, NEAR = 4, HEADING_PX = 10 } = {}) {
     const made = new Map(); // key -> <video>, hosted in its cell
     let loading = null;
     let timer = 0;
     let at = { x: innerWidth / 2, y: innerHeight / 2 };
+    let next = null; // the one loading on
+    let held = true; // nothing should load, as of the last step
+    const allIn = (v) => v.buffered.length > 0 && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.1;
+    let from = at; // where the pointer was, HEADING_PX ago or more
     addEventListener('pointermove', (e) => {
       at = { x: e.clientX, y: e.clientY };
       if (!timer) soon(); // (after a spell when nothing should load)
+      const dx = at.x - from.x;
+      const dy = at.y - from.y;
+      const moved = Math.hypot(dx, dy);
+      if (moved < HEADING_PX) return;
+      from = at;
+      if (e.pointerType !== 'touch') loadNext(e.target, dx / moved, dy / moved);
     }, { passive: true, capture: true });
+    const toEdge = (r) => Math.hypot(Math.max(r.left - at.x, 0, at.x - r.right), Math.max(r.top - at.y, 0, at.y - r.bottom));
+    // The nearest one made whose middle is within 45° of where the pointer is
+    // heading, (dx, dy), and less than its width away.
+    function loadNext(over, dx, dy) {
+      if (held || !may()) return;
+      let best = null;
+      let now = Infinity; // how far `next` is, if still made
+      for (const v of made.values()) {
+        const host = hostOf(v);
+        if (v === loading || v.error || !host.closest('#sinsta-surface')?.contains(over)) continue; // (a layer may be over it)
+        const r = host.getBoundingClientRect();
+        const d = toEdge(r);
+        if (v === next) now = d;
+        const x = r.left + r.width / 2 - at.x;
+        const y = r.top + r.height / 2 - at.y;
+        if (d < r.width && x * dx + y * dy > Math.hypot(x, y) * Math.SQRT1_2 && (!best || d < best.d)) best = { v, d };
+      }
+      if (!best || best.v === next || allIn(best.v) || (now < Infinity && !allIn(next) && best.d * 2 > now)) return;
+      dropNext();
+      next = best.v;
+      next.preload = 'auto';
+    }
+    function dropNext() {
+      const was = next;
+      next = null;
+      if (was) giveUp((k, v) => v !== was || allIn(v));
+    }
     document.addEventListener('visibilitychange', () => soon());
     const away = (cell) => {
       const r = cell.getBoundingClientRect();
@@ -359,8 +419,12 @@ Object.assign(Sinsta, (() => {
     };
     function step() {
       timer = 0;
-      const on = spots();
-      if (!on) return giveUp((k, v) => v !== loading && hostOf(v).isConnected);
+      const on = may() && spots();
+      held = !on;
+      if (held) {
+        dropNext();
+        return giveUp((k, v) => v !== loading && hostOf(v).isConnected);
+      }
       const want = new Map(on.filter((s) => s.cell && s.src).map((s) => [s.key, s]));
       giveUp((k, v) => {
         const s = want.get(k);
@@ -368,16 +432,16 @@ Object.assign(Sinsta, (() => {
       });
       if (loading) return;
       const near = [...want.values()].map((s) => ({ s, d: away(s.cell) })).sort((a, b) => a.d - b.d).map(({ s }) => s);
-      const next = (made.size < MAX ? near : near.slice(0, NEAR)).find((s) => !made.has(s.key));
-      if (!next) return;
+      const add = (made.size < MAX ? near : near.slice(0, NEAR)).find((s) => !made.has(s.key));
+      if (!add) return;
       if (made.size >= MAX) {
         const far = near.findLast((s) => made.has(s.key)).key;
         giveUp((k) => k !== far);
       }
-      const v = shadowVideo({ muted: true, loop: true, playsInline: true, preload: 'metadata', src: next.src }, 'cover');
+      const v = shadowVideo({ muted: true, loop: true, playsInline: true, preload: 'metadata', src: add.src }, 'cover');
       hostOf(v).className = 'sr-preview';
-      next.cell.append(hostOf(v));
-      made.set(next.key, (loading = v));
+      add.cell.append(hostOf(v));
+      made.set(add.key, (loading = v));
       const done = () => {
         if (loading !== v) return;
         loading = null;
@@ -390,6 +454,8 @@ Object.assign(Sinsta, (() => {
       timer = setTimeout(step, STILL_MS);
     }
     function moved() {
+      held = true;
+      dropNext();
       giveUp((k, v) => v !== loading);
       soon();
     }
@@ -534,5 +600,5 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
+  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
 })());
