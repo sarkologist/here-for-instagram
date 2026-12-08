@@ -195,6 +195,70 @@ test('Reopening the tab: Following\'s last posts show before its feed answers; a
   assert.deepEqual(await newOnes(), ['Cnew']);
 });
 
+// The tab reopened on a stored page that starts with `names`' videos, whose
+// stored addresses no longer work; the feed, held until gate.open(), sends
+// them with new ones. `asked`: the videos asked for since.
+async function reopenedClips(storage, names) {
+  await start({ ...storage, 'sinsta-prefs': { hideSeen: false } }); // (the first visit may mark them seen)
+  const clips = names.map((c, i) => media(c, 'alice', { ago: 50 + i, video: true }));
+  accounts['111'].feeds.following.unshift(...clips);
+  await page.route('**/test/vid/*-old.mp4', (route) => route.fulfill({ status: 403, body: '' }));
+  const address = (tag) => clips.forEach((m, i) => { m.video_versions = [{ url: `${ORIGIN}/test/vid/${names[i]}-${tag}.mp4` }]; });
+  address('old');
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface [data-pk]');
+  await stored();
+  address('new');
+  const asked = [];
+  page.on('request', (r) => r.url().includes('/test/vid/') && asked.push(r.url().split('/').pop()));
+  const gate = await holdFeeds();
+  await page.reload();
+  await page.waitForSelector('#sinsta-surface [data-pk]');
+  return { gate, asked, clips };
+}
+const until = async (ok, what) => {
+  for (let i = 0; i < 60 && !ok(); i++) await page.waitForTimeout(50);
+  assert.ok(ok(), what());
+};
+
+test('Reopening the tab: a stored post\'s video plays on hover from the address that just came, its picture kept', async () => {
+  const { gate, asked } = await reopenedClips(ONE, ['Cclip']);
+  const tile = '#sinsta-surface .sf-tile[href="/reel/Cclip/"]';
+  await page.waitForFunction((s) => document.querySelector(`${s} .sf-cell > img`)?.naturalWidth, tile);
+  await page.evaluate((s) => { window.__img = document.querySelector(`${s} .sf-cell > img`); }, tile);
+  // (A newer post shows when the answer is in.)
+  accounts['111'].feeds.following.unshift(media('Cnew', 'carol', { ago: 10 }));
+  gate.open();
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Cnew/"]');
+  await page.hover(tile);
+  await page.waitForSelector(`${tile} .sr-preview.sr-on`, { timeout: 3000 });
+  assert.ok(asked.includes('Cclip-new.mp4'), asked.join());
+  assert.equal(await page.evaluate(() => window.__img.isConnected), true, 'its picture kept');
+});
+
+test('Reopening the tab on the list: a stored post\'s video that failed plays once its new address comes', async () => {
+  const { gate, asked } = await reopenedClips(LIST, ['Cclip']);
+  await until(() => asked.includes('Cclip-old.mp4'), () => `asked: ${asked}`);
+  await page.waitForTimeout(300);
+  assert.equal(await page.$('.sf-post .sr-preview.sr-on'), null);
+  gate.open();
+  await page.waitForSelector('.sf-post .sr-preview.sr-on', { timeout: 3000 });
+  assert.ok(asked.includes('Cclip-new.mp4'), asked.join());
+});
+
+test('Reopening the tab: the player\'s next video, failed from its stored address, is asked for at its new one', async () => {
+  const { gate, asked, clips } = await reopenedClips(LIST, ['Cone', 'Ctwo']);
+  await page.click(`.sf-post[data-pk="${clips[0].pk}"] .sf-media`);
+  await page.waitForSelector('#sinsta-reel-player .sr-video');
+  await until(() => asked.includes('Ctwo-old.mp4'), () => `asked: ${asked}`);
+  const came = page.waitForResponse((r) => /graphql/.test(r.url()) && /variant/.test(r.request().postData() || ''));
+  gate.open();
+  await came;
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ArrowDown');
+  await until(() => asked.includes('Ctwo-new.mp4'), () => `asked: ${asked}`);
+});
+
 test('Reopening the tab after scrolling: the newer post goes above, the reader\'s place kept, and a pill takes them there', async () => {
   await openFollowing(ONE);
   await stored();
@@ -213,6 +277,11 @@ test('Reopening the tab after scrolling: the newer post goes above, the reader\'
   assert.ok(Math.abs(await top() - before) <= 2, 'kept in place');
   // A pill counts the newer posts above, and takes the reader there.
   assert.equal(await page.textContent('#sinsta-surface .sf-newer button'), '1 newer ↑');
+  // It is over the marks on the posts that scroll under it.
+  assert.ok(await page.evaluate(() => {
+    const z = (s) => Number(getComputedStyle(document.querySelector(`#sinsta-surface ${s}`)).zIndex);
+    return z('.sf-newer') > z('.sf-mark');
+  }));
   assert.deepEqual(await newOnes(), ['Cnew']);
   await page.click('#sinsta-surface .sf-newer button');
   await page.waitForFunction(() => document.querySelector('#sinsta-surface').scrollTop === 0);
