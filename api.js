@@ -346,7 +346,7 @@ const Sinsta = (() => {
         for (const e of conn.edges || []) {
           const m = e && e.node && (e.node.media || (e.node.explore_story && e.node.explore_story.media));
           if (!m) continue;
-          for (const u of [m.user, ...(Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])]) noteFavourite(u, variant);
+          for (const u of [m.user, ...(Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])]) noteFavourite(u);
         }
         return conn;
       }
@@ -1122,18 +1122,17 @@ const Sinsta = (() => {
   // of them any more (/api/v1/friendships/feed_favorites/ is gone), but it
   // says so with every post in the home feeds (each author of a collab post)
   // and on a profile card. Only those are passed on, as other responses may
-  // say false by default: to the listeners, as (id, username, on, from),
-  // `from` being the feed's variant (or 'card'), for favourites.js to keep a
-  // list from.
+  // say false by default: to the listeners, as (id, username, on), for
+  // favourites.js to keep a list from.
   const favListeners = [];
   const watchFavourites = (fn) => {
     favListeners.push(fn);
   };
-  function noteFavourite(user, from) {
+  function noteFavourite(user) {
     const fs = user && user.friendship_status;
     if (!fs || typeof fs.is_feed_favorite !== 'boolean' || !user.username || !(user.pk || user.pk_id || user.id)) return;
     const id = idOf(user);
-    for (const fn of favListeners) fn(id, user.username, fs.is_feed_favorite, from);
+    for (const fn of favListeners) fn(id, user.username, fs.is_feed_favorite);
   }
 
   // What Instagram's hover card on a name shows: the account, its counts,
@@ -1152,7 +1151,7 @@ const Sinsta = (() => {
     }
     const u = got && got.user_dict;
     if (!u || !u.username) return null;
-    noteFavourite(u, 'card');
+    noteFavourite(u);
     const fs = u.friendship_status || {};
     // Square crops, a little larger than the card shows them.
     const thumb = (cands) => {

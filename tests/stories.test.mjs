@@ -51,21 +51,74 @@ test('Switching accounts: each sees only its own stories', async () => {
 
 // Instagram lists your favourites nowhere: the list is kept from what the
 // home feeds' posts say (favourites.js).
-test('Favourites list: one never started comes from a page of Favourites, asked for once', async () => {
+const favPages = () => queryLog.filter((q) => q.vars && q.vars.variant === 'favorites');
+const startNote = () => page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-favourites-started') || '{}')['111'] || {});
+async function untilStarted() {
+  for (let i = 0; i < 100 && !(await startNote()).posts; i++) await page.waitForTimeout(100);
+  assert.equal((await startNote()).posts, 150);
+}
+
+// A favourite whose only post is further down Favourites than a short page
+// reaches, and whose story Instagram's tray leaves out.
+function farFavourite() {
+  const acc = accounts['111'];
+  acc.tray.push(reel('6', 'late_fav', { ago: 300 }));
+  acc.cut = ['6'];
+  acc.favourites = ['3', '6'];
+  acc.feeds.favorites = [...Array.from({ length: 60 }, (_, i) => media(`Cf${i}`, 'fav_of_a', { ago: 100 + i })), media('Cl1', 'late_fav', { ago: 9000 })];
+}
+
+test('Favourites list: one never started comes from one long page of Favourites, asked for once', async () => {
   await freshContext();
   await logIn('111');
+  farFavourite();
   // Following's own posts say carol is no favourite: the list still starts.
   accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 })];
   await page.goto(`${ORIGIN}/?variant=following`);
-  const favPages = () => queryLog.filter((q) => q.vars && q.vars.variant === 'favorites').length;
-  for (let i = 0; i < 100 && !favPages(); i++) await page.waitForTimeout(100);
-  assert.equal(favPages(), 1);
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('sinsta-favourites-started') || '{}')['111']);
+  await untilStarted();
+  assert.deepEqual(favPages().map((q) => q.vars.first), [150]);
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
   // Started, it is kept: a reload asks no more.
   await page.waitForTimeout(4000);
-  assert.equal(favPages(), 1);
+  assert.equal(favPages().length, 1);
   assert.ok(!requestLog.some((r) => r.path.includes('feed_favorites')));
+  assert.deepEqual(await row('favorites'), ['late_fav', 'fav_of_a']);
+});
+
+test('Favourites list: one started by 2.2.0, from a short page, is started again', async () => {
+  await freshContext({ ...FAVS, 'sinsta-favourites-started': { 111: true } });
+  await logIn('111');
+  farFavourite();
+  accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 })];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await untilStarted();
+  assert.deepEqual(await row('favorites'), ['late_fav', 'fav_of_a']);
+});
+
+test('Favourites list: a start that failed is not tried again at the next load', async () => {
+  await freshContext();
+  await logIn('111');
+  accounts['111'].feeds.favorites = null;
+  accounts['111'].feeds.following = [media('Cc1', 'carol', { ago: 100 })];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  for (let i = 0; i < 100 && !favPages().length; i++) await page.waitForTimeout(100);
+  await page.waitForTimeout(1000);
+  const tried = favPages().length; // each of the feed's query ids, once
+  assert.ok(tried > 0);
+  assert.ok((await startNote()).triedAt);
+  await page.reload();
+  await page.waitForTimeout(5000);
+  assert.equal(favPages().length, tried);
+});
+
+test('Favourites: one heard of after the row loaded gets its stories at once, and only its own are asked for', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  farFavourite();
+  accounts['111'].feeds.favorites = [media('Cf1', 'fav_of_a', { ago: 100 }), media('Cl1', 'late_fav', { ago: 200 })];
+  assert.deepEqual(await row('favorites'), ['late_fav', 'fav_of_a']);
+  const asked = queryLog.filter((q) => q.vars && q.vars.reel_ids_arr).map((q) => q.vars.reel_ids_arr);
+  assert.deepEqual(asked, [['3'], ['6']]);
 });
 
 test('Favourites list: what the posts in Following say about their authors updates it', async () => {
