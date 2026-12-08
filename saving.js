@@ -166,7 +166,13 @@ const SinstaSaving = (surface) => {
     // Above the button if there's room, else below; inside the window.
     let top = r.top - h - 8;
     if (top < 8) top = Math.min(r.bottom + 8, window.innerHeight - h - 8);
-    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    let left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    // In the list's column of buttons, beside it, not over the others: on the
+    // side away from the photo if there's room.
+    if (from.closest('.sf-side')) {
+      top = Math.min((r.top + r.bottom - h) / 2, window.innerHeight - h - 8);
+      left = r.right + 8 + w + 8 <= window.innerWidth ? r.right + 8 : Math.max(8, r.left - w - 8);
+    }
     node.style.setProperty('top', `${Math.max(8, top)}px`, 'important');
     node.style.setProperty('left', `${left}px`, 'important');
   }

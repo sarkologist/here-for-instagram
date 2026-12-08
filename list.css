@@ -22,10 +22,100 @@
 
 #sinsta-surface:not(.sf-inline) > .sf-list > .sf-post {
   --sf-room: var(--sf-screen);
+  --sf-side: 66px; /* its buttons, and the gap before them */
   /* Whole pixels, so that a carousel's photos rest exactly in place. */
-  width: round(down, min((var(--sf-room) - 32px) * var(--ar), 100%), 1px);
+  --sf-w: round(down, min((var(--sf-room) - 32px) * var(--ar), 100% - var(--sf-side)), 1px);
+  width: var(--sf-w);
+  /* In the middle, or as far left of it as its buttons need. */
+  margin-right: calc(2 * max(0px, var(--sf-side) - (100% - var(--sf-w)) / 2));
+  overflow: visible; /* (the buttons are outside it) */
   scroll-snap-align: center;
   scroll-snap-stop: always;
+}
+
+#sinsta-surface:not(.sf-inline) > .sf-list > .sf-post > .sf-media {
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+/* A post's buttons, beside the middle of it; smaller in a window too short
+   for all of them. */
+.sf-side {
+  --sf-size: clamp(20px, (var(--sf-room) - 68px) / 6.75, 54px);
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--sf-size) * 0.26);
+  box-sizing: border-box;
+  width: var(--sf-side);
+  padding-left: 12px;
+  transform: translateY(-50%);
+  color: rgb(var(--ig-primary-text, 0, 0, 0));
+  cursor: default;
+}
+
+.sf-who img {
+  display: block;
+  width: calc(var(--sf-size) * 0.84);
+  height: calc(var(--sf-size) * 0.84);
+  border-radius: 50%;
+  object-fit: cover;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+#sinsta-surface .sf-post > .sf-side .sf-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 54px;
+  padding: 0;
+  color: inherit;
+  font-size: 13px;
+  line-height: 13px;
+}
+
+#sinsta-surface .sf-side .sf-act[data-act="like"][data-on] svg {
+  color: #ff3040;
+}
+
+#sinsta-surface .sf-side .sf-act[data-on] {
+  color: inherit !important;
+}
+
+.sf-side .sf-act svg {
+  box-sizing: border-box;
+  width: calc(var(--sf-size) * 0.58);
+  height: calc(var(--sf-size) * 0.72);
+  stroke-width: 1.9;
+}
+
+.sf-side :is(.sf-act:hover svg, .sf-who:hover) {
+  opacity: 0.6;
+}
+
+/* Without a count, its place stays, so that each button has one place. */
+.sf-n {
+  height: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The name, caption and seen mark show with the pointer on the photo, not on
+   the buttons, nor after a click there. */
+.sf-post:is(:has(> .sf-side:hover), :not(:hover):has(> .sf-side:focus-within)) :is(.sf-head, .sf-foot, .sf-mark:not([data-on])) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sf-post:is(:has(> .sf-side:hover), :not(:hover):has(> .sf-side:focus-within)) .sf-new {
+  opacity: 1;
+}
+
+.sf-foot:empty {
+  display: none;
 }
 
 /* The first post shares its screen with the tab bar and stories. */

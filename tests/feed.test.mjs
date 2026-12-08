@@ -1630,8 +1630,8 @@ test('Carousels: dots along the bottom without hovering; a sideways swipe scroll
   }
 });
 
-test('Carousels: a swipe over the name, buttons or caption scrolls the photos under them, which they stay over', async () => {
-  for (const [storage, node, spots] of [[LIST, '.sf-post:has(.sf-dots)', ['.sf-time', '.sf-act', '.sf-cap']], [GRID, '.sf-tile[href="/p/Ccarol1/"]', ['.sf-tcap']]]) {
+test('Carousels: a swipe over the name or caption scrolls the photos under them, which they stay over', async () => {
+  for (const [storage, node, spots] of [[LIST, '.sf-post:has(.sf-dots)', ['.sf-time', '.sf-cap']], [GRID, '.sf-tile[href="/p/Ccarol1/"]', ['.sf-tcap']]]) {
     await freshContext(storage);
     await logIn('111');
     // A caption long enough to scroll in the list.
@@ -1772,7 +1772,7 @@ test('Player: pinch-zoomed in, two-finger scrolling pans the page rather than mo
 test('List: clicking a post opens the player; each post links to itself', async () => {
   await open('following', LIST);
   await posts();
-  assert.equal(await page.getAttribute('.sf-post .sf-acts a.sf-act', 'href'), '/p/Calice1/');
+  assert.equal(await page.getAttribute('.sf-post .sf-side a.sf-act', 'href'), '/p/Calice1/');
   await page.click('.sf-post[data-pk] .sf-media');
   await page.waitForSelector('#sinsta-reel-player .sr-photo');
   assert.equal(await page.textContent('#sinsta-reel-player .sr-cuser'), 'alice');

@@ -434,7 +434,10 @@ const SinstaPlayer = (surface) => {
     setReply(null);
     syncInput();
     const it = list().find((i) => i.pk === t.pk);
-    if (it) it.comments++;
+    if (it) {
+      it.comments++;
+      syncEverywhere(it); // (counted beside the post in the list)
+    }
     syncActions();
     if (t !== thread) return;
     const empty = cList.querySelector('.sr-cstatus');
