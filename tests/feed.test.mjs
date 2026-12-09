@@ -167,6 +167,17 @@ test('Off the bar\'s tabs, Instagram\'s Home link opens the last tab, Explore as
     if (lastTab === 'explore') await page.waitForSelector('#sinsta-surface .sf-tile[href*="/p/Ex0/"]', { timeout: 5000 });
     else if (lastTab) await page.waitForSelector('#sinsta-surface .sf-tile[href*="Calice1"]', { timeout: 5000 });
   }
+  // From Search, on /explore/ already: the grid, in place.
+  await page.evaluate(() => {
+    localStorage.setItem('sinsta-prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('sinsta-prefs') || '{}'), lastTab: 'explore' }));
+    sessionStorage.setItem('sinsta-explore-mode', 'search');
+  });
+  await page.goto(ORIGIN + '/explore/');
+  await page.waitForFunction(() => { const box = document.querySelector('main input'); return box && getComputedStyle(box).visibility === 'visible'; }, null, { timeout: 5000 });
+  const entries = await page.evaluate(() => history.length);
+  await clickHome();
+  await page.waitForSelector('#sinsta-surface .sf-tile[href*="/p/Ex0/"]', { timeout: 5000 });
+  assert.equal(await page.evaluate(() => history.length), entries);
 });
 
 test('Algo: Hide seen leaves out suggestions seen before this visit', async () => {

@@ -110,6 +110,7 @@
     exploreMode = mode;
     focusSearch = mode === 'search';
     store(focusSearch ? 'search!' : mode);
+    schedule(); // (on /explore/ already, it changes there)
   }
   const onExplorePage = () => /^\/explore\/?$/.test(nav.here().pathname);
   const searchOnly = () => exploreMode === 'search' && onExplorePage();
@@ -128,7 +129,6 @@
     if (onExplorePage()) {
       e.preventDefault();
       e.stopPropagation();
-      schedule();
     }
   }, true);
 
@@ -1831,7 +1831,7 @@
     // Whether /explore/ is Search, Instagram's box alone (see exploreMode).
     searchOnly: () => searchOnly(),
     toTop: () => (active && !inline() ? root.scrollTo({ top: 0 }) : window.scrollTo(0, 0)),
-    // Explore, next time, as its grid, not Search (as the tab bar's link).
+    // Explore as its grid, not Search (as the tab bar's link does).
     exploreGrid: () => setExploreMode('grid'),
     // content.js changed what shows (seen posts, favourites, a new visit).
     changed() {

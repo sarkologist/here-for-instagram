@@ -694,7 +694,13 @@
     schedule();
   });
 
-  const toTop = () => (Sinsta.surface ? Sinsta.surface.toTop() : window.scrollTo(0, 0));
+  // To the view's top: the surface's, or Instagram's page, whose Reels player
+  // scrolls a box of its own, not the page.
+  const toTop = () => {
+    if (Sinsta.surface && Sinsta.surface.active()) return Sinsta.surface.toTop();
+    window.scrollTo(0, 0);
+    for (const n of document.querySelectorAll('main, main *')) if (n.scrollTop > 0) n.scrollTop = 0;
+  };
 
   function syncToggle() {
     const n = prefs.hideSeen ? hiddenCount : 0;
@@ -743,8 +749,8 @@
     e.preventDefault();
     e.stopPropagation();
     if (on) return toTop();
-    if (to === 'explore' && Sinsta.surface) Sinsta.surface.exploreGrid();
-    go(viewById(to).href);
+    if (to === 'explore' && Sinsta.surface) Sinsta.surface.exploreGrid(); // (on Search, that's all)
+    if (nav.here().pathname + nav.here().search !== viewById(to).href) go(viewById(to).href);
   }, true);
 
   // The bar's tab the page is on, if any (under the player's or viewer's own
