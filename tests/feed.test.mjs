@@ -553,6 +553,34 @@ test('Player: a video that failed in the list, or on its tile, is asked for agai
   }
 });
 
+test('List: a video stops under the story viewer, stays stopped as the view changes under it, and plays again once it closes', async () => {
+  await freshContext(LIST);
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cclip', 'alice', { video: true }), media('Cphoto', 'carol')];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const playing = () => page.waitForSelector('.sf-post .sr-preview.sr-on', { timeout: 5000 });
+  // None in the list for a while (one stopped could start again).
+  const stopped = async () => {
+    for (let i = 0; i < 8; i++) {
+      assert.equal(await page.evaluate(() => !!document.querySelector('.sf-post .sr-preview')), false);
+      await page.waitForTimeout(100);
+    }
+  };
+  await playing();
+  await page.click('.sinsta-story');
+  await page.waitForSelector('#sinsta-viewer');
+  await stopped();
+  // The window made small, then large again: the post goes off screen and
+  // comes back, under the viewer.
+  await page.setViewportSize({ width: 1280, height: 300 });
+  await page.waitForTimeout(300);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await stopped();
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  await playing();
+});
+
 const SIX = { 'sinsta-surface': { layout: 'grid', cols: { following: 6 } } };
 test('Grid: at most eight videos are made ready, one at a time, and the view moving gives up one still loading', async () => {
   const clips = Array.from({ length: 24 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));

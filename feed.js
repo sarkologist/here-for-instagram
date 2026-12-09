@@ -629,7 +629,7 @@
       return;
     }
     stopListVideo(node);
-    if (node.dataset.onScreen) startListVideo(node);
+    if (node.dataset.onScreen && !covered()) startListVideo(node);
   }
 
   // As with the story viewer's side cards, moving the pointer across a
@@ -847,7 +847,7 @@
         }, SEEN_MS));
       }
       // Videos play, silently, while mostly on screen.
-      if (e.intersectionRatio >= 0.6 && !postPlayer.open) {
+      if (e.intersectionRatio >= 0.6 && !covered()) {
         art.dataset.onScreen = '1';
         startListVideo(art);
         nearCells(art, true);
