@@ -128,13 +128,15 @@ test('Player: a pinned comment says so; one the author liked has their heart; a 
       comment('9002', 'carol', 'nice', { is_liked_by_media_owner: true }),
       comment('9003', 'dan', '', { giphy_media_info: { first_party_cdn_proxied_images: { fixed_height: { url: `${ORIGIN}/test/pic/gif.webp`, width: '200', height: '150' } } } }),
       comment('9004', 'erin', 'plain'),
+      // Only Giphy's own address: not asked for, as the extension talks only to Instagram.
+      comment('9005', 'finn', '', { giphy_media_info: { images: { fixed_height: { url: 'https://media.giphy.com/media/x/200.webp', width: '200', height: '150' } } } }),
     ],
   })]);
   await page.click('.sf-tile[href="/p/Ctalk/"]');
   await page.waitForSelector('#sinsta-reel-player .sr-photo');
   // The comments show beside the post (unless hidden before, with C).
   if (await page.evaluate(() => document.querySelector('#sinsta-reel-player .sr-comments').hidden)) await page.keyboard.press('c');
-  await page.waitForSelector('#sinsta-reel-player .sr-c[data-pk="9004"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-c[data-pk="9005"]');
   const rows = await page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-c')].map((c) => ({
     pk: c.dataset.pk,
     pinned: !!c.querySelector('.sr-cpin'),
@@ -146,5 +148,6 @@ test('Player: a pinned comment says so; one the author liked has their heart; a 
     { pk: '9002', pinned: false, byAuthor: 'Liked by alice', gif: null },
     { pk: '9003', pinned: false, byAuthor: null, gif: `${ORIGIN}/test/pic/gif.webp` },
     { pk: '9004', pinned: false, byAuthor: null, gif: null },
+    { pk: '9005', pinned: false, byAuthor: null, gif: null },
   ]);
 });

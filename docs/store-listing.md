@@ -33,7 +33,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - When nothing new is left, it says "You're caught up" instead of scrolling on forever.
 
 **A list or a grid, everywhere**
-- Home, Explore, Reels, search results and profiles (Posts, Reels, Reposts and Tagged) show as a list of photos and videos, or a grid of 1 to 8 columns. Hover a tile to see its caption and preview its video.
+- Home, Explore, Reels, search results and profiles (Posts, Reels, Reposts and Tagged) show as a list of photos and videos, or a grid of 1 to 8 columns. On Home and Explore the list shows one whole post at a time, as big as fits the window. Hover a tile to see its caption and preview its video.
 - Click a post to open the player, which goes through the view in order, with the caption, likes and comments beside it. Videos get a seekbar and playback speed, and photo posts play their song.
 - Each post you open gets its own address, so Back and Forward work and links can be shared. Links to a post, story or highlight open in the extension's player or viewer.
 - Carousels swipe and scroll natively; in the grid, moving the pointer across one flips through it.
@@ -44,11 +44,13 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - Nothing moves on by itself: a photo stays until you click on, and a video loops.
 - The accounts before and after the current one fan out on either side. Swipe or scroll to turn through them; hover one to flip through its stories.
 - On your own story, a pill counts viewers, likes and replies; click it to see who.
-- Replying, reacting and liking all still work.
+- Replying, reacting, liking and sending all still work.
 
 **Small things**
 - Rest the pointer on a name for its profile card: counts, nine of its posts, Follow (Unfollow asks first) and a star that adds or removes Favourites.
 - Save posts from the list or the player (or press S), straight into one of your collections or a new one; saved posts show a bookmark in the grid.
+- Send a post or story to people in your DMs, with a message if you like.
+- See who is tagged in a photo, each name at its spot.
 - Saved gets its own place in the main menu, and Search is just a search box.
 - Gentle on Instagram: feed pages load at a scrolling pace, and if Instagram pushes back, the extension stops asking for a while instead of retrying.
 
@@ -59,7 +61,7 @@ Here for Instagram works with Instagram's English interface. It is not affiliate
 
 ## Permissions
 
-- **Storage:** remembers which posts and stories you've seen (for 60 days), which accounts are your favourites, your view settings, and each view's posts from last time (for up to two days, so reopening it shows them at once), in your browser only.
+- **Storage:** remembers which posts you've seen (for 60 days), whose stories you've watched (until they expire), which accounts are your favourites, your view settings, and the posts each view and the last few profiles had last time (used for up to two days, so reopening one shows them at once), in your browser only.
 
 It collects no data (`data_collection_permissions.required = ["none"]`), so no privacy policy is needed. Confirm this in the "Data collection" step of the submission form.
 
@@ -89,6 +91,20 @@ Captions, in order:
 - Paste [reviewer-notes.md](reviewer-notes.md) into "Notes to reviewer". The code isn't minified, so no source zip is needed.
 
 ## Release notes
+
+### 2.3.0
+
+- List: on Home and Explore it shows one whole post at a time, as big as fits the window, and scrolling always comes to rest on one. The arrow keys, Space and Page Up / Page Down move one post. A post's buttons stand beside it, with its like and comment counts.
+- Send: a paper plane in the list, the player and the story viewer sends a post or story to people and groups in your DMs, with a message if you like.
+- Tagged people: a person button (or T in the player) puts each tagged name on the photo, at its spot.
+- Comments: pinned comments say so, ones the author liked show their picture with a heart, and GIF comments show their GIF.
+- Faster: reopening Instagram within two days shows the posts a view had last time at once (with Hide seen, those you haven't seen), while new ones load. In Following, Favourites and profiles, posts newer than those get a blue dot. Profiles and search results show sooner, and the player opens at once on the picture you clicked, then sharpens it.
+- Grid: hovered videos start sooner, often at once.
+- Videos have a play mark that shows on any picture, in the list too (not on Reels, where everything is a video), and carousel dots sit on a dark background, so they show on light photos.
+- Carousels: a swipe over the name or caption turns the photos too.
+- Hide seen: posts you've seen no longer come back when Instagram is open in several tabs, long runs of seen posts take fewer requests, and loading goes on for longer while the screen isn't full.
+- Favourites stories: the row finds more of your favourites, and a new one's stories show up right away.
+- Feedback: a speech bubble at the end of the tab bar opens a short form in a new tab, to report a problem or suggest something. The extension sends it nothing.
 
 ### 2.2.0
 
