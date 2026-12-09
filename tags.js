@@ -13,9 +13,9 @@ Object.assign(Sinsta, (() => {
   const tagged = (it) => !!it && it.slides.some((s) => s.tags && s.tags.length);
 
   // The button for post `it`, with class `cls`, or nothing when no photo of
-  // it has tags. `act`: its data-act, for a view that handles buttons so.
+  // it has tags. `act`: its data-act, for the list, where T does nothing.
   function tagButton(it, cls, act) {
-    const b = el('button', { className: `${cls} st-btn`, type: 'button', title: 'Tagged people (T)' }, icon(PERSON));
+    const b = el('button', { className: `${cls} st-btn`, type: 'button', title: act ? 'Tagged people' : 'Tagged people (T)' }, icon(PERSON));
     if (act) b.dataset.act = act;
     b.hidden = !tagged(it);
     return b;
