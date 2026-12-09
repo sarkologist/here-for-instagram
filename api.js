@@ -925,9 +925,9 @@ const Sinsta = (() => {
     };
   }
 
-  // A GIF comment's picture, as { url, w, h }, or null.
+  // A GIF comment's picture, as { url, w, h }, or null. Only Instagram's copy: `images` are Giphy's own addresses.
   function gifOf(g) {
-    const sizes = g && (g.first_party_cdn_proxied_images || g.images);
+    const sizes = g && g.first_party_cdn_proxied_images;
     const pick = sizes && (sizes.fixed_height || sizes.fixed_width || sizes.original);
     const url = pick && (pick.webp || pick.url);
     return url && /^https:\/\//.test(url) ? { url, w: Number(pick.width) || 0, h: Number(pick.height) || 0 } : null;
