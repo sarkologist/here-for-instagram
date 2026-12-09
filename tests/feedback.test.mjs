@@ -1,6 +1,6 @@
 // The tab bar's Feedback button: a link to the form, in a new tab, carrying
-// the extension's version and nothing else. Installed, as only then does the
-// extension know its version.
+// nothing; its tooltip shows the extension's version, for the user to fill in.
+// Installed, as only then does the extension know its version.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,9 +9,9 @@ import { ORIGIN, accounts, media, page, freshContext, logIn } from './stand-in.m
 
 const LINK = '#sinsta-bar .sinsta-feedback';
 const { version } = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
-const FORM = `https://tally.so/r/rD6k1o?version=${version}`;
+const FORM = 'https://tally.so/r/rD6k1o';
 
-test('Feedback opens the form in a new tab, with the version alone, and leaves the page where it is', async () => {
+test('Feedback opens the form in a new tab, with nothing in its address, and leaves the page where it is', async () => {
   await freshContext({}, { asInstalled: true });
   await logIn('111');
   accounts['111'].feeds.following = [media('Cone', 'alice')];
@@ -23,6 +23,7 @@ test('Feedback opens the form in a new tab, with the version alone, and leaves t
   await page.goto(`${ORIGIN}/?variant=following`);
   await page.waitForSelector(LINK);
   assert.deepEqual(asked, [], 'nothing is asked of the form before a click');
+  assert.ok((await page.getAttribute(LINK, 'title')).startsWith(`Feedback on Here for Instagram ${version}:`), 'the tooltip shows the version');
 
   const opened = page.context().waitForEvent('page');
   await page.click(LINK);

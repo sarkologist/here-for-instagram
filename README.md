@@ -125,7 +125,7 @@ Reels is a tab in the bar, and leaves Instagram's menu. In the grid, more reels 
 
 ## Feedback
 
-The speech bubble at the end of the tab bar opens a short form on [Tally](https://tally.so) in a new tab, with no account needed. Its address carries the extension's version and nothing else; the extension itself sends nothing.
+The speech bubble at the end of the tab bar opens a short form on [Tally](https://tally.so) in a new tab, with no account needed. The extension sends it nothing: the form has an optional field for the version, which hovering over the speech bubble shows.
 
 ## Install
 
