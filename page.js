@@ -87,6 +87,14 @@ Object.assign(Sinsta, (() => {
       try {
         const st = bases.has(cur.s.bid) ? bases.get(cur.s.bid) : null;
         page().history.pushState(st, '', cur.s.base);
+        // Opened over the other's entry (see cover): that shows again.
+        const under = ours(st);
+        if (under) {
+          entry = { s: under, href: location.href };
+          known = under.base;
+          owners[under.owner].restore(under.data);
+          return;
+        }
       } catch (e) {
         console.warn('Here for Instagram: history', e);
       }
@@ -539,11 +547,14 @@ Object.assign(Sinsta, (() => {
   // The post player and the story viewer cover the page one at a time:
   // opening one closes the other (`close`), and the page under them stays
   // locked (html.sinsta-viewing) while either is open.
+  // `covers()` counts the openings, for what waits to open one.
   const covering = new Map(); // 'player', 'story' -> close
+  let opened = 0;
   function cover(name, close) {
-    for (const [other, shut] of [...covering]) if (other !== name) shut();
-    covering.set(name, close);
+    opened++;
+    covering.set(name, close); // first, so the page stays locked throughout
     document.documentElement.classList.add('sinsta-viewing');
+    for (const [other, shut] of [...covering]) if (other !== name) shut();
   }
   function uncover(name) {
     covering.delete(name);
@@ -614,5 +625,5 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago };
+  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, covers: () => opened, onTop, icon, ago };
 })());

@@ -496,22 +496,25 @@ const covers = () => page.evaluate(() => ({
   path: location.pathname,
 }));
 
-test('Profile picture, then a post before the story is in: the post stays, and the story doesn\'t come over it', async () => {
+test('Profile picture, then a post before the story is in: the story doesn\'t come once it is closed', async () => {
   await freshContext({ 'sinsta-surface': { layout: 'grid', cols: { profile: 3 } } });
   await logIn('111');
-  accounts['111'].posts = { carol: [media('Pc1', 'carol'), media('Pc2', 'carol')] };
+  accounts['111'].posts = { carol: [media('Pc1', 'carol')] };
   await page.goto(`${ORIGIN}/carol/`);
   await page.waitForSelector('main #sinsta-surface .sf-tile');
-  // The story takes a while to come.
+  // The story takes a while to come: it is still on its way as the post opens and closes.
   await page.route(/instagram\.com\/(api|graphql)\//, async (r) => {
-    await new Promise((done) => setTimeout(done, 1000));
+    await new Promise((done) => setTimeout(done, 1500));
     await r.fallback().catch(() => {});
   });
   await page.click('header img');
   await page.click('.sf-tile[href="/p/Pc1/"]');
   await page.waitForSelector('#sinsta-reel-player');
-  await page.waitForTimeout(2500);
-  assert.deepEqual(await covers(), { player: true, viewer: false, locked: true, path: '/p/Pc1/' });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  assert.equal(await page.evaluate(() => location.pathname), '/carol/');
+  await page.waitForTimeout(4000);
+  assert.deepEqual(await covers(), { player: false, viewer: false, locked: false, path: '/carol/' });
 });
 
 test('A story opening over a post takes its place, and the page stays locked until the story closes', async () => {
@@ -535,8 +538,9 @@ test('A story opening over a post takes its place, and the page stays locked unt
   await page.keyboard.press('Escape');
   await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
   await page.waitForTimeout(500);
-  const after = await covers();
-  assert.equal(after.locked, after.player, JSON.stringify(after));
+  // Back on the post, as before the link.
+  await page.waitForSelector('#sinsta-reel-player');
+  assert.deepEqual(await covers(), { player: true, viewer: false, locked: true, path: '/p/Fc1/' });
 });
 
 test('A link to stories there are none of is left to Instagram', async () => {
