@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, besideColumn, nav, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard, feedbackLink } = Sinsta;
+  const { api, go, besideColumn, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard, feedbackLink } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -1227,9 +1227,9 @@
     e.preventDefault();
     e.stopPropagation();
     const target = e.target;
-    const path = nav.here().pathname;
+    const was = `${location.href} ${covers()}`; // (not if a post has opened meanwhile)
     const reel = await profileReel(user);
-    if (!target.isConnected || nav.here().pathname !== path) return;
+    if (!target.isConnected || `${location.href} ${covers()}` !== was) return;
     if (reel) {
       openViewer([reel], 0);
     } else if (reel === undefined) {
