@@ -1529,6 +1529,9 @@
   let wideAt = 0; // when it was first found wide with the pointer off it
   let wideLast = 0; // and last
   let wideTimer = 0;
+  let lastLeft = 0; // the width taken last
+  // Measure again once the sidebar would have narrowed.
+  const lookAgain = () => { measuredAt = 0; clearTimeout(wideTimer); wideTimer = setTimeout(() => { measuredAt = 0; schedule(); }, 450); };
   function measure() {
     if (Date.now() - measuredAt < 1000) return;
     const navA = navLink();
@@ -1571,15 +1574,12 @@
       const now = Date.now();
       if (now - wideLast > 600) wideAt = now;
       wideLast = now;
-      if (now - wideAt < 400) {
-        // Keep the last measurement, and look again once it would have
-        // narrowed.
-        measuredAt = 0;
-        clearTimeout(wideTimer);
-        wideTimer = setTimeout(schedule, 450);
-        return;
-      }
+      if (now - wideAt < 400) return lookAgain(); // keeping the last measurement
     } else wideLast = 0;
+    // Taken a little wider than its icons need, it may have been in its last
+    // steps narrowing: look again too, once for each such width.
+    if (narrow && left > narrow + 1 && left !== lastLeft) lookAgain();
+    lastLeft = left;
     measured = true;
     for (const n of [root, float]) {
       n.style.setProperty('--sr-left', `${Math.round(left)}px`);

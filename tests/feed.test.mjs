@@ -2292,6 +2292,28 @@ test('Profile: the grid keeps its place while the sidebar narrows after a hover,
   await page.waitForFunction(() => Math.round(document.querySelector('#sinsta-surface').getBoundingClientRect().left) === 238, null, { timeout: 3000 });
 });
 
+test('The surface follows the sidebar\'s last steps narrowing, measured a little wide as it went', async () => {
+  await open('following', GRID);
+  await tiles();
+  await page.addStyleTag({ content: 'body > nav { position: fixed; top: 0; bottom: 0; left: 0; width: 72px; overflow: hidden; z-index: 10 } body > nav svg { display: block; width: 24px; height: 24px; margin-left: 24px }' });
+  const nudge = () => page.evaluate(() => document.body.append(document.createElement('i')));
+  const at = (x) => page.waitForFunction((want) => Math.round(document.querySelector('#sinsta-surface').getBoundingClientRect().left) === want, x, { timeout: 3000 });
+  await page.waitForTimeout(1100);
+  await nudge();
+  await at(72);
+  await page.waitForTimeout(1100);
+  // Measured as it narrows, a few pixels from the end, and again a moment
+  // later before it has moved on; then nothing changes in the page.
+  await page.evaluate(() => { document.querySelector('body > nav').style.width = '77px'; });
+  await nudge();
+  await at(77);
+  await page.waitForTimeout(100);
+  await nudge();
+  await page.waitForTimeout(50);
+  await page.evaluate(() => { document.querySelector('body > nav').style.width = ''; });
+  await at(72);
+});
+
 test('Profile, then straight to Home as Instagram swaps the page: the surface is beside the sidebar again', async () => {
   await freshContext(GRID);
   await logIn('111');
