@@ -535,12 +535,18 @@ test('A story opening over a post takes its place, and the page stays locked unt
   });
   await viewing('carol');
   assert.deepEqual(await covers(), { player: false, viewer: true, locked: true, path: '/stories/carol/2001/' });
+  // What Instagram's router hears from here on: nothing, as all of it is ours.
+  await page.evaluate(() => {
+    window.__igPops = [];
+    addEventListener('popstate', () => window.__igPops.push(location.pathname));
+  });
   await page.keyboard.press('Escape');
   await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
   await page.waitForTimeout(500);
   // Back on the post, as before the link.
   await page.waitForSelector('#sinsta-reel-player');
   assert.deepEqual(await covers(), { player: true, viewer: false, locked: true, path: '/p/Fc1/' });
+  assert.deepEqual(await page.evaluate(() => window.__igPops), []);
   // Then out of the post to where its link was followed from; Forward goes
   // back through the post to the story.
   await page.keyboard.press('Escape');

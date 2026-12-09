@@ -82,18 +82,19 @@ Object.assign(Sinsta, (() => {
     function done(owner, step) {
       const cur = entry;
       if (!cur || cur.s.owner !== owner) return;
+      const st = step && bases.has(cur.s.bid) ? bases.get(cur.s.bid) : null;
+      // Opened over the other's entry (see cover): back to that entry,
+      // which shows it again as Back would (and Forward reopens this). Till
+      // its popstate comes, this entry stays current (it's still the
+      // address), so nothing takes the address for a page of Instagram's.
+      const under = ours(st);
+      if (under) {
+        page().history.go(-cur.s.depth);
+        return;
+      }
       entry = null;
       if (!step) return;
       try {
-        const st = bases.has(cur.s.bid) ? bases.get(cur.s.bid) : null;
-        // Opened over the other's entry (see cover): back to that entry,
-        // which shows it again as Back would (and Forward reopens this).
-        const under = ours(st);
-        if (under) {
-          known = under.base;
-          page().history.go(-cur.s.depth);
-          return;
-        }
         page().history.pushState(st, '', cur.s.base);
       } catch (e) {
         console.warn('Here for Instagram: history', e);
