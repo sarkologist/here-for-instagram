@@ -7,7 +7,7 @@ const SinstaPlayer = (surface) => {
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, complete, songFor, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, complete, songFor, ago,
     likeComment, comments, replies, addComment, sendButton, tagged, tagButton, toggleTags,
   } = Sinsta;
   const {
@@ -870,7 +870,7 @@ const SinstaPlayer = (surface) => {
     thread = null;
     panel.hidden = !(surface.prefs.comments || opts.comments);
     player.classList.toggle('sr-with-comments', !panel.hidden);
-    document.documentElement.classList.add('sinsta-viewing');
+    cover('player', () => closePlayer());
     onTop(player);
     show(preview || null, start);
     grow();
@@ -900,7 +900,7 @@ const SinstaPlayer = (surface) => {
     thread = null;
     setReply(null);
     player.remove();
-    document.documentElement.classList.remove('sinsta-viewing');
+    uncover('player');
     // Land the view on the post the player stopped at.
     const it = list()[pi];
     playing = [];

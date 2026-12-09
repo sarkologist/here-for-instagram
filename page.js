@@ -82,10 +82,19 @@ Object.assign(Sinsta, (() => {
     function done(owner, step) {
       const cur = entry;
       if (!cur || cur.s.owner !== owner) return;
+      const st = step && bases.has(cur.s.bid) ? bases.get(cur.s.bid) : null;
+      // Opened over the other's entry (see cover): back to that entry,
+      // which shows it again as Back would (and Forward reopens this). Till
+      // its popstate comes, this entry stays current (it's still the
+      // address), so nothing takes the address for a page of Instagram's.
+      const under = ours(st);
+      if (under) {
+        page().history.go(-cur.s.depth);
+        return;
+      }
       entry = null;
       if (!step) return;
       try {
-        const st = bases.has(cur.s.bid) ? bases.get(cur.s.bid) : null;
         page().history.pushState(st, '', cur.s.base);
       } catch (e) {
         console.warn('Here for Instagram: history', e);
@@ -536,6 +545,23 @@ Object.assign(Sinsta, (() => {
   // Show a full-window overlay in the browser's top layer, so it covers
   // whatever Instagram stacks with z-index (in narrow or zoomed windows,
   // parts of its hidden feed otherwise show through).
+  // The post player and the story viewer cover the page one at a time:
+  // opening one closes the other (`close`), and the page under them stays
+  // locked (html.sinsta-viewing) while either is open.
+  // `covers()` counts the openings, for what waits to open one.
+  const covering = new Map(); // 'player', 'story' -> close
+  let opened = 0;
+  function cover(name, close) {
+    opened++;
+    covering.set(name, close); // first, so the page stays locked throughout
+    document.documentElement.classList.add('sinsta-viewing');
+    for (const [other, shut] of [...covering]) if (other !== name) shut();
+  }
+  function uncover(name) {
+    covering.delete(name);
+    if (!covering.size) document.documentElement.classList.remove('sinsta-viewing');
+  }
+
   function onTop(node) {
     document.body.append(node);
     if (!node.showPopover || node.matches(':popover-open')) return;
@@ -600,5 +626,5 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
+  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, covers: () => opened, onTop, icon, ago };
 })());

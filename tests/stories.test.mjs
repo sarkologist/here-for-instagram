@@ -488,6 +488,78 @@ test('A link to stories followed from a page: the viewer opens over that page', 
   assert.equal(await where(), '/?variant=following');
 });
 
+// What is open, and whether the page under it is locked.
+const covers = () => page.evaluate(() => ({
+  player: !!document.querySelector('#sinsta-reel-player'),
+  viewer: !!document.querySelector('#sinsta-viewer'),
+  locked: document.documentElement.classList.contains('sinsta-viewing'),
+  path: location.pathname,
+}));
+
+test('Profile picture, then a post before the story is in: the story doesn\'t come once it is closed', async () => {
+  await freshContext({ 'sinsta-surface': { layout: 'grid', cols: { profile: 3 } } });
+  await logIn('111');
+  accounts['111'].posts = { carol: [media('Pc1', 'carol')] };
+  await page.goto(`${ORIGIN}/carol/`);
+  await page.waitForSelector('main #sinsta-surface .sf-tile');
+  // The story takes a while to come: it is still on its way as the post opens and closes.
+  await page.route(/instagram\.com\/(api|graphql)\//, async (r) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await r.fallback().catch(() => {});
+  });
+  await page.click('header img');
+  await page.click('.sf-tile[href="/p/Pc1/"]');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  assert.equal(await page.evaluate(() => location.pathname), '/carol/');
+  await page.waitForTimeout(4000);
+  assert.deepEqual(await covers(), { player: false, viewer: false, locked: false, path: '/carol/' });
+});
+
+test('A story opening over a post takes its place, and the page stays locked until the story closes', async () => {
+  await freshContext({ 'sinsta-surface': { layout: 'grid', cols: { following: 3 } } });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Fc1', 'carol'), media('Fc2', 'alice')];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('.sf-tile');
+  // A link to a post, then from it a link to stories, as Instagram's router follows them.
+  await page.evaluate(() => {
+    history.pushState({}, '', '/p/Fc1/');
+    document.querySelector('main').outerHTML = '<main><div class="ig-post"><article><img alt=""></article></div></main>';
+  });
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.evaluate(() => {
+    history.pushState({}, '', '/stories/carol/');
+    document.querySelector('main').outerHTML = '<section class="ig-stories"></section>';
+  });
+  await viewing('carol');
+  assert.deepEqual(await covers(), { player: false, viewer: true, locked: true, path: '/stories/carol/2001/' });
+  // What Instagram's router hears from here on: nothing, as all of it is ours.
+  await page.evaluate(() => {
+    window.__igPops = [];
+    addEventListener('popstate', () => window.__igPops.push(location.pathname));
+  });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  await page.waitForTimeout(500);
+  // Back on the post, as before the link.
+  await page.waitForSelector('#sinsta-reel-player');
+  assert.deepEqual(await covers(), { player: true, viewer: false, locked: true, path: '/p/Fc1/' });
+  assert.deepEqual(await page.evaluate(() => window.__igPops), []);
+  // Then out of the post to where its link was followed from; Forward goes
+  // back through the post to the story.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  await page.waitForTimeout(500);
+  assert.deepEqual(await covers(), { player: false, viewer: false, locked: false, path: '/' });
+  await page.evaluate(() => history.forward());
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.evaluate(() => history.forward());
+  await viewing('carol');
+  assert.deepEqual(await covers(), { player: false, viewer: true, locked: true, path: '/stories/carol/2001/' });
+});
+
 test('A link to stories there are none of is left to Instagram', async () => {
   await freshContext();
   await logIn('111');
