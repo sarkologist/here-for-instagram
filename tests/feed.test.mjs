@@ -2438,6 +2438,75 @@ test('Player: Back from a profile opened from it reopens the post over the feed'
   await page.waitForFunction(() => location.pathname + location.search === '/?variant=following');
 });
 
+// Instagram's router as on a page it has to load: the address at once, its
+// page (`pages[path]`, else the page it had) `ms` later, unless it has gone
+// on meanwhile. Each page says which it is (data-page).
+async function slowRouter(pages, ms = 300) {
+  await page.evaluate(([ps, wait]) => {
+    const main = document.querySelector('main');
+    main.dataset.page = location.pathname;
+    ps[location.pathname] = main.outerHTML;
+    let going = 0;
+    const show = () => {
+      const mine = ++going;
+      const p = location.pathname;
+      setTimeout(() => {
+        if (mine !== going || !ps[p]) return;
+        document.querySelector('main').outerHTML = ps[p].replace(/^<main(?![^>]*data-page)/, `<main data-page="${p}"`);
+      }, wait);
+    };
+    window.__igVisit = (p) => {
+      history.pushState({}, '', p);
+      show();
+    };
+    addEventListener('popstate', show);
+  }, [pages, ms]);
+}
+const igPage = () => page.evaluate(() => document.querySelector('main').dataset.page);
+const MESSAGES = { '/direct/inbox/': '<main><div>messages</div></main>' };
+
+test('Player: Instagram going to another page closes it at once, before Instagram\'s page changes; the address stays where Instagram went', async () => {
+  await open('following', GRID);
+  await settled(() => page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-tile').length));
+  await slowRouter(MESSAGES);
+  await page.click('.sf-tile[href="/p/Calice1/"]');
+  await playing('alice');
+  // (Else closing it, before Instagram's page changes, would put the
+  // feed's address back.)
+  const stillOpen = await page.evaluate(() => {
+    window.__igVisit('/direct/inbox/');
+    return !!document.querySelector('#sinsta-reel-player');
+  });
+  assert.equal(stillOpen, false);
+  await page.waitForTimeout(600);
+  assert.equal(await where(), '/direct/inbox/');
+  assert.equal(await igPage(), '/direct/inbox/');
+});
+
+test('Player: Back onto a post just after Instagram went on to another page takes Instagram back to the post\'s page', async () => {
+  await open('following', GRID);
+  await settled(() => page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-tile').length));
+  await slowRouter(MESSAGES);
+  await page.click('.sf-tile[href="/p/Calice1/"]');
+  await playing('alice');
+  await page.keyboard.press('Escape');
+  await closed();
+  // Back twice, before Instagram's page has changed: onto the post.
+  await page.evaluate(() => {
+    window.__igVisit('/direct/inbox/');
+    history.go(-2);
+  });
+  await playing('alice');
+  await page.waitForTimeout(600);
+  assert.equal(await where(), '/p/Calice1/');
+  assert.equal(await igPage(), '/');
+  await page.evaluate(() => history.back());
+  await closed();
+  await page.waitForTimeout(600);
+  assert.equal(await where(), '/?variant=following');
+  assert.equal(await igPage(), '/');
+});
+
 // ---- The tab's title ---------------------------------------------------------
 
 const titled = (t) => page.waitForFunction((want) => document.title === want, t, { timeout: 5000 });

@@ -35,6 +35,7 @@ Object.assign(Sinsta, (() => {
     let entry = null; // { s, href, routed }: the current entry, while it's ours
     let known = location.href; // where Instagram's router last was
     let relaying = false;
+    let writing = false; // one of ours is being written (see moved)
     const page = () => window.wrappedJSObject || window;
     const clone = (o) => (typeof cloneInto === 'function' ? cloneInto(o, window) : o);
 
@@ -47,8 +48,18 @@ Object.assign(Sinsta, (() => {
       }
     }
 
+    // A history call of ours, which isn't Instagram going anywhere.
+    function writes(call) {
+      writing = true;
+      try {
+        call();
+      } finally {
+        writing = false;
+      }
+    }
+
     function write(s, url, push) {
-      page().history[push ? 'pushState' : 'replaceState'](clone({ sinsta: JSON.stringify(s) }), '', url);
+      writes(() => page().history[push ? 'pushState' : 'replaceState'](clone({ sinsta: JSON.stringify(s) }), '', url));
       entry = { s, href: location.href };
     }
 
@@ -95,7 +106,7 @@ Object.assign(Sinsta, (() => {
       entry = null;
       if (!step) return;
       try {
-        page().history.pushState(st, '', cur.s.base);
+        writes(() => page().history.pushState(st, '', cur.s.base));
       } catch (e) {
         console.warn('Here for Instagram: history', e);
       }
@@ -107,7 +118,7 @@ Object.assign(Sinsta, (() => {
     // it again.
     function route(s) {
       const h = page().history;
-      h.replaceState(bases.has(s.bid) ? bases.get(s.bid) : null, '', s.base);
+      writes(() => h.replaceState(bases.has(s.bid) ? bases.get(s.bid) : null, '', s.base));
       entry = { s, href: location.href, routed: true };
       let init;
       try {
@@ -134,7 +145,8 @@ Object.assign(Sinsta, (() => {
         if (was && was.s.owner !== s.owner) owners[was.s.owner].leave();
         entry = { s, href: location.href };
         if (!was && known !== s.base) route(s);
-        owners[s.owner].restore(s.data);
+        // (Not if Instagram, told by route, went on elsewhere at once.)
+        if (entry && entry.s === s) owners[s.owner].restore(s.data);
         return;
       }
       entry = null;
@@ -146,14 +158,26 @@ Object.assign(Sinsta, (() => {
     }, true);
 
     // Instagram going on to another page while one of ours was current.
-    new MutationObserver(() => {
+    function moved() {
+      if (writing) return;
       if (entry && location.href !== entry.href) {
         const owner = entry.s.owner;
         entry = null;
         owners[owner].leave();
       }
       if (!entry) known = location.href;
-    }).observe(document, { childList: true, subtree: true });
+    }
+    new MutationObserver(moved).observe(document, { childList: true, subtree: true });
+    // As its router changes the address, which may be well before it changes
+    // the page: else Back or closing meanwhile goes by where it was. (Not as
+    // Back or Forward lands, which the popstate handles.)
+    try {
+      if (window.navigation) {
+        window.navigation.addEventListener('currententrychange', (e) => {
+          if (e.navigationType === 'push' || e.navigationType === 'replace') moved();
+        });
+      }
+    } catch (_) {}
 
     // The address Instagram is on: the base while one of ours is current.
     function here() {
