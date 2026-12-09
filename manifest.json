@@ -24,6 +24,7 @@
         "seen.js",
         "feedback.js",
         "content.js",
+        "wheel.js",
         "saving.js",
         "tags.js",
         "player.js",
