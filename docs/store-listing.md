@@ -83,6 +83,7 @@ Captions, in order:
 2. `2-stories.png`: Stories play in order, with the accounts before and after fanned out on either side. Hover one to peek at its stories.
 3. `3-reels-grid.png`: Reels as a grid. Pick from 1 to 8 columns, and hover to preview.
 4. `4-reels-player.png`: Play any view in order, with likes and comments beside the post.
+5. `5-list.png`: On Home and Explore, the list shows one whole post at a time, as big as fits the window, with its buttons beside it.
 
 ## Before you upload
 

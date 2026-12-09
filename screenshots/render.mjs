@@ -127,7 +127,7 @@ a { color: inherit; text-decoration: none; }
 main { margin-left: 244px; min-height: 100vh; }
 .row { display: flex; justify-content: center; padding-top: 22px; }
 .feed { width: 470px; }
-article { border-bottom: 1px solid #dbdbdb; padding-bottom: 16px; margin-bottom: 18px; }
+.feed article { border-bottom: 1px solid #dbdbdb; padding-bottom: 16px; margin-bottom: 18px; }
 .hd { display: flex; align-items: center; gap: 10px; padding: 0 4px 12px; }
 .av img { width: 32px; height: 32px; border-radius: 50%; display: block; }
 .who { display: flex; gap: 4px; font-weight: 600; }
@@ -298,6 +298,11 @@ await tab.keyboard.press("Escape");
 await tab.goto("https://www.instagram.com/reels/");
 await tab.waitForSelector("#sinsta-surface .sf-tile img");
 await tab.keyboard.press("+"); // 5 columns
+// Three full rows: the second page of 12 comes a few seconds after the first
+// (feed.js's pacing).
+await tab.waitForFunction((n) => document.querySelectorAll("#sinsta-surface .sf-tile").length >= n, Math.min(15, data.clips.length), { timeout: 15000 });
+// Changing columns puts the first row at the top; show the tab bar, which has the column control.
+await tab.evaluate(() => document.querySelector("#sinsta-surface").scrollTo(0, 0));
 await settle();
 await shot("3-reels-grid.png");
 
@@ -308,5 +313,14 @@ await tab.waitForSelector("#sinsta-reel-player .sr-c");
 await settle();
 await tab.waitForTimeout(1500); // the video, in a closed shadow root, has its first frame by now
 await shot("4-reels-player.png");
+
+// Following as a list: one whole post at a time, its buttons beside it.
+await tab.goto("https://www.instagram.com/?variant=following");
+await tab.waitForSelector(".sinsta-story img");
+await tab.waitForSelector("#sinsta-surface .sf-tile img");
+await tab.keyboard.press("g");
+await tab.waitForSelector("#sinsta-surface .sf-post img");
+await settle();
+await shot("5-list.png");
 
 await browser.close();
