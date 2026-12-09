@@ -61,7 +61,7 @@ Here for Instagram works with Instagram's English interface. It is not affiliate
 
 ## Permissions
 
-- **Storage:** remembers which posts and stories you've seen (for 60 days), which accounts are your favourites, your view settings, and each view's posts from last time (for up to two days, so reopening it shows them at once), in your browser only.
+- **Storage:** remembers which posts you've seen (for 60 days), whose stories you've watched (until they expire), which accounts are your favourites, your view settings, and the posts each view and the last few profiles had last time (used for up to two days, so reopening one shows them at once), in your browser only.
 
 It collects no data (`data_collection_permissions.required = ["none"]`), so no privacy policy is needed. Confirm this in the "Data collection" step of the submission form.
 
@@ -98,11 +98,11 @@ Captions, in order:
 - Send: a paper plane in the list, the player and the story viewer sends a post or story to people and groups in your DMs, with a message if you like.
 - Tagged people: a person button (or T in the player) puts each tagged name on the photo, at its spot.
 - Comments: pinned comments say so, ones the author liked show their picture with a heart, and GIF comments show their GIF.
-- Faster: reopening Instagram shows each view's posts from last time at once, while new ones load. Newer posts get a blue dot. Profiles and search results show sooner.
-- Grid: hovered videos start at once or nearly so, without freezing just after, and some that never played now do.
-- Videos have a play mark that shows on any picture, in the list too, and carousel dots sit on a dark background, so they show on light photos.
+- Faster: reopening Instagram within two days shows the posts a view had last time at once (with Hide seen, those you haven't seen), while new ones load. In Following, Favourites and profiles, posts newer than those get a blue dot. Profiles and search results show sooner, and the player opens at once on the picture you clicked, then sharpens it.
+- Grid: hovered videos start sooner, often at once.
+- Videos have a play mark that shows on any picture, in the list too (not on Reels, where everything is a video), and carousel dots sit on a dark background, so they show on light photos.
 - Carousels: a swipe over the name or caption turns the photos too.
-- Hide seen: posts you've seen no longer come back when Instagram is open in several tabs, long runs of seen posts take fewer requests, and the grid keeps loading until the screen is full.
+- Hide seen: posts you've seen no longer come back when Instagram is open in several tabs, long runs of seen posts take fewer requests, and loading goes on for longer while the screen isn't full.
 - Favourites stories: the row finds more of your favourites, and a new one's stories show up right away.
 - Feedback: a speech bubble at the end of the tab bar opens a short form in a new tab, to report a problem or suggest something. The extension sends it nothing.
 
