@@ -36,11 +36,12 @@
     #app main .grid img { width: 300px; height: 300px; }`;
   const mains = new Map(); // address -> its <main>, as HTML
   const other = (path) => `<main><div>${path}</div></main>`;
+  const THEIRS = /^\/(direct|notifications|create|messages|me|explore\/locations|explore\/tags)\b/; // pages the stand-in has none of
   const load = async (path) => {
     if (!mains.has(path)) {
       let html = '';
       try {
-        html = /^\/(direct|notifications|create|messages|me|explore\/locations|explore\/tags)\b/.test(path) ? '' : await (await fetch(path)).text();
+        html = THEIRS.test(path) ? '' : await (await fetch(path)).text();
       } catch (_) {}
       mains.set(path, (html.match(/<main>[\s\S]*<\/main>/) || html.match(/<section class="ig-stories">[\s\S]*?<\/section>/) || [other(path)])[0]);
     }
@@ -79,11 +80,12 @@
     style.textContent = css;
     document.head.append(style);
     document.querySelector('main, section.ig-stories').setAttribute('data-path', at());
+    if (THEIRS.test(location.pathname)) render(); // (loaded as Home's page: see fuzz.mjs)
     const nav = document.querySelector('body > nav');
     nav.remove();
     addEventListener('popstate', render);
     document.addEventListener('click', (e) => {
-      const a = e.target.closest && e.target.closest('a[href]');
+      const a = e.target.closest && e.target.closest('#layer a[href], main a[href]');
       if (!a || e.defaultPrevented || a.target === '_blank' || a.origin !== location.origin) return;
       e.preventDefault();
       visit(a.href);
@@ -101,13 +103,22 @@
 
   // ---- Watching -------------------------------------------------------------
 
-  // What plays, also in closed shadow roots or out of the page.
+  // What plays, also in closed shadow roots, out of the page, or by autoplay.
   const played = new Set();
   const play = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
     played.add(this);
     return play.call(this);
   };
+  const roots = new WeakMap(); // host -> its shadow root, closed ones too
+  const attach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) {
+    const root = attach.call(this, init);
+    roots.set(this, root);
+    root.addEventListener('playing', (e) => played.add(e.target), true);
+    return root;
+  };
+  document.addEventListener('playing', (e) => played.add(e.target), true);
   const inPage = (n) => {
     for (; n; n = n.parentNode || n.host) if (n === document) return true;
     return false;
@@ -134,6 +145,9 @@
     const x = b.left + b.width / 2;
     const y = b.top + b.height / 2;
     for (const n of box.querySelectorAll(kinds)) {
+      // A video, or one in a shadow host, once it has a frame.
+      const v = n.tagName === 'VIDEO' ? n : roots.get(n) && roots.get(n).querySelector('video');
+      if (v && v.readyState < 2) continue;
       if (n.tagName === 'IMG' && !(n.complete && n.naturalWidth)) {
         if (!/url\(/.test(getComputedStyle(n).backgroundImage)) continue;
       }
@@ -146,7 +160,9 @@
 
   const broken = []; // rules broken in some frame
   const say = (rule, what) => {
-    if (!broken.some((b) => b.rule === rule)) broken.push({ rule, what });
+    if (broken.some((b) => b.rule === rule)) return;
+    broken.push({ rule, what });
+    if (window.__fuzzBroke) window.__fuzzBroke(rule, what);
   };
   const had = new Map(); // post -> frames it has been empty for after it showed a picture
   let stageHad = -1;
@@ -243,8 +259,20 @@
       if (surface() && d.scrollWidth > d.clientWidth + 1 && getComputedStyle(d).overflowX !== 'hidden') return `${d.scrollWidth} in ${d.clientWidth}`;
     },
     'nothing plays out of sight': () => {
-      // (A post's song is never in the page: it plays while the player is open.)
-      for (const m of played) if (!m.paused && !m.ended && !inPage(m) && !(m.tagName === 'AUDIO' && player())) return `${m.tagName} ${m.currentSrc}`;
+      const top = overlay();
+      for (const m of played) {
+        if (m.paused || m.ended) continue;
+        // (A post's song is never in the page: it plays while the player is open.)
+        if (!inPage(m)) {
+          if (!(m.tagName === 'AUDIO' && player())) return `${m.tagName} out of the page: ${m.currentSrc}`;
+          continue;
+        }
+        if (m.tagName !== 'VIDEO') continue;
+        const host = m.getRootNode().host || m;
+        const r = host.getBoundingClientRect();
+        if (top && !top.contains(host)) return `under the ${top.id}: ${m.currentSrc}`;
+        if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth || !r.width) return `off screen: ${m.currentSrc}`;
+      }
     },
     'one thing at a time has sound': () => {
       const loud = [...played].filter((m) => !m.paused && !m.ended && !m.muted && m.volume);
@@ -261,7 +289,7 @@
   const fuzz = window.__fuzz = {
     up: false,
     visit,
-    // The rules broken now, and those broken in some frame since last asked.
+    // The rules broken now, and those broken in some frame since the page loaded.
     check(skip = []) {
       const now = [];
       for (const [rule, read] of Object.entries(RULES)) {

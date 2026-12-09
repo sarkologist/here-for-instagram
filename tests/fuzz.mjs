@@ -1,20 +1,23 @@
 // Presses, scrolls and goes about at random on the stand-in, and checks after
 // each few steps that what must always hold does (the rules, in fuzz-page.js).
-// Not part of `npm test`: it takes as long as it is given.
+// Not part of `npm test`: it takes as long as it is given. Moves wait for the
+// app to be up (after a reload too), so only the extension's start races the
+// sidebar drawn late.
 //
 //   node fuzz.mjs                      10 runs of 40 moves, from a new seed
-//   FUZZ_SEED=7 FUZZ_RUNS=1 node fuzz.mjs   that run's moves again
+//   FUZZ_SEED=7 FUZZ_RUNS=1 node fuzz.mjs   that run again (see below)
 //   EXT_SRC=dir node fuzz.mjs          on the extension in dir
 //
 // A seed fixes the settings and how moves are chosen. What there is to press
-// depends on when things load, so a run again may differ: each failure prints
-// the moves that led to it. FUZZ_STEPS: moves a run. FUZZ_SKIP: rules to leave
+// depends on when things load, so a run again goes the same way only until
+// timing tells (often half its moves): each failure prints the moves that led
+// to it. FUZZ_STEPS: moves a run. FUZZ_SKIP: rules to leave
 // out, separated by "|". FUZZ_JSON: a file to add each run's outcome to, a line
 // each.
 
 import { test } from 'node:test';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { ORIGIN, accounts, media, suggested, ad, reel, videoReel, highlight, page, freshContext, logIn, commentsOf, FAVS } from './stand-in.mjs';
+import { ORIGIN, accounts, media, suggested, ad, reel, videoReel, highlight, page as tab, freshContext, logIn, commentsOf, FAVS } from './stand-in.mjs';
 
 const START = Number(process.env.FUZZ_SEED || Math.floor(Math.random() * 1e6));
 const RUNS = Number(process.env.FUZZ_RUNS || 10);
@@ -50,8 +53,10 @@ function dice(seed) {
 }
 
 // Posts of every kind: photos, carousels, videos, songs, collabs, tags.
-function fill(d) {
-  const some = (name, n, users, more = {}) => Array.from({ length: n }, (_, i) => media(`${name}${i}`, users[i % users.length], {
+// The codes carry the seed: the stand-in keeps every post made in this
+// process, and a code made again would find an earlier run's.
+function fill(d, seed) {
+  const some = (name, n, users, more = {}) => Array.from({ length: n }, (_, i) => media(`${name}${seed}_${i}`, users[i % users.length], {
     ago: 60 + i * 300, slides: d.chance(0.4) ? 2 + d.upTo(5) : 1, video: d.chance(0.25), caption: `post ${i}\nmore #x`,
     song: d.chance(0.15) ? `Song ${i}` : null, saved: d.chance(0.1),
     coauthors: d.chance(0.1) ? [{ username: 'carol', following: true }] : [], tags: d.chance(0.2) ? [[{ username: 'carol', x: 0.5, y: 0.5 }]] : [], ...more,
@@ -73,20 +78,37 @@ function fill(d) {
 const KEYS = ['Escape', 'Escape', 'Escape', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'Space', 'g', 'g', '-', '+', 'l', 'c', 's', 't', 'm', 'v', 'j', 'k', '<', '>', 'End', 'Home', 'PageDown', 'Shift+ArrowRight'];
 const SIZES = [[1280, 900], [1280, 900], [1000, 700], [1600, 1000], [800, 900]];
 
+// `job`, or a failure once it has taken STEP_MS (the page stuck, say).
+const STEP_MS = 30000;
+const within = (job, what) => Promise.race([job, new Promise((_, no) => setTimeout(() => no(new Error(`${what} took over ${STEP_MS / 1000} s`)), STEP_MS))]);
+
 async function run(seed) {
-  const d = dice(seed);
   const log = [];
   const found = []; // { rule, what }
+  try {
+    await walk(seed, log, found);
+  } catch (e) {
+    found.push({ rule: 'the run goes to its end', what: String(e).split('\n')[0], when: 'when it stopped' });
+  }
+  if (process.env.FUZZ_JSON) appendFileSync(process.env.FUZZ_JSON, `${JSON.stringify({ seed, ext: process.env.EXT_SRC || '', found, log })}\n`);
+  return { found, log };
+}
+
+async function walk(seed, log, found) {
+  const d = dice(seed);
   const layout = d.pick(['grid', 'grid', 'list']);
   const slow = d.pick([60, 300, 900]); // the longest an answer takes, ms
   const failing = d.chance(0.25) ? 0.08 : 0; // how many requests fail
   const sidebarLate = d.pick([0, 300, 1500]);
   await freshContext({ 'sinsta-surface': { layout, cols: { following: 3, profile: 3 } }, ...FAVS });
   await logIn('111');
-  const codes = fill(d);
+  const codes = fill(d, seed);
+  const page = tab; // (this run's, should a later one start meanwhile)
   const errors = [];
   page.on('pageerror', (e) => errors.push(e));
-  const net = dice(seed + 1);
+  const breaches = []; // frame rules broken, as they are
+  await page.exposeFunction('__fuzzBroke', (rule, what) => breaches.push({ rule, what }));
+  const net = dice(seed * 7919 + 13);
   const later = (max) => new Promise((r) => setTimeout(r, net.next() * max));
   await page.route('**/test/pic/**', async (route) => {
     await later(slow);
@@ -98,7 +120,10 @@ async function run(seed) {
   });
   await page.route(/instagram\.com\/(api|graphql)\//, async (route) => {
     await later(slow);
-    if (net.chance(failing)) await route.fulfill({ status: 500, body: '' }).catch(() => {});
+    if (net.chance(failing)) {
+      log.push(`   (answered 500: ${new URL(route.request().url()).pathname})`);
+      await route.fulfill({ status: 500, body: '' }).catch(() => {});
+    }
     else await route.fallback().catch(() => {});
   });
   // Pages the stand-in doesn't have (messages, a stranger's profile): as Home's, which the app then fills.
@@ -183,7 +208,8 @@ async function run(seed) {
   async function check(when) {
     const end = Date.now() + PATIENCE_MS;
     for (;;) {
-      const got = await page.evaluate((skip) => window.__fuzz.check(skip), SKIP);
+      const got = await within(page.evaluate((skip) => window.__fuzz.check(skip), SKIP), 'checking');
+      for (const b of breaches) if (!SKIP.includes(b.rule) && !got.frames.some((f) => f.rule === b.rule)) got.frames.push(b);
       if (errors.length) got.frames.push({ rule: 'no script throws', what: String(errors[0].stack || errors[0]).split('\n').slice(0, 4).join(' | ') });
       if (got.frames.length) return found.push(...got.frames.map((f) => ({ ...f, when })));
       if (!got.now.length) return;
@@ -200,7 +226,7 @@ async function run(seed) {
       const name = d.weigh(await page.evaluate(() => (window.__fuzz.open() ? 'open' : window.__fuzz.ours() ? 'ours' : 'theirs')).then((w) => ({ open: OPEN, ours: WEIGHTS, theirs: THEIRS })[w]).catch(() => WEIGHTS));
       let did;
       try {
-        did = await moves[name]();
+        did = await within(moves[name](), `${name}`);
       } catch (e) {
         did = `${name} failed: ${String(e).split('\n')[0]}`; // (the page went on meanwhile)
       }
@@ -221,7 +247,7 @@ async function run(seed) {
     log.push('Escape, 5 times');
     await page.waitForTimeout(1500);
     if (await page.evaluate(() => !!document.querySelector('#sinsta-viewer, #sinsta-reel-player'))) found.push({ rule: 'Escape closes what is open', what: await at(), when: 'at the end' });
-    const idle = await page.evaluate(() => window.__fuzz.idle());
+    const idle = await within(page.evaluate(() => window.__fuzz.idle()), 'waiting at rest');
     if (idle > IDLE_CHANGES) found.push({ rule: 'a page left alone is at rest', what: `${idle} changes in a second`, when: 'at the end' });
     await check('at the end');
   }
@@ -232,8 +258,6 @@ async function run(seed) {
     if (!ok) found.push({ rule: 'Home comes back', what: await at(), when: 'at the end' });
     else await check('back at Home');
   }
-  if (process.env.FUZZ_JSON) appendFileSync(process.env.FUZZ_JSON, `${JSON.stringify({ seed, ext: process.env.EXT_SRC || '', found, log })}\n`);
-  return { found, log };
 }
 
 for (let seed = START; seed < START + RUNS; seed++) {
