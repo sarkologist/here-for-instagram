@@ -910,7 +910,24 @@ const SinstaPlayer = (surface) => {
       n.scrollIntoView({ block: 'nearest' });
       n.focus({ preventScroll: true });
     }
-    // Posts on screen are judged afresh (seen, and their videos play again).
+    // (Posts on screen are judged afresh once nothing covers them: below.)
+    if (back) history.back();
+    else if (author) go(`/${author}/`);
+  }
+
+  // The player or the story viewer over the surface: what plays in it stops.
+  // Once neither is, posts on screen are judged afresh (seen, and their
+  // videos play again).
+  let covered = false;
+  new MutationObserver(() => {
+    const now = document.documentElement.classList.contains('sinsta-viewing');
+    if (now === covered) return;
+    covered = now;
+    if (covered) {
+      stopPreview();
+      for (const art of content.querySelectorAll('.sf-post')) stopListVideo(art);
+      return;
+    }
     for (const art of content.querySelectorAll('.sf-post')) {
       surface.listWatch.unobserve(art);
       surface.listWatch.observe(art);
@@ -919,9 +936,7 @@ const SinstaPlayer = (surface) => {
       surface.gridWatch.unobserve(a);
       surface.gridWatch.observe(a);
     }
-    if (back) history.back();
-    else if (author) go(`/${author}/`);
-  }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
   // Back or Forward to one of the player's entries: the post it showed,
   // once its view is showing (after Back from a page Instagram went on to,
