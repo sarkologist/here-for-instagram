@@ -8,7 +8,7 @@ Object.assign(Sinsta, (() => {
 
   const {
     gql, forgetTokens, heldBack, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
-    go, nav, title, el, stillOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago, sendButton, sendOpen,
+    go, nav, title, el, stillOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
   } = Sinsta;
 
   // The persisted GraphQL queries Instagram's own story viewer uses. If
@@ -1683,7 +1683,7 @@ Object.assign(Sinsta, (() => {
     setMuted(muted);
     loadAhead(); // first: the request needn't wait for the layout below
     for (const video of document.querySelectorAll('main video')) video.pause();
-    document.documentElement.classList.add('sinsta-viewing');
+    cover('story', () => close(false));
     onTop(root);
     layoutDeck();
     dropPeek(); // a card that opens under the pointer waits for it to move
@@ -1711,7 +1711,7 @@ Object.assign(Sinsta, (() => {
     viewersBox.hidden = true;
     root.classList.remove('sv-listing');
     root.remove();
-    document.documentElement.classList.remove('sinsta-viewing');
+    uncover('story');
     if (onClose) onClose();
   }
 

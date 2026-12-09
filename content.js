@@ -1210,9 +1210,9 @@
     e.preventDefault();
     e.stopPropagation();
     const target = e.target;
-    const path = nav.here().pathname;
+    const href = location.href; // (a post opened meanwhile has its own)
     const reel = await profileReel(user);
-    if (!target.isConnected || nav.here().pathname !== path) return;
+    if (!target.isConnected || location.href !== href) return;
     if (reel) {
       openViewer([reel], 0);
     } else if (reel === undefined) {

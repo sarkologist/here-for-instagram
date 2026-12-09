@@ -536,6 +536,20 @@ Object.assign(Sinsta, (() => {
   // Show a full-window overlay in the browser's top layer, so it covers
   // whatever Instagram stacks with z-index (in narrow or zoomed windows,
   // parts of its hidden feed otherwise show through).
+  // The post player and the story viewer cover the page one at a time:
+  // opening one closes the other (`close`), and the page under them stays
+  // locked (html.sinsta-viewing) while either is open.
+  const covering = new Map(); // 'player', 'story' -> close
+  function cover(name, close) {
+    for (const [other, shut] of [...covering]) if (other !== name) shut();
+    covering.set(name, close);
+    document.documentElement.classList.add('sinsta-viewing');
+  }
+  function uncover(name) {
+    covering.delete(name);
+    if (!covering.size) document.documentElement.classList.remove('sinsta-viewing');
+  }
+
   function onTop(node) {
     document.body.append(node);
     if (!node.showPopover || node.matches(':popover-open')) return;
@@ -600,5 +614,5 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, onTop, icon, ago };
+  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago };
 })());
