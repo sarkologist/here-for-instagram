@@ -171,6 +171,11 @@ test('Algo falls back to Instagram\'s page when the feed doesn\'t say whom you f
   const covered = await settled(() => page.evaluate(() => (document.documentElement.hasAttribute('data-sinsta-surface') ? 'surface' : 'page')
     + (document.querySelector('main #sinsta-bar') ? '+bar' : '')), 3000);
   assert.equal(covered, 'page+bar');
+  // Its Home link is Instagram's again, which refreshes its feed (in the
+  // stand-in, by loading the page again).
+  await page.evaluate(() => { window.stillHere = true; });
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => document.querySelector('nav a[href="/"]').click())]);
+  assert.equal(await page.evaluate(() => window.stillHere), undefined);
 });
 
 test('A feed that fails to load falls back to Instagram\'s page', async () => {

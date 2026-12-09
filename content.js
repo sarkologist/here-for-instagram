@@ -734,7 +734,8 @@
   // Instagram's Home links (sidebar item, logo) always open Algo; open the
   // last view instead, as opening instagram.com does. On that view already,
   // they go back to its top: Instagram's own click would scroll its window,
-  // not the surface, Algo included.
+  // not the surface, Algo included. (Algo fallen back to Instagram's page
+  // is left to Instagram, whose click also refreshes its feed.)
   document.addEventListener('click', (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target.closest && e.target.closest('a[href="/"]');
@@ -742,7 +743,7 @@
     const last = HOME_VIEWS.has(prefs.lastView) && viewById(prefs.lastView);
     const to = last ? last.id : 'algo';
     const there = nav.here().pathname === '/' && currentView() === to;
-    if (!there && to === 'algo') return;
+    if (to === 'algo' && !(there && Sinsta.surface && Sinsta.surface.active())) return;
     e.preventDefault();
     e.stopPropagation();
     if (there) toTop();
