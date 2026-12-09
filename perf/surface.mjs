@@ -776,7 +776,7 @@ async function main() {
     viewport: HEADLESS ? { width: 1600, height: 1000 } : null,
     deviceScaleFactor: HEADLESS ? Number(opt('dpr', 2)) : undefined,
     ignoreDefaultArgs: ['-foreground'],
-    firefoxUserPrefs: { 'general.smoothScroll': true, 'layout.frame_rate': -1, 'privacy.reduceTimerPrecision': false },
+    firefoxUserPrefs: { 'media.volume_scale': '0.0', 'general.smoothScroll': true, 'layout.frame_rate': -1, 'privacy.reduceTimerPrecision': false },
   });
   await context.addCookies([{ name: 'ds_user_id', value: ME, domain: 'www.instagram.com', path: '/', secure: true }]);
   const page = context.pages()[0] || await context.newPage();

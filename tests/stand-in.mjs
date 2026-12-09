@@ -293,8 +293,12 @@ const checkPageErrors = (where) => {
 };
 afterEach(() => checkPageErrors('in this test or left over from the one before'));
 
+// Media plays at volume 0: the stories, reels and songs the tests play
+// would otherwise be heard. Pages still see unmuted media at full volume.
+const SILENT = { 'media.volume_scale': '0.0' };
+
 before(async () => {
-  browser = await firefox.launch();
+  browser = await firefox.launch({ firefoxUserPrefs: SILENT });
 });
 // Requests still being answered when a page goes are dropped, not errors:
 // their route callbacks would fail after the test ended. The page's and the
@@ -376,7 +380,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
     context = await firefox.launchPersistentContext('', {
       viewport, args: ['-start-debugger-server', String(port)],
       proxy: { server: 'http://127.0.0.1:1' }, // nothing there: offline doesn't stop an installed extension's requests, and none may reach Instagram
-      firefoxUserPrefs: { 'devtools.debugger.remote-enabled': true, 'devtools.debugger.prompt-connection': false, 'devtools.chrome.enabled': true, 'network.proxy.failover_direct': false },
+      firefoxUserPrefs: { ...SILENT, 'devtools.debugger.remote-enabled': true, 'devtools.debugger.prompt-connection': false, 'devtools.chrome.enabled': true, 'network.proxy.failover_direct': false },
     });
     await installAddon(port);
   } else context = await browser.newContext({ viewport });
