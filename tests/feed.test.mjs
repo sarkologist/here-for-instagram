@@ -2302,11 +2302,14 @@ test('The surface follows the sidebar\'s last steps narrowing, measured a little
   await nudge();
   await at(72);
   await page.waitForTimeout(1100);
-  // Measured as it narrows, a few pixels from the end; then nothing changes
-  // in the page.
+  // Measured as it narrows, a few pixels from the end, and again a moment
+  // later before it has moved on; then nothing changes in the page.
   await page.evaluate(() => { document.querySelector('body > nav').style.width = '77px'; });
   await nudge();
   await at(77);
+  await page.waitForTimeout(100);
+  await nudge();
+  await page.waitForTimeout(50);
   await page.evaluate(() => { document.querySelector('body > nav').style.width = ''; });
   await at(72);
 });
