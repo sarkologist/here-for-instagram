@@ -695,6 +695,7 @@ async function main() {
     // Not raised in front of the user's windows.
     ignoreDefaultArgs: ['-foreground'],
     firefoxUserPrefs: {
+      'media.volume_scale': '0.0', // not heard
       // As in a normal Firefox: no frame-rate cap from automation, smooth scrolling on.
       'general.smoothScroll': true,
       'layout.frame_rate': -1,

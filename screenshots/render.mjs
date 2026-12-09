@@ -250,7 +250,7 @@ async function route(r, browser) {
 
 const home = join(tmpdir(), "here-for-instagram-firefox-home"); // see Grove: macOS 27 TCC and Playwright's Firefox
 mkdirSync(home, { recursive: true });
-const browser = await firefox.launch({ env: { ...process.env, CFFIXED_USER_HOME: home } });
+const browser = await firefox.launch({ env: { ...process.env, CFFIXED_USER_HOME: home }, firefoxUserPrefs: { 'media.volume_scale': '0.0' } });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "light", locale: "en-US" });
 await context.route("https://www.instagram.com/**", (r) => route(r, browser));
 // The favourites list the extension has kept (favourites.js), for the
