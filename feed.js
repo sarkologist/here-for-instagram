@@ -629,7 +629,7 @@
       return;
     }
     stopListVideo(node);
-    if (node.dataset.onScreen) startListVideo(node);
+    if (node.dataset.onScreen && !covered()) startListVideo(node);
   }
 
   // As with the story viewer's side cards, moving the pointer across a

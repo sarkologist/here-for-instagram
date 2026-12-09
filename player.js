@@ -918,12 +918,12 @@ const SinstaPlayer = (surface) => {
   // The player or the story viewer over the surface: what plays in it stops.
   // Once neither is, posts on screen are judged afresh (seen, and their
   // videos play again).
-  let covered = false;
+  let locked = false;
   new MutationObserver(() => {
     const now = document.documentElement.classList.contains('sinsta-viewing');
-    if (now === covered) return;
-    covered = now;
-    if (covered) {
+    if (now === locked) return;
+    locked = now;
+    if (locked) {
       stopPreview();
       for (const art of content.querySelectorAll('.sf-post')) stopListVideo(art);
       return;

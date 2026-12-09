@@ -581,7 +581,7 @@ test('List: a video stops under the story viewer, stays stopped as the view chan
   await playing();
 });
 
-const SIX ={ 'sinsta-surface': { layout: 'grid', cols: { following: 6 } } };
+const SIX = { 'sinsta-surface': { layout: 'grid', cols: { following: 6 } } };
 test('Grid: at most eight videos are made ready, one at a time, and the view moving gives up one still loading', async () => {
   const clips = Array.from({ length: 24 }, (_, i) => media(`Cclip${i}`, 'alice', { ago: 100 * (i + 1), video: true }));
   const { g, go } = await heldGrid(clips, SIX);
