@@ -145,6 +145,13 @@ Permanent: sign it as an unlisted add-on with `npx web-ext sign` (needs AMO API 
 cd tests && npm ci && npx playwright install firefox && npm test
 ```
 
+`tests/fuzz.mjs`, not part of `npm test`, goes about the same stand-in at random: it presses, hovers, scrolls, types keys, goes Back and Forward and resizes the window, with answers that come slowly or fail, on a stand-in that behaves like Instagram's app (a sidebar that widens on hover and is drawn late, a router that changes the page a moment after the address). After every few moves it checks what must always hold: the page is locked exactly while a post or story is open, the address matches what shows, Instagram's sidebar stays on top, nothing plays out of sight, no tile or player goes empty, no script throws (`fuzz-page.js`). A failure prints its seed and the moves that led to it. It catches things done in the wrong order more than wrong details: replayed on 18 earlier bugs, it found 5.
+
+```bash
+cd tests && node fuzz.mjs                     # 10 runs of 40 moves; FUZZ_SEED, FUZZ_RUNS, FUZZ_STEPS
+EXT_SRC=../old node fuzz.mjs                  # on another copy of the extension
+```
+
 ## Performance evals
 
 `perf/` measures the stories carousel and the feed in Firefox, against what people can perceive. It runs the extension's own scripts and `content.css` on a stand-in instagram.com, over a simulated 100 Mbps link with 40 ms round trips:
