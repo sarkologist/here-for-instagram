@@ -731,19 +731,30 @@
     else go(href);
   });
 
-  // Instagram's Home links (sidebar item, logo) open the last view, as opening
-  // instagram.com does; on it, its top (Instagram's own click scrolls its page).
+  // Instagram's Home links (sidebar item, logo): on a tab of the bar, its top
+  // (Instagram's click would scroll its page, or open Algo); elsewhere, the
+  // last tab. Algo is left to Instagram but on the surface.
   document.addEventListener('click', (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (!e.target.closest || !e.target.closest('a[href="/"]') || bar.contains(e.target)) return;
-    const last = viewById(HOME_VIEWS.has(prefs.lastView) ? prefs.lastView : 'algo');
-    const there = nav.here().pathname === '/' && currentView() === last.id;
-    if (last.id === 'algo' && !(there && Sinsta.surface && Sinsta.surface.active())) return;
+    const on = tabView();
+    const to = on || [prefs.lastTab, prefs.lastView].find(viewById) || 'algo';
+    if (to === 'algo' && !(on && Sinsta.surface && Sinsta.surface.active())) return;
     e.preventDefault();
     e.stopPropagation();
-    if (there) toTop();
-    else go(last.href);
+    if (on) return toTop();
+    if (to === 'explore' && Sinsta.surface) Sinsta.surface.exploreGrid();
+    go(viewById(to).href);
   }, true);
+
+  // The bar's tab the page is on, if any (under the player's or viewer's own
+  // address). On Search, /explore/ is Instagram's box alone: not a tab.
+  function tabView() {
+    const { pathname } = nav.here();
+    if (pathname === '/') return currentView();
+    if (/^\/reels(\/|$)/.test(pathname)) return 'reels';
+    return /^\/explore\/?$/.test(pathname) && !(Sinsta.surface && Sinsta.surface.searchOnly()) ? 'explore' : null;
+  }
 
   function currentView() {
     const variant = new URLSearchParams(nav.here().search).get('variant');
@@ -856,11 +867,7 @@
     ensureFavButtons();
     syncBadgeTip();
     syncStoryLink();
-    const { pathname } = nav.here(); // under the player's or viewer's own address
-    const onReels = /^\/reels(\/|$)/.test(pathname);
-    // On Search, /explore/ is Instagram's box alone: not a view of ours.
-    const onExplore = /^\/explore\/?$/.test(pathname) && !(Sinsta.surface && Sinsta.surface.searchOnly());
-    const view = pathname === '/' ? currentView() : onReels ? 'reels' : onExplore ? 'explore' : null;
+    const view = tabView();
     document.documentElement.toggleAttribute('data-sinsta-favourites', view === 'favorites');
     document.documentElement.toggleAttribute('data-sinsta-following', view === 'following');
     // A profile's Posts tab, when feed.js draws its grid: the bar (Hide
@@ -871,6 +878,10 @@
       return;
     }
     if (!view) return;
+    if (seen && prefs.lastTab !== view) { // (Home's links go back to it)
+      prefs.lastTab = view;
+      save(PREFS_KEY, prefs);
+    }
     if (view === 'reels') {
       mountBar(view);
       return;

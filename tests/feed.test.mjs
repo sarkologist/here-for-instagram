@@ -123,27 +123,49 @@ test('Algo: only accounts you don\'t follow, no ads', async () => {
   await page.waitForFunction(() => location.pathname === '/explore/');
 });
 
-test('Instagram\'s Home link, on the Home view it opens, scrolls the surface back to its top, Algo included', async () => {
-  for (const [href, lastView] of [['/', undefined], ['/', 'algo'], ['/?variant=following', 'following']]) {
+// Clicks Instagram's Home link (the stand-in's sidebar lies under the
+// surface: clicked from the page).
+const clickHome = () => page.evaluate(() => document.querySelector('nav a[href="/"]').click());
+
+test('On a tab of the bar, Instagram\'s Home link scrolls it back to its top and stays', async () => {
+  for (const [href, lastView] of [['/', undefined], ['/', 'algo'], ['/?variant=following', 'following'], ['/explore/', 'following']]) {
     const label = `${href} ${lastView}`;
     await freshContext({ ...LIST, ...(lastView ? { 'sinsta-prefs': { lastView } } : {}) });
     await logIn('111');
     feeds111();
     accounts['111'].feeds.home = Array.from({ length: 8 }, (_, i) => suggested(media(`Hs${i}`, `stranger${i}`, { following: false })));
     accounts['111'].feeds.following = Array.from({ length: 8 }, (_, i) => media(`Cf${i}`, 'alice', { ago: 100 * (i + 1) }));
+    accounts['111'].explore = Array.from({ length: 8 }, (_, i) => media(`Ex${i}`, `user${i}`, { following: false }));
     await page.goto(ORIGIN + href);
-    await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length >= 8, null, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length >= 6, null, { timeout: 5000 });
     await page.evaluate(() => {
       window.stillHere = true; // (gone if the click loaded the page again)
       const root = document.querySelector('#sinsta-surface');
       root.scrollTop = root.scrollHeight;
     });
     assert.ok(await page.evaluate(() => document.querySelector('#sinsta-surface').scrollTop > 100), label);
-    // (The stand-in's sidebar lies under the surface: clicked from the page.)
-    await page.evaluate(() => document.querySelector('nav a[href="/"]').click());
+    await clickHome();
     await page.waitForFunction(() => document.querySelector('#sinsta-surface').scrollTop === 0, null, { timeout: 3000 });
     assert.equal(await page.evaluate(() => window.stillHere), true, label);
     assert.equal(await page.evaluate(() => location.pathname + location.search), href, label);
+  }
+});
+
+test('Off the bar\'s tabs, Instagram\'s Home link opens the last tab, Explore as its grid', async () => {
+  for (const [lastTab, to] of [['explore', '/explore/'], ['following', '/?variant=following'], [undefined, '/']]) {
+    await openProfile(GRID);
+    accounts['111'].explore = Array.from({ length: 8 }, (_, i) => media(`Ex${i}`, `user${i}`, { following: false }));
+    feeds111();
+    await page.evaluate((t) => {
+      localStorage.setItem('sinsta-prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('sinsta-prefs') || '{}'), lastTab: t }));
+      sessionStorage.setItem('sinsta-explore-mode', 'search'); // (Search, last time)
+    }, lastTab);
+    await page.reload();
+    await page.waitForSelector('#sinsta-surface .sf-tile[href*="/p/Pa2/"]');
+    await clickHome();
+    await page.waitForFunction((h) => location.pathname + location.search === h, to, { timeout: 3000 });
+    if (lastTab === 'explore') await page.waitForSelector('#sinsta-surface .sf-tile[href*="/p/Ex0/"]', { timeout: 5000 });
+    else if (lastTab) await page.waitForSelector('#sinsta-surface .sf-tile[href*="Calice1"]', { timeout: 5000 });
   }
 });
 
@@ -174,7 +196,7 @@ test('Algo falls back to Instagram\'s page when the feed doesn\'t say whom you f
   // Its Home link is Instagram's again, which refreshes its feed (in the
   // stand-in, by loading the page again).
   await page.evaluate(() => { window.stillHere = true; });
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => document.querySelector('nav a[href="/"]').click())]);
+  await Promise.all([page.waitForEvent('load'), clickHome()]);
   assert.equal(await page.evaluate(() => window.stillHere), undefined);
 });
 

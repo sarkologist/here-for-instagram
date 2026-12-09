@@ -1830,10 +1830,9 @@
     inline: () => active && inline(),
     // Whether /explore/ is Search, Instagram's box alone (see exploreMode).
     searchOnly: () => searchOnly(),
-    toTop() {
-      if (active && !inline()) root.scrollTo({ top: 0 });
-      else window.scrollTo(0, 0);
-    },
+    toTop: () => (active && !inline() ? root.scrollTo({ top: 0 }) : window.scrollTo(0, 0)),
+    // Explore, next time, as its grid, not Search (as the tab bar's link).
+    exploreGrid: () => setExploreMode('grid'),
     // content.js changed what shows (seen posts, favourites, a new visit).
     changed() {
       const h = home();
