@@ -123,6 +123,30 @@ test('Algo: only accounts you don\'t follow, no ads', async () => {
   await page.waitForFunction(() => location.pathname === '/explore/');
 });
 
+test('Instagram\'s Home link, on the Home view it opens, scrolls the surface back to its top, Algo included', async () => {
+  for (const [href, lastView] of [['/', undefined], ['/', 'algo'], ['/?variant=following', 'following']]) {
+    const label = `${href} ${lastView}`;
+    await freshContext({ ...LIST, ...(lastView ? { 'sinsta-prefs': { lastView } } : {}) });
+    await logIn('111');
+    feeds111();
+    accounts['111'].feeds.home = Array.from({ length: 8 }, (_, i) => suggested(media(`Hs${i}`, `stranger${i}`, { following: false })));
+    accounts['111'].feeds.following = Array.from({ length: 8 }, (_, i) => media(`Cf${i}`, 'alice', { ago: 100 * (i + 1) }));
+    await page.goto(ORIGIN + href);
+    await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length >= 8, null, { timeout: 5000 });
+    await page.evaluate(() => {
+      window.stillHere = true; // (gone if the click loaded the page again)
+      const root = document.querySelector('#sinsta-surface');
+      root.scrollTop = root.scrollHeight;
+    });
+    assert.ok(await page.evaluate(() => document.querySelector('#sinsta-surface').scrollTop > 100), label);
+    // (The stand-in's sidebar lies under the surface: clicked from the page.)
+    await page.evaluate(() => document.querySelector('nav a[href="/"]').click());
+    await page.waitForFunction(() => document.querySelector('#sinsta-surface').scrollTop === 0, null, { timeout: 3000 });
+    assert.equal(await page.evaluate(() => window.stillHere), true, label);
+    assert.equal(await page.evaluate(() => location.pathname + location.search), href, label);
+  }
+});
+
 test('Algo: Hide seen leaves out suggestions seen before this visit', async () => {
   const seen = { 'sinsta-seen': { Hstranger: NOW - 86400 } };
   await open('', { ...LIST, ...seen });
