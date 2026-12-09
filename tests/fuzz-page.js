@@ -80,7 +80,7 @@
     style.textContent = css;
     document.head.append(style);
     document.querySelector('main, section.ig-stories').setAttribute('data-path', at());
-    if (THEIRS.test(location.pathname)) render(); // (loaded as Home's page: see fuzz.mjs)
+    if (location.pathname !== '/' && document.querySelector('main .col > article')) render(); // (loaded as Home's page: see fuzz.mjs)
     const nav = document.querySelector('body > nav');
     nav.remove();
     addEventListener('popstate', render);
@@ -140,7 +140,7 @@
 
   // Whether `box` shows a picture where it is on screen: one loaded (or a copy
   // of one), or a video.
-  const pictured = (box, kinds = 'img, canvas, video, .sr-vhost, .sr-preview') => {
+  const pictured = (box, kinds = 'img, canvas, video, .sr-preview') => {
     const b = box.getBoundingClientRect();
     const x = b.left + b.width / 2;
     const y = b.top + b.height / 2;
@@ -271,7 +271,11 @@
         const host = m.getRootNode().host || m;
         const r = host.getBoundingClientRect();
         if (top && !top.contains(host)) return `under the ${top.id}: ${m.currentSrc}`;
-        if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth || !r.width) return `off screen: ${m.currentSrc}`;
+        // (Off the window, or on a photo of a carousel turned away from it.)
+        const track = host.closest('.sf-track, .sr-track');
+        const c = track ? track.getBoundingClientRect() : { top: 0, left: 0, bottom: innerHeight, right: innerWidth };
+        const [t, l, b, rt] = [Math.max(c.top, 0), Math.max(c.left, 0), Math.min(c.bottom, innerHeight), Math.min(c.right, innerWidth)];
+        if (!r.width || r.bottom <= t + 1 || r.top >= b - 1 || r.right <= l + 1 || r.left >= rt - 1) return `off screen: ${m.currentSrc}`;
       }
     },
     'one thing at a time has sound': () => {

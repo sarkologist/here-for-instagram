@@ -56,7 +56,7 @@ function dice(seed) {
 // The codes carry the seed: the stand-in keeps every post made in this
 // process, and a code made again would find an earlier run's.
 function fill(d, seed) {
-  const some = (name, n, users, more = {}) => Array.from({ length: n }, (_, i) => media(`${name}${seed}_${i}`, users[i % users.length], {
+  const some = (name, n, users, more = {}) => Array.from({ length: n }, (_, i) => media(`${name}${seed.toString(36)}_${i}`, users[i % users.length], {
     ago: 60 + i * 300, slides: d.chance(0.4) ? 2 + d.upTo(5) : 1, video: d.chance(0.25), caption: `post ${i}\nmore #x`,
     song: d.chance(0.15) ? `Song ${i}` : null, saved: d.chance(0.1),
     coauthors: d.chance(0.1) ? [{ username: 'carol', following: true }] : [], tags: d.chance(0.2) ? [[{ username: 'carol', x: 0.5, y: 0.5 }]] : [], ...more,
@@ -80,7 +80,11 @@ const SIZES = [[1280, 900], [1280, 900], [1000, 700], [1600, 1000], [800, 900]];
 
 // `job`, or a failure once it has taken STEP_MS (the page stuck, say).
 const STEP_MS = 30000;
-const within = (job, what) => Promise.race([job, new Promise((_, no) => setTimeout(() => no(new Error(`${what} took over ${STEP_MS / 1000} s`)), STEP_MS))]);
+function within(job, what) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what} took over ${STEP_MS / 1000} s`)), STEP_MS); });
+  return Promise.race([job, late]).finally(() => clearTimeout(timer));
+}
 
 async function run(seed) {
   const log = [];
