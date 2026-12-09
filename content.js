@@ -694,7 +694,13 @@
     schedule();
   });
 
-  const toTop = () => (Sinsta.surface ? Sinsta.surface.toTop() : window.scrollTo(0, 0));
+  // To the view's top: the surface's, or Instagram's page, whose Reels player
+  // scrolls a box of its own, not the page.
+  const toTop = () => {
+    if (Sinsta.surface && Sinsta.surface.active()) return Sinsta.surface.toTop();
+    window.scrollTo(0, 0);
+    for (const n of document.querySelectorAll('main, main *')) if (n.scrollTop > 0) n.scrollTop = 0;
+  };
 
   function syncToggle() {
     const n = prefs.hideSeen ? hiddenCount : 0;
@@ -731,19 +737,30 @@
     else go(href);
   });
 
-  // Instagram's Home links (sidebar item, logo) always open Algo; open the
-  // last view instead, as opening instagram.com does.
+  // Instagram's Home links (sidebar item, logo): on a tab of the bar, its top
+  // (Instagram's click would scroll its page, or open Algo); elsewhere, the
+  // last tab. Algo is left to Instagram but on the surface.
   document.addEventListener('click', (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const a = e.target.closest && e.target.closest('a[href="/"]');
-    if (!a || bar.contains(a)) return;
-    const last = HOME_VIEWS.has(prefs.lastView) && viewById(prefs.lastView);
-    if (!last || last.id === 'algo') return;
+    if (!e.target.closest || !e.target.closest('a[href="/"]') || bar.contains(e.target)) return;
+    const on = tabView();
+    const to = on || [prefs.lastTab, prefs.lastView].find(viewById) || 'algo';
+    if (to === 'algo' && !(on && Sinsta.surface && Sinsta.surface.active())) return;
     e.preventDefault();
     e.stopPropagation();
-    if (nav.here().pathname === '/' && currentView() === last.id) toTop();
-    else go(last.href);
+    if (on) return toTop();
+    if (to === 'explore' && Sinsta.surface) Sinsta.surface.exploreGrid(); // (on Search, that's all)
+    if (nav.here().pathname + nav.here().search !== viewById(to).href) go(viewById(to).href);
   }, true);
+
+  // The bar's tab the page is on, if any (under the player's or viewer's own
+  // address). On Search, /explore/ is Instagram's box alone: not a tab.
+  function tabView() {
+    const { pathname } = nav.here();
+    if (pathname === '/') return currentView();
+    if (/^\/reels(\/|$)/.test(pathname)) return 'reels';
+    return /^\/explore\/?$/.test(pathname) && !(Sinsta.surface && Sinsta.surface.searchOnly()) ? 'explore' : null;
+  }
 
   function currentView() {
     const variant = new URLSearchParams(nav.here().search).get('variant');
@@ -856,11 +873,7 @@
     ensureFavButtons();
     syncBadgeTip();
     syncStoryLink();
-    const { pathname } = nav.here(); // under the player's or viewer's own address
-    const onReels = /^\/reels(\/|$)/.test(pathname);
-    // On Search, /explore/ is Instagram's box alone: not a view of ours.
-    const onExplore = /^\/explore\/?$/.test(pathname) && !(Sinsta.surface && Sinsta.surface.searchOnly());
-    const view = pathname === '/' ? currentView() : onReels ? 'reels' : onExplore ? 'explore' : null;
+    const view = tabView();
     document.documentElement.toggleAttribute('data-sinsta-favourites', view === 'favorites');
     document.documentElement.toggleAttribute('data-sinsta-following', view === 'following');
     // A profile's Posts tab, when feed.js draws its grid: the bar (Hide
@@ -871,6 +884,10 @@
       return;
     }
     if (!view) return;
+    if (seen && prefs.lastTab !== view) { // (Home's links go back to it)
+      prefs.lastTab = view;
+      save(PREFS_KEY, prefs);
+    }
     if (view === 'reels') {
       mountBar(view);
       return;
@@ -1720,76 +1737,6 @@
       else copy.setAttribute('style', style);
     }
   }
-
-  // ---- Carousel scrolling -------------------------------------------------
-
-  // With the cursor over a carousel's photos, scrolling steps through its
-  // slides (down or right = next) by pressing Instagram's own arrow buttons.
-  // Past the last slide (or before the first) the feed scrolls as usual. A
-  // trackpad (or Magic Mouse) is left alone: the carousel scrolls natively
-  // under it, continuously and with momentum, and up and down moves the feed.
-  // Sideways swipes past a carousel's ends don't trigger the browser's
-  // swipe-back gesture.
-  const WHEEL_STEP = 30; // px of scrolling per slide
-  const WHEEL_MIN_GAP = 300; // ms between slides
-  const WHEEL_IDLE = 180; // ms without scroll events that ends a gesture
-  let wheelSum = 0;
-  let wheelActed = 0;
-  let wheelLast = 0;
-
-  function carouselAt(target) {
-    const article = target.closest && target.closest('article');
-    if (!article || article.closest(`.${HIDE}`)) return null;
-    const button = article.querySelector('button[aria-label="Next"], button[aria-label="Go back"]');
-    const list = article.querySelector('ul');
-    if (!button || !list) return null;
-    let area = button.parentElement;
-    while (area && area !== article && !area.contains(list)) area = area.parentElement;
-    return area && area !== article && area.contains(target) ? area : null;
-  }
-
-  window.addEventListener('wheel', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || Sinsta.zoomed()) return; // zoom and similar; zoomed in, it pans
-    const area = carouselAt(e.target);
-    if (!area) return;
-    // Firefox reports a mouse wheel in lines and a trackpad in pixels, but only
-    // to a listener that reads deltaMode before the deltas: read it first
-    // (only here, so Instagram's own listeners elsewhere still get pixels).
-    if (e.deltaMode === 0) {
-      // Past either end, keep a sideways swipe from going back a page.
-      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-      if (sideways && !area.querySelector(e.deltaX > 0 ? 'button[aria-label="Next"]' : 'button[aria-label="Go back"]')) e.preventDefault();
-      return;
-    }
-    const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
-    const dx = e.deltaX * scale;
-    const dy = (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * scale;
-    const sideways = Math.abs(dx) > Math.abs(dy) || (e.shiftKey && !e.deltaX);
-    const delta = sideways ? dx || e.deltaY * scale : dy;
-    const now = Date.now();
-    const gap = now - wheelLast;
-    wheelLast = now;
-    // One gesture (including a trackpad's momentum tail) moves one slide.
-    const locked = now - wheelActed < WHEEL_MIN_GAP || (wheelActed && gap < WHEEL_IDLE);
-    if (!locked) wheelActed = 0;
-    const next = area.querySelector('button[aria-label="Next"]');
-    const prev = area.querySelector('button[aria-label="Go back"]');
-    const button = delta > 0 ? next : prev;
-    if (!locked && !button) {
-      wheelSum = 0;
-      if (!sideways) return; // at the end: let the feed scroll
-      e.preventDefault();
-      return;
-    }
-    e.preventDefault();
-    if (locked) return;
-    if (gap > WHEEL_IDLE || Math.sign(delta) !== Math.sign(wheelSum)) wheelSum = 0;
-    wheelSum += delta;
-    if (Math.abs(wheelSum) < WHEEL_STEP) return;
-    wheelSum = 0;
-    wheelActed = now;
-    button.click();
-  }, { capture: true, passive: false });
 
   // Invisible posts must not autoplay.
   document.addEventListener('play', (e) => {
