@@ -145,7 +145,8 @@ Object.assign(Sinsta, (() => {
         if (was && was.s.owner !== s.owner) owners[was.s.owner].leave();
         entry = { s, href: location.href };
         if (!was && known !== s.base) route(s);
-        owners[s.owner].restore(s.data);
+        // (Not if Instagram, told by route, went on elsewhere at once.)
+        if (entry && entry.s === s) owners[s.owner].restore(s.data);
         return;
       }
       entry = null;

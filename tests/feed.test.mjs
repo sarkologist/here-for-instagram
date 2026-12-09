@@ -2465,18 +2465,19 @@ async function slowRouter(pages, ms = 300) {
 const igPage = () => page.evaluate(() => document.querySelector('main').dataset.page);
 const MESSAGES = { '/direct/inbox/': '<main><div>messages</div></main>' };
 
-test('Player: Instagram going to another page closes it at once, so closing it then leaves the address where Instagram is', async () => {
+test('Player: Instagram going to another page closes it at once, before Instagram\'s page changes; the address stays where Instagram went', async () => {
   await open('following', GRID);
   await settled(() => page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-tile').length));
   await slowRouter(MESSAGES);
   await page.click('.sf-tile[href="/p/Calice1/"]');
   await playing('alice');
-  // Closed (as by the person) before Instagram's page has changed.
-  await page.evaluate(() => {
+  // (Else closing it, before Instagram's page changes, would put the
+  // feed's address back.)
+  const stillOpen = await page.evaluate(() => {
     window.__igVisit('/direct/inbox/');
-    document.querySelector('#sinsta-reel-player .sr-close')?.click();
+    return !!document.querySelector('#sinsta-reel-player');
   });
-  await closed();
+  assert.equal(stillOpen, false);
   await page.waitForTimeout(600);
   assert.equal(await where(), '/direct/inbox/');
   assert.equal(await igPage(), '/direct/inbox/');
