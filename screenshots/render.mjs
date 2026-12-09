@@ -301,6 +301,8 @@ await tab.keyboard.press("+"); // 5 columns
 // Three full rows: the second page of 12 comes a few seconds after the first
 // (feed.js's pacing).
 await tab.waitForFunction((n) => document.querySelectorAll("#sinsta-surface .sf-tile").length >= n, Math.min(15, data.clips.length), { timeout: 15000 });
+// Changing columns puts the first row at the top; show the tab bar, which has the column control.
+await tab.evaluate(() => document.querySelector("#sinsta-surface").scrollTo(0, 0));
 await settle();
 await shot("3-reels-grid.png");
 
@@ -314,6 +316,7 @@ await shot("4-reels-player.png");
 
 // Following as a list: one whole post at a time, its buttons beside it.
 await tab.goto("https://www.instagram.com/?variant=following");
+await tab.waitForSelector(".sinsta-story img");
 await tab.waitForSelector("#sinsta-surface .sf-tile img");
 await tab.keyboard.press("g");
 await tab.waitForSelector("#sinsta-surface .sf-post img");
