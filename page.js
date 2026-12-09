@@ -86,15 +86,15 @@ Object.assign(Sinsta, (() => {
       if (!step) return;
       try {
         const st = bases.has(cur.s.bid) ? bases.get(cur.s.bid) : null;
-        page().history.pushState(st, '', cur.s.base);
-        // Opened over the other's entry (see cover): that shows again.
+        // Opened over the other's entry (see cover): back to that entry,
+        // which shows it again as Back would (and Forward reopens this).
         const under = ours(st);
         if (under) {
-          entry = { s: under, href: location.href };
           known = under.base;
-          owners[under.owner].restore(under.data);
+          page().history.go(-cur.s.depth);
           return;
         }
+        page().history.pushState(st, '', cur.s.base);
       } catch (e) {
         console.warn('Here for Instagram: history', e);
       }

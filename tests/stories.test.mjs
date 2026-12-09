@@ -541,6 +541,17 @@ test('A story opening over a post takes its place, and the page stays locked unt
   // Back on the post, as before the link.
   await page.waitForSelector('#sinsta-reel-player');
   assert.deepEqual(await covers(), { player: true, viewer: false, locked: true, path: '/p/Fc1/' });
+  // Then out of the post to where its link was followed from; Forward goes
+  // back through the post to the story.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  await page.waitForTimeout(500);
+  assert.deepEqual(await covers(), { player: false, viewer: false, locked: false, path: '/' });
+  await page.evaluate(() => history.forward());
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.evaluate(() => history.forward());
+  await viewing('carol');
+  assert.deepEqual(await covers(), { player: false, viewer: true, locked: true, path: '/stories/carol/2001/' });
 });
 
 test('A link to stories there are none of is left to Instagram', async () => {
