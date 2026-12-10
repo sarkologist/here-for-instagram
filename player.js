@@ -162,8 +162,9 @@ const SinstaPlayer = (surface) => {
   // back a photo and elsewhere on to the next. Otherwise a click pauses a
   // video.
   stage.addEventListener('click', (e) => {
-    // A tag's name goes to the profile, as the author's does.
-    const tag = e.target.closest('.st-tag');
+    // A tag's name (on its spot or in the list) goes to the profile, as the
+    // author's does.
+    const tag = e.target.closest('.st-tag, .st-name');
     if (tag && plainClick(e)) {
       e.preventDefault();
       closePlayer();

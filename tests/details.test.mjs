@@ -28,6 +28,8 @@ const bubbles = (scope) => page.evaluate((sel) => [...document.querySelectorAll(
 test('List: a post with tagged people has a button that shows their names on the photo, at their spots', async () => {
   await open(LIST, tagged());
   const post = (code) => `#sinsta-surface .sf-post:has(a.sf-act[href="/p/${code}/"])`;
+  const names = (sel) => page.evaluate((s) => [...document.querySelectorAll(`${s} .st-name`)]
+    .filter((a) => a.offsetParent && a.getBoundingClientRect().width).map((a) => a.textContent), sel);
   await page.waitForSelector(post('Ccarousel'));
   // Only posts with tags have the button.
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-post')]
@@ -37,6 +39,15 @@ test('List: a post with tagged people has a button that shows their names on the
   await page.hover(post('Ctagged'));
   await page.click(`${post('Ctagged')} .st-btn`);
   assert.deepEqual(await bubbles(post('Ctagged')), ['bob', 'dan']);
+  // Listed as well, in case a spot is off: below the post's name, inside the photo.
+  assert.deepEqual(await names(post('Ctagged')), ['bob', 'dan']);
+  const listAt = await page.evaluate((sel) => {
+    const l = document.querySelector(`${sel} .st-list`).getBoundingClientRect();
+    const h = document.querySelector(`${sel} .sf-user`).getBoundingClientRect();
+    const c = document.querySelector(`${sel} .sf-cell`).getBoundingClientRect();
+    return { below: l.top >= h.bottom, inside: l.left >= c.left && l.right <= c.right };
+  }, post('Ctagged'));
+  assert.ok(listAt.below && listAt.inside, JSON.stringify(listAt));
   assert.equal(await page.getAttribute(`${post('Ctagged')} .st-btn`, 'data-on'), '');
   // Each bubble points at its spot on the photo as shown (cropped to fill).
   const spot = await page.evaluate((sel) => {
@@ -55,9 +66,20 @@ test('List: a post with tagged people has a button that shows their names on the
   // Clicking again takes them away.
   await page.click(`${post('Ctagged')} .st-btn`);
   assert.deepEqual(await bubbles(post('Ctagged')), []);
+  assert.deepEqual(await names(post('Ctagged')), []);
+
+  // A name in the list goes to the profile, in place.
+  await page.click(`${post('Ctagged')} .st-btn`);
+  await page.click(`${post('Ctagged')} .st-name >> text=bob`);
+  await page.waitForFunction(() => location.pathname === '/bob/');
+  assert.equal(await page.$('#sinsta-reel-player .sr-photo'), null);
+  await page.goBack();
+  await page.waitForSelector(post('Ctagged'));
+  await page.hover(post('Ctagged'));
+  if (!(await bubbles(post('Ctagged'))).length) await page.click(`${post('Ctagged')} .st-btn`);
+  assert.deepEqual(await bubbles(post('Ctagged')), ['bob', 'dan']);
 
   // A name goes to the profile, in place.
-  await page.click(`${post('Ctagged')} .st-btn`);
   await page.click(`${post('Ctagged')} .st-tag >> text=dan`);
   await page.waitForFunction(() => location.pathname === '/dan/');
   // It doesn't open the post in the player as well.
@@ -72,6 +94,8 @@ test('List: a carousel\'s tags are on the photo they belong to', async () => {
   await page.click(`${post} .st-btn`);
   assert.deepEqual(await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .sf-cell`)]
     .map((c) => [...c.querySelectorAll('.st-tag')].map((a) => a.textContent)), post), [[], ['frank']]);
+  assert.deepEqual(await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .sf-cell`)]
+    .map((c) => [...c.querySelectorAll('.st-name')].map((a) => a.textContent)), post), [[], ['frank']]);
   // The second photo still loads (a cell holding tags isn't taken as filled).
   await page.evaluate((sel) => { const t = document.querySelector(`${sel} .sf-track`); t.scrollLeft = t.clientWidth; }, post);
   await page.waitForFunction((sel) => !!document.querySelectorAll(`${sel} .sf-cell`)[1].querySelector('img'), post);
@@ -112,7 +136,9 @@ test('Player: the tags button and T show the names on the photo; a name goes to 
   assert.equal(await page.getAttribute(btn, 'data-on'), null);
 
   await page.click(btn);
-  await page.click('#sinsta-reel-player .st-tag >> text=bob');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .st-name')]
+    .filter((a) => a.getBoundingClientRect().width).map((a) => a.textContent)), ['bob', 'dan']);
+  await page.click('#sinsta-reel-player .st-name >> text=bob');
   await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
   await page.waitForFunction(() => location.pathname === '/bob/');
 });
