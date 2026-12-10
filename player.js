@@ -162,8 +162,9 @@ const SinstaPlayer = (surface) => {
   // back a photo and elsewhere on to the next. Otherwise a click pauses a
   // video.
   stage.addEventListener('click', (e) => {
-    // A tag's name goes to the profile, as the author's does.
-    const tag = e.target.closest('.st-tag');
+    // A tag's name (on its spot or in the list) goes to the profile, as the
+    // author's does.
+    const tag = e.target.closest('.st-tag, .st-name');
     if (tag && plainClick(e)) {
       e.preventDefault();
       closePlayer();
@@ -197,6 +198,15 @@ const SinstaPlayer = (surface) => {
     if (e.ctrlKey || e.metaKey) return; // a pinch (or Ctrl + wheel) zooms the page
     if (Sinsta.zoomed()) return; // zoomed in, it pans the page
     if (panel.contains(e.target)) return; // scrolls the comments
+    // Over a photo's tagged names too long for it, scrolls them, until they
+    // end; the rest of that gesture (a trackpad's momentum) doesn't go on to
+    // the next post.
+    const names = e.target.closest('.st-list');
+    if (names && Math.abs(e.deltaY) > Math.abs(e.deltaX)
+      && (e.deltaY < 0 ? names.scrollTop > 0 : names.scrollTop < names.scrollHeight - names.clientHeight - 1)) {
+      playerWheel(0, 'names', null);
+      return;
+    }
     // Over the volume control, scrolling sets the volume instead.
     if (volumeBox.contains(e.target)) {
       e.preventDefault();

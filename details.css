@@ -68,6 +68,91 @@
   border-bottom-color: rgba(0, 0, 0, 0.8);
 }
 
+/* The photo's names, listed in its top left corner, scrolling when they
+   don't fit. Clear of the post's name above (.sf-head, 66px tall with its
+   fade, in the list; .sr-head, 56px, in the player) and of what stays of the
+   foot below (its likes, and on a profile its buttons, in the list; a
+   video's seekbar, in the player), which would otherwise take their clicks. */
+.st-list {
+  --st-top: 70px;
+  --st-foot: 12px;
+  position: absolute;
+  top: var(--st-top);
+  left: 12px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - var(--st-top) - var(--st-foot));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  pointer-events: auto;
+  animation: st-in 120ms ease-out;
+}
+
+.sf-post .st-list {
+  --st-foot: 72px;
+}
+
+/* On a profile, the foot holds the buttons as well. */
+.sf-inline .sf-post .st-list {
+  --st-foot: 130px;
+}
+
+/* Over a carousel's dots, the foot is 12px taller. */
+.sf-post:has(.sf-dots) .st-list {
+  --st-foot: 84px;
+}
+
+.sf-inline .sf-post:has(.sf-dots) .st-list {
+  --st-foot: 142px;
+}
+
+.sr-track .st-list {
+  --st-top: 60px;
+  --st-foot: 56px;
+}
+
+/* While they show, the caption (and "View all comments") gives way: the foot
+   holding it is over the photo. */
+#sinsta-surface .sf-post:has(.sf-track[data-tags]) :is(.sf-cap, .sf-all),
+#sinsta-reel-player .sr-stage:has(.sr-track[data-tags]:not(.sr-leaving)) .sr-caption {
+  display: none;
+}
+
+.st-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 5px 9px 5px 7px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff !important;
+  font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  text-decoration: none !important;
+  white-space: nowrap;
+  flex: none;
+}
+
+.st-name span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st-name svg,
+#sinsta-reel-player .st-name svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
 @keyframes st-in {
   from { opacity: 0; }
 }

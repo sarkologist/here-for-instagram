@@ -1,8 +1,10 @@
 // The people tagged in a post's photos, as on Instagram: a person button
 // beside the post's other buttons, shown when any of its photos has tags,
 // puts a name bubble at each tagged spot, linking to the profile; clicking
-// it again takes them away. The list and the player use these on their
-// tracks (feed.js trackOf), one layer of bubbles per tagged photo.
+// it again takes them away. As a bubble's spot can be off (or cropped out of
+// the cell), the names are listed as well, in the photo's top left corner.
+// The list and the player use these on their tracks (feed.js trackOf), one
+// layer of bubbles and names per tagged photo.
 Object.assign(Sinsta, (() => {
   'use strict';
 
@@ -22,7 +24,8 @@ Object.assign(Sinsta, (() => {
   }
 
   // A photo's bubbles, on a box the photo's own shape, sized as the photo is
-  // fitted to its cell (`fit`: 'cover' or 'contain', as its object-fit).
+  // fitted to its cell (`fit`: 'cover' or 'contain', as its object-fit), and
+  // the list of its names.
   function layer(slide, fit) {
     const shape = el('div', { className: `st-shape st-${fit}` },
       ...slide.tags.map((t) => {
@@ -32,7 +35,10 @@ Object.assign(Sinsta, (() => {
         return a;
       }));
     shape.style.setProperty('--r', String(slide.w / slide.h));
-    return el('div', { className: 'st-layer' }, shape);
+    const names = [...new Set(slide.tags.map((t) => t.username))];
+    const list = el('div', { className: 'st-list' },
+      ...names.map((u) => el('a', { className: 'st-name', href: `/${u}/` }, icon(PERSON), el('span', {}, u))));
+    return el('div', { className: 'st-layer' }, shape, list);
   }
 
   // Shows (`on`, else flips) the tags of post `it` on its track `t`.
