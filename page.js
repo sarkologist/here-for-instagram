@@ -370,6 +370,11 @@ Object.assign(Sinsta, (() => {
     else v.addEventListener('canplaythrough', play);
   }
 
+  // Whether `v` is still loading (idle once all in, or once Firefox has
+  // enough ahead). Nothing else should load meanwhile, if it's the one
+  // playing: they would share the link, and it froze on a slow one.
+  const loadingVideo = (v) => !!v && !v.error && v.networkState === HTMLMediaElement.NETWORK_LOADING;
+
   // Videos made ahead, hidden, for posts on screen, so one played (a
   // hovered tile) starts at once. Behind what shows: only once the view has
   // been still a moment and every picture on screen is in; one at a time,
@@ -650,5 +655,5 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, covers: () => opened, onTop, icon, ago };
+  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, covers: () => opened, onTop, icon, ago };
 })());
