@@ -68,23 +68,26 @@
   border-bottom-color: rgba(0, 0, 0, 0.8);
 }
 
-/* The photo's names, listed in its top left corner, in further columns when
-   they don't fit. Clear of the post's name above (.sf-head, 66px tall with
-   its fade, in the list; .sr-head, 56px, in the player) and of what stays of
-   the foot below (its likes, and on a profile its buttons, in the list; a
+/* The photo's names, listed in its top left corner, scrolling when they
+   don't fit. Clear of the post's name above (.sf-head, 66px tall with its
+   fade, in the list; .sr-head, 56px, in the player) and of what stays of the
+   foot below (its likes, and on a profile its buttons, in the list; a
    video's seekbar, in the player), which would otherwise take their clicks. */
 .st-list {
+  --st-top: 70px;
+  --st-foot: 12px;
   position: absolute;
-  top: 70px;
+  top: var(--st-top);
   left: 12px;
-  right: 12px;
-  bottom: var(--st-foot, 12px);
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - var(--st-top) - var(--st-foot));
   display: flex;
-  flex-flow: column wrap;
-  align-content: flex-start;
+  flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  overflow: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  pointer-events: auto;
   animation: st-in 120ms ease-out;
 }
 
@@ -97,15 +100,24 @@
   --st-foot: 130px;
 }
 
+/* Over a carousel's dots, the foot is 12px taller. */
+.sf-post:has(.sf-dots) .st-list {
+  --st-foot: 84px;
+}
+
+.sf-inline .sf-post:has(.sf-dots) .st-list {
+  --st-foot: 142px;
+}
+
 .sr-track .st-list {
-  top: 60px;
+  --st-top: 60px;
   --st-foot: 56px;
 }
 
 /* While they show, the caption (and "View all comments") gives way: the foot
    holding it is over the photo. */
 #sinsta-surface .sf-post:has(.sf-track[data-tags]) :is(.sf-cap, .sf-all),
-#sinsta-reel-player .sr-stage:has(.sr-track[data-tags]) .sr-caption {
+#sinsta-reel-player .sr-stage:has(.sr-track[data-tags]:not(.sr-leaving)) .sr-caption {
   display: none;
 }
 
@@ -121,7 +133,7 @@
   font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   text-decoration: none !important;
   white-space: nowrap;
-  pointer-events: auto;
+  flex: none;
 }
 
 .st-name span {

@@ -66,7 +66,7 @@ export const songs = {};
 // The ids of the accounts in the stories trays (see reset), which their posts
 // carry too.
 const TRAY_IDS = { alice: '1', carol: '2', fav_of_a: '3', dave: '4', fav_of_b: '5', late_fav: '6' };
-export const media = (code, username, { following = true, ago = 3600, slides = 1, video = false, caption = '', song = null, saved = false, inCollections = null, coauthors = [], tags = [], comments = null } = {}) => {
+export const media = (code, username, { following = true, ago = 3600, slides = 1, video = false, caption = '', song = null, saved = false, inCollections = null, coauthors = [], tags = [], comments = null, size = [1080, 1350] } = {}) => {
   const pk = String(pks++);
   const user = (name, follows) => ({
     pk: TRAY_IDS[name] || `u-${name}`, username: name, profile_pic_url: `${ORIGIN}/test/pic/${name}.jpg`,
@@ -85,8 +85,8 @@ export const media = (code, username, { following = true, ago = 3600, slides = 1
     ? { usertags: { in: tags[n].map((t) => ({ position: [t.x, t.y], user: { pk: `u-${t.username}`, username: t.username } })) } }
     : {});
   const pic = (n) => ({
-    original_width: 1080, original_height: 1350, ...usertags(n),
-    image_versions2: { candidates: [{ width: 1080, height: 1350, url: `${ORIGIN}/test/pic/${code}-${n}.jpg` }] },
+    original_width: size[0], original_height: size[1], ...usertags(n),
+    image_versions2: { candidates: [{ width: size[0], height: size[1], url: `${ORIGIN}/test/pic/${code}-${n}.jpg` }] },
     ...(video ? { video_versions: [{ url: `${ORIGIN}/test/vid/${code}.mp4` }] } : {}),
   });
   return allMedia[pk] = {

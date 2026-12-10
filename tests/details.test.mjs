@@ -96,13 +96,16 @@ test('List: a carousel\'s tags are on the photo they belong to', async () => {
 });
 
 // A group photo, with a long caption: every name is listed, none covered by
-// the caption or the buttons, and each takes its click.
+// the caption or the buttons, and each takes its click (once scrolled to, in
+// a list too long for the photo).
 const crowd = [...Array(20)].map((_, i) => ({ username: `person_number_${i}`, x: 0.5, y: 0.5 }));
 const CAPTION = 'word '.repeat(450);
 const reachable = (scope) => page.evaluate((s) => {
   const box = document.querySelector(s);
   const cell = box.querySelector('.sf-cell, .sr-track > *').getBoundingClientRect();
   return [...box.querySelectorAll('.st-name')].filter((a) => {
+    const list = a.parentElement;
+    list.scrollTop = a.offsetTop + a.offsetHeight - list.clientHeight;
     const r = a.getBoundingClientRect();
     return r.width && r.bottom <= cell.bottom && r.right <= cell.right
       && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.st-name') === a;
@@ -126,6 +129,14 @@ test('List, profile and player: twenty names under a long caption all show and t
   await page.waitForSelector(inline);
   await page.hover(inline);
   await page.click(`${inline} .st-btn`);
+  assert.equal(await reachable(inline), 20);
+  // A wide carousel on a profile has little room: the list scrolls.
+  accounts['111'].posts = { alice: [media('Pwide', 'alice', { caption: CAPTION, slides: 2, size: [1080, 566], tags: [crowd, []] })] };
+  await page.goto(`${ORIGIN}/alice/`);
+  await page.waitForSelector(inline);
+  await page.hover(inline);
+  await page.click(`${inline} .st-btn`);
+  assert.ok(await page.evaluate((s) => { const l = document.querySelector(`${s} .st-list`); return l.scrollHeight > l.clientHeight; }, inline));
   assert.equal(await reachable(inline), 20);
 
   await open(GRID, [media('Ccrowd', 'alice', { ago: 100, caption: CAPTION, tags: [crowd] })]);
