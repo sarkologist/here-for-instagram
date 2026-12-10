@@ -150,6 +150,44 @@
     return !!v && !v.paused && v.readyState >= 2 && v.currentTime > 0;
   });
 
+  // The hovered tile's video, frame by frame, while it plays: each frame it
+  // presents (requestVideoFrameCallback), and the gaps between them a person
+  // sees as the picture freezing. Also what Firefox reports meanwhile.
+  perf.watchVideo = () => {
+    const h = document.querySelector('#sinsta-surface .sr-preview.sr-on');
+    const v = h && shadows.get(h) && shadows.get(h).querySelector('video');
+    const rec = (perf.video = { v, t0: performance.now(), frames: [], events: [], q0: v && v.getVideoPlaybackQuality() });
+    if (!v) return false;
+    for (const type of ['waiting', 'stalled', 'pause', 'playing', 'seeking', 'seeked', 'emptied']) {
+      v.addEventListener(type, () => rec.events.push([type, Math.round(performance.now() - rec.t0), Math.round(v.currentTime * 1000)]));
+    }
+    const each = (now, meta) => {
+      if (perf.video !== rec) return;
+      rec.frames.push([now, meta.mediaTime]);
+      v.requestVideoFrameCallback(each);
+    };
+    v.requestVideoFrameCallback(each);
+    return true;
+  };
+  // The longest gap between presented frames (to now, if still frozen), and
+  // each over GAP_MS: [ms from watchVideo, its length, clip ms before, after].
+  perf.videoStats = (GAP_MS = 70) => {
+    const rec = perf.video;
+    perf.video = null;
+    if (!rec || !rec.v) return null;
+    const f = rec.frames;
+    const gaps = [];
+    let max = 0;
+    for (let i = 1; i < f.length; i++) {
+      const g = f[i][0] - f[i - 1][0];
+      max = Math.max(max, g);
+      if (g > GAP_MS) gaps.push([Math.round(f[i - 1][0] - rec.t0), Math.round(g), Math.round(f[i - 1][1] * 1000), Math.round(f[i][1] * 1000)]);
+    }
+    max = Math.max(max, performance.now() - (f.length ? f[f.length - 1][0] : rec.t0));
+    const q = rec.v.getVideoPlaybackQuality();
+    return { frames: f.length, max: Math.round(max), gaps, events: rec.events, dropped: q.droppedVideoFrames - rec.q0.droppedVideoFrames, paused: rec.v.paused };
+  };
+
   function checkWatches(t) {
     for (const w of perf.watches.slice()) {
       if (w.t0 == null) continue;
