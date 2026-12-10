@@ -37,7 +37,7 @@ Object.assign(Sinsta, (() => {
     shape.style.setProperty('--r', String(slide.w / slide.h));
     const names = [...new Set(slide.tags.map((t) => t.username))];
     const list = el('div', { className: 'st-list' },
-      ...names.map((u) => el('a', { className: 'st-name', href: `/${u}/` }, icon(PERSON), u)));
+      ...names.map((u) => el('a', { className: 'st-name', href: `/${u}/` }, icon(PERSON), el('span', {}, u))));
     return el('div', { className: 'st-layer' }, shape, list);
   }
 

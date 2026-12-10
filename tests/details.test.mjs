@@ -43,7 +43,7 @@ test('List: a post with tagged people has a button that shows their names on the
   assert.deepEqual(await names(post('Ctagged')), ['bob', 'dan']);
   const listAt = await page.evaluate((sel) => {
     const l = document.querySelector(`${sel} .st-list`).getBoundingClientRect();
-    const h = document.querySelector(`${sel} .sf-user`).getBoundingClientRect();
+    const h = document.querySelector(`${sel} .sf-head`).getBoundingClientRect();
     const c = document.querySelector(`${sel} .sf-cell`).getBoundingClientRect();
     return { below: l.top >= h.bottom, inside: l.left >= c.left && l.right <= c.right };
   }, post('Ctagged'));
@@ -68,18 +68,8 @@ test('List: a post with tagged people has a button that shows their names on the
   assert.deepEqual(await bubbles(post('Ctagged')), []);
   assert.deepEqual(await names(post('Ctagged')), []);
 
-  // A name in the list goes to the profile, in place.
-  await page.click(`${post('Ctagged')} .st-btn`);
-  await page.click(`${post('Ctagged')} .st-name >> text=bob`);
-  await page.waitForFunction(() => location.pathname === '/bob/');
-  assert.equal(await page.$('#sinsta-reel-player .sr-photo'), null);
-  await page.goBack();
-  await page.waitForSelector(post('Ctagged'));
-  await page.hover(post('Ctagged'));
-  if (!(await bubbles(post('Ctagged'))).length) await page.click(`${post('Ctagged')} .st-btn`);
-  assert.deepEqual(await bubbles(post('Ctagged')), ['bob', 'dan']);
-
   // A name goes to the profile, in place.
+  await page.click(`${post('Ctagged')} .st-btn`);
   await page.click(`${post('Ctagged')} .st-tag >> text=dan`);
   await page.waitForFunction(() => location.pathname === '/dan/');
   // It doesn't open the post in the player as well.
@@ -99,6 +89,54 @@ test('List: a carousel\'s tags are on the photo they belong to', async () => {
   // The second photo still loads (a cell holding tags isn't taken as filled).
   await page.evaluate((sel) => { const t = document.querySelector(`${sel} .sf-track`); t.scrollLeft = t.clientWidth; }, post);
   await page.waitForFunction((sel) => !!document.querySelectorAll(`${sel} .sf-cell`)[1].querySelector('img'), post);
+  // A listed name goes to the profile, in place.
+  await page.click(`${post} .st-name >> text=frank`);
+  await page.waitForFunction(() => location.pathname === '/frank/');
+  assert.equal(await page.$('#sinsta-reel-player .sr-photo'), null);
+});
+
+// A group photo, with a long caption: every name is listed, none covered by
+// the caption or the buttons, and each takes its click.
+const crowd = [...Array(20)].map((_, i) => ({ username: `person_number_${i}`, x: 0.5, y: 0.5 }));
+const CAPTION = 'word '.repeat(450);
+const reachable = (scope) => page.evaluate((s) => {
+  const box = document.querySelector(s);
+  const cell = box.querySelector('.sf-cell, .sr-track > *').getBoundingClientRect();
+  return [...box.querySelectorAll('.st-name')].filter((a) => {
+    const r = a.getBoundingClientRect();
+    return r.width && r.bottom <= cell.bottom && r.right <= cell.right
+      && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.st-name') === a;
+  }).length;
+}, scope);
+
+test('List, profile and player: twenty names under a long caption all show and take their clicks', async () => {
+  await open(LIST, [media('Ccrowd', 'alice', { ago: 100, caption: CAPTION, tags: [crowd] })]);
+  await page.waitForSelector('#sinsta-surface .sf-post');
+  await page.hover('#sinsta-surface .sf-post');
+  await page.click('#sinsta-surface .sf-post .st-btn');
+  assert.equal(await reachable('#sinsta-surface .sf-post'), 20);
+  // The caption gives way while they show, and is back after.
+  assert.equal(await page.isVisible('#sinsta-surface .sf-cap'), false);
+  await page.click('#sinsta-surface .sf-post .st-btn');
+  assert.equal(await page.isVisible('#sinsta-surface .sf-cap'), true);
+
+  accounts['111'].posts = { alice: [media('Pcrowd', 'alice', { caption: CAPTION, tags: [crowd] })] };
+  await page.goto(`${ORIGIN}/alice/`);
+  const inline = 'main #sinsta-surface.sf-inline .sf-post';
+  await page.waitForSelector(inline);
+  await page.hover(inline);
+  await page.click(`${inline} .st-btn`);
+  assert.equal(await reachable(inline), 20);
+
+  await open(GRID, [media('Ccrowd', 'alice', { ago: 100, caption: CAPTION, tags: [crowd] })]);
+  await page.click('.sf-tile[href="/p/Ccrowd/"]');
+  await page.waitForSelector('#sinsta-reel-player .sr-photo');
+  await page.keyboard.press('t');
+  assert.equal(await reachable('#sinsta-reel-player'), 20);
+  // With the comments hidden, the caption is on the photo: it gives way too.
+  await page.keyboard.press('c');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-comments').hidden);
+  assert.equal(await reachable('#sinsta-reel-player'), 20);
 });
 
 test('Player: the tags button and T show the names on the photo; a name goes to the profile', async () => {
