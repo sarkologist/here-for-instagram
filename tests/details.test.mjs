@@ -139,11 +139,22 @@ test('List, profile and player: twenty names under a long caption all show and t
   assert.ok(await page.evaluate((s) => { const l = document.querySelector(`${s} .st-list`); return l.scrollHeight > l.clientHeight; }, inline));
   assert.equal(await reachable(inline), 20);
 
-  await open(GRID, [media('Ccrowd', 'alice', { ago: 100, caption: CAPTION, tags: [crowd] })]);
+  await open(GRID, [media('Ccrowd', 'alice', { ago: 100, caption: CAPTION, tags: [crowd] }), media('Cnext', 'bob', { ago: 200 })]);
   await page.click('.sf-tile[href="/p/Ccrowd/"]');
   await page.waitForSelector('#sinsta-reel-player .sr-photo');
   await page.keyboard.press('t');
   assert.equal(await reachable('#sinsta-reel-player'), 20);
+  // In a short window, the wheel over them scrolls them, rather than going
+  // to the next post.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1100, height: 560 });
+  const list = '#sinsta-reel-player .st-list';
+  await page.evaluate((s) => { document.querySelector(s).scrollTop = 0; }, list);
+  await page.hover(`${list} .st-name >> nth=1`);
+  await page.mouse.wheel(0, 100);
+  await page.waitForFunction((s) => document.querySelector(s).scrollTop > 0, list);
+  assert.equal(await page.textContent('#sinsta-reel-player .sr-cuser'), 'alice');
+  await page.setViewportSize(size);
   // With the comments hidden, the caption is on the photo: it gives way too.
   await page.keyboard.press('c');
   await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-comments').hidden);
