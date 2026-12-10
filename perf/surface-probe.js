@@ -171,11 +171,13 @@
   };
   // The longest gap between presented frames (to now, if still frozen), and
   // each over GAP_MS: [ms from watchVideo, its length, clip ms before, after].
+  // Watching starts from a frame (the video is playing), so the wait for the
+  // first one recorded counts too.
   perf.videoStats = (GAP_MS = 70) => {
     const rec = perf.video;
     perf.video = null;
     if (!rec || !rec.v) return null;
-    const f = rec.frames;
+    const f = [[rec.t0, NaN], ...rec.frames];
     const gaps = [];
     let max = 0;
     for (let i = 1; i < f.length; i++) {
@@ -183,9 +185,9 @@
       max = Math.max(max, g);
       if (g > GAP_MS) gaps.push([Math.round(f[i - 1][0] - rec.t0), Math.round(g), Math.round(f[i - 1][1] * 1000), Math.round(f[i][1] * 1000)]);
     }
-    max = Math.max(max, performance.now() - (f.length ? f[f.length - 1][0] : rec.t0));
+    max = Math.max(max, performance.now() - f[f.length - 1][0]);
     const q = rec.v.getVideoPlaybackQuality();
-    return { frames: f.length, max: Math.round(max), gaps, events: rec.events, dropped: q.droppedVideoFrames - rec.q0.droppedVideoFrames, paused: rec.v.paused };
+    return { frames: rec.frames.length, max: Math.round(max), gaps, events: rec.events, dropped: q.droppedVideoFrames - rec.q0.droppedVideoFrames, paused: rec.v.paused };
   };
 
   function checkWatches(t) {
