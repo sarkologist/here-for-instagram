@@ -154,6 +154,19 @@ test('List, profile and player: twenty names under a long caption all show and t
   await page.mouse.wheel(0, 100);
   await page.waitForFunction((s) => document.querySelector(s).scrollTop > 0, list);
   assert.equal(await page.textContent('#sinsta-reel-player .sr-cuser'), 'alice');
+  // A flick that runs past their end stops there.
+  // (Dispatched at once, as a trackpad's momentum comes: the list ends after the first.)
+  await page.evaluate((s) => {
+    const l = document.querySelector(s);
+    const name = l.children[l.children.length - 1];
+    const wheel = () => name.dispatchEvent(new WheelEvent('wheel', { deltaY: 60, bubbles: true, cancelable: true }));
+    l.scrollTop = l.scrollHeight - l.clientHeight - 30;
+    wheel();
+    l.scrollTop = l.scrollHeight;
+    for (let i = 0; i < 5; i++) wheel();
+  }, list);
+  await page.waitForTimeout(400);
+  assert.equal(await page.textContent('#sinsta-reel-player .sr-cuser'), 'alice');
   await page.setViewportSize(size);
   // With the comments hidden, the caption is on the photo: it gives way too.
   await page.keyboard.press('c');
