@@ -788,7 +788,12 @@ test('Grid: nothing loads on beside a hovered video still waited for', async () 
   const tile = `#sinsta-surface .sf-tile[href="${mid.href}"]`;
   assert.deepEqual(await loadsOn(), []);
   assert.equal(await page.$(`${tile} .sr-on`), null, 'still waited for');
-  // Once it plays, they do again.
+  // Once it plays, not while the rest of it is loading: they would share
+  // the link with it, and it froze on a slow one.
+  await page.evaluate(() => {
+    window.__loading = true;
+    Object.defineProperty(HTMLMediaElement.prototype, 'networkState', { configurable: true, get() { return window.__loading ? 2 : 1; } }); // (LOADING, IDLE)
+  });
   await page.evaluate((s) => {
     window.__held = false;
     document.querySelector(`${s} .sr-preview`).shadowRoot.firstChild.dispatchEvent(new Event('canplaythrough'));
@@ -796,6 +801,14 @@ test('Grid: nothing loads on beside a hovered video still waited for', async () 
   await page.waitForSelector(`${tile} .sr-on`);
   await page.waitForTimeout(400);
   await page.mouse.move(mid.x + 28, mid.y);
+  assert.deepEqual(await loadsOn(), [], 'while it loads');
+  // Once it is in, they do again.
+  await page.evaluate((s) => {
+    window.__loading = false;
+    document.querySelector(`${s} .sr-preview`).shadowRoot.firstChild.dispatchEvent(new Event('suspend'));
+  }, tile);
+  await page.waitForTimeout(400);
+  await page.mouse.move(mid.x + 42, mid.y);
   assert.deepEqual(await loadsOn(), [right.href]);
 });
 

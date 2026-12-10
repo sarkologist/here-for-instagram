@@ -69,12 +69,15 @@ const LATENCY_MS = Number(opt('latency', 40));
 const MBPS = Number(opt('mbps', 50));
 const SERVER_MS = Number(opt('server', 800)); // Instagram's server time for a feed query
 const CHUNK = 256 * 1024;
+const IDLE_MS = Number(opt('idle', 400)); // hover-video: how long the pointer rests off the tiles before each hover
+const HOLD_MS = Number(opt('hold', 9000)); // hover-video: how long a hovered video is watched (its clips are 8 s)
 
 // What counts as imperceptible. Responses: under 50 ms reads as instant,
 // 100 ms as the page keeping up; a picture coming sharp within 250 ms of
 // the step reads as one motion. Scrolling: a blank tile now and then at
 // the edge goes unnoticed; 2% of the screen, on average, is a flicker of
-// empty tiles on every flick.
+// empty tiles on every flick. A video holding a frame 100 ms (three of its
+// frames at 30 fps) reads as a hitch.
 const LIMITS = {
   input: 50,
   stage: 100,
@@ -84,6 +87,7 @@ const LIMITS = {
   layout: 100,
   shown: 250,
   playing: 250,
+  freeze: 100,
   blank: 0.02,
   stall: 0.02,
   p99FrameMs: 20,
@@ -726,11 +730,14 @@ const SCENARIOS = {
     return { ms };
   },
 
-  // Pointer onto a video tile: it plays.
+  // Pointer onto a video tile: it plays, then plays on past its loop without
+  // freezing (`freeze`: the longest gap between its frames), half the time
+  // with the pointer still, half with it drifting a little on the tile.
   async 'hover-video'(page, run) {
     await page.open(run, 'following', GRID);
     await pause(page, 1500);
     const ms = [];
+    const did = [];
     const pks = await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile')]
       .filter((a) => a.querySelector('.sf-badge:not([hidden])')).map((a) => a.dataset.pk).slice(0, 3));
     for (const pk of pks) {
@@ -741,12 +748,23 @@ const SCENARIOS = {
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }, pk);
       await page.mouse.move(5, 5);
-      await pause(page, 400);
+      await pause(page, IDLE_MS);
       await watch(page, ['input', 'playing'], { types: ['pointerover'] });
       await page.mouse.move(p.x, p.y, { steps: 3 });
-      ms.push(await result(page));
+      const r = await result(page);
+      const watching = await page.evaluate(() => window.__perf.watchVideo());
+      const t0 = Date.now();
+      await pause(page, HOLD_MS / 2);
+      for (let i = 0; Date.now() - t0 < HOLD_MS; i++) {
+        await page.mouse.move(p.x + 30 * Math.sin(i / 4), p.y + 20 * Math.cos(i / 5), { steps: 2 });
+        await pause(page, 50);
+      }
+      const v = watching ? await page.evaluate(() => window.__perf.videoStats()) : null;
+      ms.push({ ...r, freeze: v ? v.max : null });
+      if (v && (v.gaps.length || v.max > LIMITS.freeze)) did.push({ pk, ...v, net: page.netlog.filter((x) => x.kind === 'vid' && x.asked >= t0 - 2000).map((x) => `${x.path.split('/').pop()} ${x.asked - t0}→${x.done - t0}`) });
       await pause(page, 500);
     }
+    if (did.length && args.includes('--verbose')) console.log(JSON.stringify(did, null, 1));
     return { ms };
   },
 };
