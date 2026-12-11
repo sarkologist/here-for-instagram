@@ -619,6 +619,39 @@ test('Scrubbing a side card to a story whose picture isn\'t in yet keeps the one
   await page.waitForFunction((s) => !document.querySelector(`${s} canvas`), card);
 });
 
+test('Scrolling goes through every story, across accounts: the deck holds through an account and turns past its last story', async () => {
+  await freshContext();
+  await logIn('111');
+  const dan = reel('6', 'dan', { ago: 600 });
+  for (const n of ['002', '003']) {
+    dan.items.push({ ...dan.items[0], pk: `6${n}`, id: `6${n}`, image_versions2: { candidates: [{ width: 1080, height: 1920, url: `${ORIGIN}/test/pic/6${n}.jpg` }] } });
+  }
+  accounts['111'].tray = [dan, reel('2', 'carol', { ago: 900 })];
+  accounts['111'].favourites = [];
+  assert.deepEqual(await row('following'), ['dan', 'carol']);
+  await page.click('.sinsta-story');
+  await page.waitForFunction(() => location.pathname === '/stories/dan/6001/');
+  await page.waitForSelector('#sinsta-viewer .sv-peek:not(.sv-peek-off)');
+  // A notch of a mouse wheel (Firefox: lines), then wait for it to settle.
+  const notch = async (dy, path) => {
+    await page.evaluate((dy) => document.querySelector('#sinsta-viewer .sv-stage')
+      .dispatchEvent(new WheelEvent('wheel', { deltaY: dy, deltaMode: 1, bubbles: true, cancelable: true })), dy);
+    await page.waitForFunction((p) => location.pathname === p && !document.querySelector('#sinsta-viewer.sv-scrolling'), path);
+  };
+  // Where carol's card is: the deck doesn't move through dan's stories.
+  const carolX = () => settled(() => page.evaluate(() => [...document.querySelectorAll('#sinsta-viewer .sv-peek')]
+    .find((c) => c.reel?.username === 'carol' || c.querySelector('.sv-peek-img')?.getAttribute('src')?.includes('/2001.')).getBoundingClientRect().x), 3000);
+  const x0 = await carolX();
+  await notch(3, '/stories/dan/6002/');
+  assert.equal(await carolX(), x0);
+  await notch(3, '/stories/dan/6003/');
+  assert.equal(await carolX(), x0);
+  await notch(3, '/stories/carol/2001/');
+  // And back: dan's last story, then the one before.
+  await notch(-3, '/stories/dan/6003/');
+  await notch(-3, '/stories/dan/6002/');
+});
+
 test('A story photo slow to load goes on stage as it loads, over the story before, which stays under it until it is in', async () => {
   await freshContext();
   await logIn('111');

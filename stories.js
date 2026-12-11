@@ -119,10 +119,10 @@ Object.assign(Sinsta, (() => {
     toast,
     foot);
   const closeBtn = el('button', { className: 'sv-close', type: 'button', title: 'Close (Esc)' }, icon(['M6 6l12 12M18 6L6 18']));
-  // The viewer scrolls sideways, one snap point per account (see Scrolling
+  // The viewer scrolls sideways, one snap point per story (see Scrolling
   // the carousel): `view` stays put while `wide` gives it room to scroll.
   const view = el('div', { className: 'sv-view' }, closeBtn, stage, viewersBox);
-  const stops = el('div'); // a snap point per account, placed by sizeScroller
+  const stops = el('div'); // a snap point per story, placed by buildTrack
   const wide = el('div', { className: 'sv-wide' }, view, stops);
   const root = el('div', { id: 'sinsta-viewer' }, wide);
 
@@ -595,6 +595,7 @@ Object.assign(Sinsta, (() => {
       // While the story on stage loads, the rest waits for it (see show).
       if (open && storyIn) {
         preload();
+        restack();
         renderDeck();
       }
       return got ? got.reels_media || [] : null;
@@ -883,10 +884,13 @@ Object.assign(Sinsta, (() => {
     return items[reel.leftAt != null ? Math.min(reel.leftAt, items.length - 1) : items.length - 1];
   }
 
-  function fillPeek(card, reel, off) {
+  // `at`: the story to show instead (while scrolling, the one the scroller is
+  // nearest; see storyNear).
+  function fillPeek(card, reel, off, at = null) {
     const items = media.get(reel.id);
     const scrubbed = items && reel.id === scrubId && scrubJ != null;
-    const item = items && items.length ? (scrubbed ? items[Math.min(scrubJ, items.length - 1)] : storyAt(reel, items, off)) : null;
+    const j = scrubbed ? scrubJ : at;
+    const item = items && items.length ? (j != null ? items[Math.min(j, items.length - 1)] : storyAt(reel, items, off)) : null;
     const { img, dots } = card.parts;
     const src = (item && item.thumb) || reel.pic;
     const pic = !item || !item.thumb;
@@ -922,18 +926,18 @@ Object.assign(Sinsta, (() => {
     }
     // A dot per story: the one it shows white, the rest pink while unwatched
     // and grey once watched. How old it is shows only on the stage.
-    const j = item ? items.indexOf(item) : -1;
-    const tones = item ? items.map((it, k) => (k === j ? 'me' : it.takenAt > reel.seenAt ? 'new' : '')).join() : '';
+    const me = item ? items.indexOf(item) : -1;
+    const tones = item ? items.map((it, k) => (k === me ? 'me' : it.takenAt > reel.seenAt ? 'new' : '')).join() : '';
     if (dots.dataset.tones !== tones) {
       dots.dataset.tones = tones;
-      dots.replaceChildren(...(item ? items.map((it, k) => el('i', { className: k === j ? 'sv-dot-me' : it.takenAt > reel.seenAt ? 'sv-dot-new' : '' })) : []));
+      dots.replaceChildren(...(item ? items.map((it, k) => el('i', { className: k === me ? 'sv-dot-me' : it.takenAt > reel.seenAt ? 'sv-dot-new' : '' })) : []));
     }
   }
 
   function renderDeck() {
     if (!open) return;
     const n = slots.length;
-    const pos = scrolling ? scrollPos : ri;
+    const pos = scrolling ? deckAt(scrollPos) : ri;
     const lo = Math.max(0, Math.floor(pos) - n - 1);
     const hi = Math.min(list.length - 1, Math.ceil(pos) + n + 1);
     const keep = new Set();
@@ -953,7 +957,7 @@ Object.assign(Sinsta, (() => {
         peeks.set(reel.id, card);
         view.insertBefore(card, stage);
       }
-      fillPeek(card, reel, k - ri);
+      fillPeek(card, reel, k - ri, scrolling ? storyNear(k, scrollPos) : null);
       const { transform, dim } = placement(off, hand(k));
       card.classList.toggle('sv-peek-open-r', hand.k === k && off > 0);
       card.classList.toggle('sv-peek-open-l', hand.k === k && off < 0);
@@ -1219,18 +1223,32 @@ Object.assign(Sinsta, (() => {
 
   // ---- Scrolling the carousel ---------------------------------------------
 
-  // The viewer is a sideways scroller with a snap point per account, so a
-  // trackpad turns the carousel natively: continuously, with the system's
-  // momentum, coming to rest on an account. A mouse wheel turns it
-  // continuously too (down = next), but without momentum: it scrolls
-  // smoothly as far as the wheel goes, then settles on the nearest account,
-  // at least one along. While it turns, the cards stand in for the stage;
+  // The viewer is a sideways scroller with a snap point per story, across
+  // accounts, so a trackpad goes through the stories natively: continuously,
+  // with the system's momentum, coming to rest on a story. A mouse wheel goes
+  // through them continuously too (down = next), but without momentum: it
+  // scrolls smoothly as far as the wheel goes, then settles on the nearest
+  // story, at least one along. The deck holds still through an account's
+  // stories, the card in the middle changing story at each one, and turns to
+  // the next account while scrolling from its last story to that account's
+  // first: every story is the same distance of scrolling, and the deck moves
+  // by a card per account. While it moves, the cards stand in for the stage;
   // where it comes to rest is shown on the stage again.
-  const WHEEL_PER_LINE = 0.15; // accounts per line of mouse wheel scrolling (3 lines a notch)
+  //
+  // The stops: every story of the account on stage and of those behind it
+  // (going back goes through them all); of those ahead, from the story going
+  // to it lands on (its first unseen); while an account's stories are
+  // unknown, one stop. Made again at rest only, as moving stops would pull
+  // the scroller elsewhere.
+  const WHEEL_PER_LINE = 0.15; // stories per line of mouse wheel scrolling (3 lines a notch)
   const WHEEL_SETTLE_MS = 200; // ms after the wheel stops before settling
-  let unit = 1; // px of scrolling per account: from the middle to the first card
+  let unit = 1; // px of scrolling per story: from the middle to the first card
   let scrolling = false;
-  let scrollPos = 0; // where the carousel is, in accounts
+  let scrollPos = 0; // where the scroller is, in stops
+  let restAt = 0; // the stop it was put at
+  let track = []; // the stops: { k: account index, j: story index, or null while unknown }
+  let trackFrom = []; // account index -> its first stop
+  let deckFW = 0;
   let landed = false; // the stage comes to an account the carousel turned to
   let wheelTimer = 0;
   let wheelFrom = 0;
@@ -1239,19 +1257,68 @@ Object.assign(Sinsta, (() => {
   function sizeScroller(FW, W) {
     unit = Math.max(1, Math.round(slots.length ? slots[0].x : W + 16));
     view.style.width = `${FW}px`;
-    wide.style.width = `${(list.length - 1) * unit + FW}px`;
-    stops.replaceChildren(...list.map((_, k) => {
-      const stop = el('i', { className: 'sv-stop' });
-      stop.style.left = `${k * unit}px`;
-      return stop;
-    }));
+    deckFW = FW;
     syncScroll();
   }
 
-  // Put the scroller at the account on stage.
+  function buildTrack() {
+    track = [];
+    trackFrom = [];
+    list.forEach((reel, k) => {
+      trackFrom.push(track.length);
+      const items = media.get(reel.id);
+      if (!items || !items.length || (k === ri && ii < 0)) return track.push({ k, j: null });
+      const from = k > ri ? firstUnseen(reel, items) : 0;
+      for (let j = from; j < items.length; j++) track.push({ k, j });
+    });
+    wide.style.width = `${(track.length - 1) * unit + deckFW}px`;
+    if (stops.childElementCount !== track.length) {
+      stops.replaceChildren(...track.map(() => el('i', { className: 'sv-stop' })));
+    }
+    [...stops.children].forEach((stop, i) => { stop.style.left = `${i * unit}px`; });
+  }
+
+  const stopsOf = (k) => (k + 1 < trackFrom.length ? trackFrom[k + 1] : track.length) - trackFrom[k];
+
+  // The stop of story j of account k (its first, if j isn't one of them).
+  function stopOf(k, j) {
+    const from = trackFrom[k];
+    if (from == null) return 0;
+    for (let i = from; i < from + stopsOf(k); i++) if (track[i].j === j) return i;
+    return from;
+  }
+
+  // Where the deck is, in accounts, with the scroller at stop p: on an
+  // account through its stories, then part way to the next one from its
+  // last story to the next account's first.
+  function deckAt(p) {
+    if (!track.length) return ri;
+    p = Math.min(Math.max(p, 0), track.length - 1);
+    const k = track[Math.floor(p)].k;
+    const past = p - trackFrom[k] - (stopsOf(k) - 1);
+    return past > 0 && k < list.length - 1 ? k + past : k;
+  }
+
+  // The story account k's card shows with the scroller at stop p: the one
+  // it's at or the nearest, as far as known (else null).
+  function storyNear(k, p) {
+    const from = trackFrom[k];
+    if (from == null) return null;
+    const i = Math.min(Math.max(Math.round(p), from), from + stopsOf(k) - 1);
+    return track[i].j;
+  }
+
+  // Put the scroller at the story on stage, with the stops made again.
   function syncScroll() {
     endScroll();
-    if (Math.abs(root.scrollLeft - ri * unit) >= 1) root.scrollLeft = ri * unit;
+    buildTrack();
+    restAt = stopOf(ri, ii);
+    if (Math.abs(root.scrollLeft - restAt * unit) >= 1) root.scrollLeft = restAt * unit;
+  }
+
+  // The same, unless it's moving: then the stops stay till it comes to rest.
+  function restack() {
+    if (!scrolling && !wheelTimer) syncScroll();
   }
 
   function endScroll() {
@@ -1268,7 +1335,7 @@ Object.assign(Sinsta, (() => {
     if (!open) return;
     const pos = root.scrollLeft / unit;
     if (!scrolling) {
-      if (Math.abs(pos - ri) < 0.01) return; // put there by syncScroll
+      if (Math.abs(pos - restAt) < 0.01) return; // put there by syncScroll
       scrolling = true;
       root.classList.add('sv-scrolling');
       if (typing) replyInput.blur(); // the stage, reply box included, hides
@@ -1279,22 +1346,27 @@ Object.assign(Sinsta, (() => {
     renderDeck();
   });
 
-  // Come to rest, on an account (a snap point; after the mouse wheel, where
+  // Come to rest, on a story (a snap point; after the mouse wheel, where
   // settle sent it).
   root.addEventListener('scrollend', () => {
     if (open && scrolling && !wheelTimer) rest();
   });
 
   function rest() {
-    const k = Math.min(Math.max(Math.round(root.scrollLeft / unit), 0), list.length - 1);
-    if (Math.abs(root.scrollLeft - k * unit) >= 1) {
-      root.scrollTo({ left: k * unit, behavior: 'smooth' });
+    const i = Math.min(Math.max(Math.round(root.scrollLeft / unit), 0), track.length - 1);
+    if (Math.abs(root.scrollLeft - i * unit) >= 1) {
+      root.scrollTo({ left: i * unit, behavior: 'smooth' });
       return;
     }
     endScroll();
-    if (k === ri) return renderDeck();
-    landed = true;
-    toReel(k);
+    const { k, j } = track[i];
+    if (k !== ri) {
+      landed = true;
+      return toReel(k, j);
+    }
+    if (j == null || j === ii) return syncScroll(), renderDeck();
+    ii = j;
+    show();
   }
 
   // Firefox reports a mouse wheel in lines and a trackpad (or Magic Mouse) in
@@ -1317,11 +1389,11 @@ Object.assign(Sinsta, (() => {
     e.preventDefault();
     const lines = (e.deltaY || e.deltaX) * (mode === 2 ? 1 / WHEEL_PER_LINE : 1);
     if (!wheelTimer) {
-      wheelFrom = scrolling ? Math.round(root.scrollLeft / unit) : ri;
+      wheelFrom = scrolling ? Math.round(root.scrollLeft / unit) : restAt;
       wheelTo = root.scrollLeft;
       root.classList.add('sv-free'); // no snapping until it settles
     }
-    wheelTo = Math.min(Math.max(wheelTo + lines * WHEEL_PER_LINE * unit, 0), (list.length - 1) * unit);
+    wheelTo = Math.min(Math.max(wheelTo + lines * WHEEL_PER_LINE * unit, 0), (track.length - 1) * unit);
     root.scrollTo({ left: wheelTo, behavior: 'smooth' });
     clearTimeout(wheelTimer);
     wheelTimer = setTimeout(settle, WHEEL_SETTLE_MS);
@@ -1330,12 +1402,12 @@ Object.assign(Sinsta, (() => {
   function settle() {
     wheelTimer = 0;
     const pos = wheelTo / unit;
-    let k = Math.round(pos);
-    if (k === wheelFrom && Math.abs(pos - wheelFrom) > 0.05) k += Math.sign(pos - wheelFrom);
-    k = Math.min(Math.max(k, 0), list.length - 1);
+    let i = Math.round(pos);
+    if (i === wheelFrom && Math.abs(pos - wheelFrom) > 0.05) i += Math.sign(pos - wheelFrom);
+    i = Math.min(Math.max(i, 0), track.length - 1);
     // Snapping stays off until it comes to rest (endScroll), so it can't
     // pull the carousel elsewhere on the way.
-    if (Math.abs(root.scrollLeft - k * unit) >= 1) root.scrollTo({ left: k * unit, behavior: 'smooth' });
+    if (Math.abs(root.scrollLeft - i * unit) >= 1) root.scrollTo({ left: i * unit, behavior: 'smooth' });
     else if (scrolling) rest();
     else endScroll();
   }
@@ -1486,6 +1558,7 @@ Object.assign(Sinsta, (() => {
     else if (ii === START) ii = firstUnseen(reel, items);
     else if (ii === LAST) ii = items.length - 1;
     ii = Math.min(Math.max(ii, 0), items.length - 1);
+    restack(); // the account's stories are known now
     const item = items[ii];
 
     bars.replaceChildren(...items.map((_, i) => {
