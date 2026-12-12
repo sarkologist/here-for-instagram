@@ -25,6 +25,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - **Favourites:** only the accounts you starred, newest first, with their stories on top.
 - **Algo:** Instagram's suggestions, kept apart, for when you want them.
 - **Explore** sits beside Algo: older, popular posts where Algo has recent ones from smaller accounts, and it keeps going where Algo runs out.
+- **One person at a time**, if you like (in the settings): Following and Favourites show one account's posts at a time, beside a column of accounts with how many posts of each you haven't seen.
 - Opening Instagram returns to the view you were last on. Ads are hidden everywhere.
 - Don't want a tab? Untick it in the settings (the gear in the tab bar).
 
@@ -44,11 +45,13 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - Start on an unwatched account and the viewer stops after the last unwatched story, instead of rolling on into ones you've already seen.
 - Nothing moves on by itself: a photo stays until you click on, and a video loops.
 - The accounts before and after the current one fan out on either side. Swipe or scroll to turn through them; hover one to flip through its stories.
+- Or a card per story (in the settings): scrolling goes story by story, with a rail above showing where you are.
 - Or give every story its own card (in the settings, or press C), and scroll story by story across accounts, with a rail above showing where you are.
 - On your own story, a pill counts viewers, likes and replies; click it to see who.
 - Replying, reacting, liking and sending all still work.
 
 **Small things**
+- The gear at the end of the tab bar holds the settings: list or grid, which tabs show, one person at a time, a card per story.
 - Rest the pointer on a name for its profile card: counts, nine of its posts, Follow (Unfollow asks first) and a star that adds or removes Favourites.
 - Save posts from the list or the player (or press S), straight into one of your collections or a new one; saved posts show a bookmark in the grid.
 - Send a post or story to people in your DMs, with a message if you like.
@@ -94,6 +97,16 @@ Captions, in order:
 - Paste [reviewer-notes.md](reviewer-notes.md) into "Notes to reviewer". The code isn't minified, so no source zip is needed.
 
 ## Release notes
+
+### 2.4.0
+
+- One person at a time: a setting that shows Following and Favourites one account at a time instead of everyone together. A column lists the accounts by their newest post, with how many of their posts you haven't seen; click one, or use ← and →. An account with a story has a ring round its picture, which plays it.
+- Settings: a gear at the end of the tab bar opens them: List or Grid and the number of columns, which tabs show in the bar, one person at a time, a card per story, and Feedback.
+- Stories: with a card per story (in the settings, or C in the viewer), scrolling goes story by story, on across accounts, with a rail above the story showing where you are. Each side card shows its account's picture, and smooth-scrolling mice turn the cards too.
+- Tagged people lists the names in the corner as well as at their spots, as Instagram's spots are sometimes off.
+- Home: on one of the extension's tabs, Instagram's Home link scrolls back to the top; elsewhere it opens the tab you were last on.
+- Grid: a hovered video plays on without freezing.
+- Fixes: a story no longer opens over a post opened while it was loading; Back and Forward keep up with Instagram changing page; videos stop under the story viewer; the grid lines up with the sidebar after it narrows.
 
 ### 2.3.0
 
