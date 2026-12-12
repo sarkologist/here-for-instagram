@@ -280,9 +280,9 @@
   background: #fff;
 }
 
-/* With a card per story, a side card's label (its account's picture and
-   dots) only where the account changes: on the card nearest the stage of
-   each account beside it. */
-.sv-per-story .sv-peek:not(.sv-peek-edge) .sv-peek-label {
+/* With a card per story, every side card has its account's picture, and
+   only where the account changes (the card nearest the stage of each account
+   beside it) its dots. */
+.sv-per-story .sv-peek:not(.sv-peek-edge) .sv-peek-dots {
   display: none;
 }
