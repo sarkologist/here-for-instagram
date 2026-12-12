@@ -1749,11 +1749,7 @@
 
   // For feed.js: the bar, seen posts and favourites.
   Sinsta.home = {
-    bar,
-    slot,
-    favNames,
-    unfavved,
-    followed,
+    bar, slot, favNames, unfavved, followed,
     hideSeen: () => !!(prefs.hideSeen && seen),
     // Seen before this visit started.
     seenBefore(code) {
@@ -1767,6 +1763,7 @@
     setHiddenCount,
     showSeen: () => showSeenBtn.click(),
     visitStart: () => visitStart,
+    stories: () => shownReels, // the stories row's accounts (people.js rings them)
   };
 
   new MutationObserver(schedule).observe(document, { childList: true, subtree: true });

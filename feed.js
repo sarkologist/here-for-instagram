@@ -183,7 +183,7 @@
 
   let cur = null; // the view on screen
   let active = false; // whether the surface is up
-  let shown = []; // the current view's items on screen, in feed order
+  let shown = []; // the current view's items, in the order the player goes through them
   let shownKey = '';
   let queued = false;
   let measuredAt = 0;
@@ -221,6 +221,14 @@
   const root = el('div', { id: 'sinsta-surface', tabIndex: -1 }, header, content, status);
   const oneList = Sinsta.list({ root, header, content, status, inline: () => inline(), isGrid: () => isGrid(), shape, compact });
   const newer = Sinsta.newer({ root, content, inline: () => inline(), viewBox, nodeOf });
+  // What it says under the view (status.js).
+  const { say, caughtUpButtons } = Sinsta.feedStatus({ status, home, cur: () => cur, RUN_LIMIT, seenRun: (v) => seenRun(v), hidingSeen: (v) => hidingSeen(v),
+    syncStatus: () => syncStatus(), fill: () => fill(), loadMore: () => loadMore(), setExploreMode: (m) => setExploreMode(m), isSearch: (v) => isSearch(v), isPost: (v) => isPost(v), inline: () => inline() });
+  // Following and Favourites one person at a time (people.js).
+  const people = Sinsta.people({ root, content, header, status, viewBox, home, feed, go, cur: () => cur, on: () => active && !inline(), isGrid: () => isGrid(),
+    render: () => render(), fill: () => fill(), syncStatus: () => syncStatus(), markTile: (a) => markTile(a), caughtUpButtons,
+    more: () => ((autoPages = 0), loadMore(cur)), redraw: () => ((shownKey = statusKey = ''), newer.hide(), schedule()) });
+  let drawn = []; // what's drawn of shown: all of it, or one person's posts
   // Holds the tab bar over Instagram's own Reels player.
   const float = el('div', { id: 'sinsta-float' });
 
@@ -349,6 +357,7 @@
 
   function syncSeen(node, it) {
     if (!node || !it) return;
+    people.sync();
     node.classList.toggle('sf-seen', seenBefore(cur, it));
     const mark = node.querySelector('.sf-mark');
     if (!mark) return;
@@ -731,13 +740,17 @@
   function render(force) {
     if (!cur) return;
     const f = feed(cur);
-    const list = f.items.filter((it) => visible(cur, it));
-    const key = `${cur}|${prefs.layout}|${cols()}|${list.map((it) => it.pk).join(',')}`;
+    const all = f.items.filter((it) => visible(cur, it));
+    const by = people.arrange(all);
+    const list = by ? by.draw : all;
+    shown = by ? by.shown : all;
+    const head = `${cur}|${prefs.layout}|${cols()}|${by ? by.head : ''}`;
+    const key = head + list.map((it) => it.pk).join(',');
     if (!force && key === shownKey) return;
-    const same = !force && shownKey && shownKey.startsWith(`${cur}|${prefs.layout}|${cols()}|`);
+    const same = !force && shownKey && shownKey.startsWith(head);
     // Posts only added at the end: append them rather than redrawing.
-    const grows = same && list.length > shown.length && shown.every((it, i) => list[i] === it);
-    const fresh = grows ? list.slice(shown.length) : list;
+    const grows = same && list.length > drawn.length && drawn.every((it, i) => list[i] === it);
+    const fresh = grows ? list.slice(drawn.length) : list;
     shownKey = key;
     // Posts gone from the view (an account unfollowed, a favourite removed,
     // seen ones hidden) redraw it where it was, not at its top.
@@ -752,6 +765,7 @@
       gridWatch.disconnect();
       redraw = new Map([...content.querySelectorAll('.sf-cell')].map((c) => [...c.querySelectorAll(':scope > img')].reverse() // its photo, else the one behind it
         .find((i) => i.complete && i.naturalWidth && slideOfImg.has(i))).filter(Boolean).map((i) => [slideOfImg.get(i), i]));
+      if (by && by.swap) people.keep();
       content.replaceChildren();
       content.className = 'sf-content ' + (isGrid() ? 'sf-grid' : 'sf-list');
       columns = [];
@@ -765,7 +779,7 @@
         content.style.maxWidth = '';
       }
     }
-    shown = list;
+    drawn = list;
     const grown = grows && oneList.growing();
     if (isGrid()) for (const it of fresh) place(it);
     else for (const it of fresh) {
@@ -777,6 +791,7 @@
     if (grown) grown();
     if (held) held();
     newer.reached();
+    if (by && by.swap) people.release();
   }
 
   // Where the posts on screen are; the function it returns scrolls the first
@@ -1185,7 +1200,7 @@
       if (inline()) window.scrollTo(0, at);
       else root.scrollTop = at;
     }
-    if (f.newer.size && view === cur && active) newer.show(f.newer); // (it goes at once if none is above)
+    if (f.newer.size && view === cur && active && !people.on()) newer.show(f.newer); // (it goes at once if none is above)
     openLinkedPost();
     if (view === cur) syncStatus();
     fill();
@@ -1231,42 +1246,6 @@
     if (code) feed(`post:${code}`).unavailable = 'asked';
   }
 
-  // At the end of the feed (which the query reports for sure) there is no
-  // further back to look.
-  // Where Algo stops, Explore goes on: Instagram picks its posts separately
-  // (none in common with Algo's, measured). Say so, and offer it.
-  const EXPLORE_WHY = "Explore has more from accounts you don't follow: popular posts, often from big accounts, and it keeps going.";
-  function exploreButton() {
-    const b = el('button', { type: 'button', className: 'sr-retry' }, 'More in Explore');
-    b.addEventListener('click', () => {
-      setExploreMode('grid');
-      go('/explore/');
-    });
-    return b;
-  }
-
-  function caughtUpButtons(f) {
-    const row = el('div', { className: 'sf-actions-row' });
-    if (cur === 'algo') row.append(exploreButton());
-    if (!f.ended) {
-      // Algo isn't in time order: there's no "back".
-      const further = el('button', { type: 'button', className: 'sr-retry' }, cur === 'algo' ? 'Look further' : 'Look further back');
-      further.addEventListener('click', () => {
-        f.runLimit = seenRun(cur) + RUN_LIMIT;
-        syncStatus();
-        fill();
-      });
-      row.append(further);
-    }
-    const all = el('button', { type: 'button', className: 'sr-retry' }, "Show posts you've seen");
-    all.addEventListener('click', () => {
-      const h = home();
-      if (h) h.showSeen();
-    });
-    row.append(all);
-    return row;
-  }
-
   let statusKey = '';
   function syncStatus() {
     if (!cur) return;
@@ -1278,57 +1257,11 @@
     const hidden = count > 0;
     // Redrawing it would wake the MutationObserver, which runs this again.
     const waiting = !f.loading && !f.failed && !f.ended && paused() && run < f.runLimit;
+    if (people.status(f, run, hidden, waiting)) return;
     const key = [cur, f.loading, f.failed, f.ended, run, f.runLimit, hidden, waiting].join('|');
     if (key === statusKey) return;
     statusKey = key;
-    status.replaceChildren();
-    if (f.loading) {
-      if (run && cur === 'algo') {
-        status.append(el('p', {}, hidingSeen(cur) ? `Looking for suggestions you haven't seen… (skipped ${run})`
-          : `Skipping posts from accounts you follow… (${run})`));
-      }
-      else if (run) status.append(el('p', {}, `Looking for posts you haven't seen… (skipped ${run})`));
-      status.append(el('span', { className: 'sr-spinner' }));
-    } else if (f.failed) {
-      const retry = el('button', { type: 'button', className: 'sr-retry' }, 'Try again');
-      retry.addEventListener('click', () => loadMore());
-      status.append(el('p', {}, cur === 'reels' ? "Couldn't load reels." : "Couldn't load more posts."), retry);
-    } else if (waiting) {
-      status.append(el('p', {}, run ? `Scroll for more (skipped ${run} you've seen)` : 'Scroll for more'));
-    } else if (run >= f.runLimit && cur === 'algo' && hidden) {
-      status.append(el('p', { className: 'sf-strong' }, `No new suggestions in the last ${run} posts.`), el('p', {}, EXPLORE_WHY), caughtUpButtons(f));
-    } else if (run >= f.runLimit && cur === 'algo') {
-      const further = el('button', { type: 'button', className: 'sr-retry' }, 'Look further');
-      further.addEventListener('click', () => {
-        f.runLimit = seenRun(cur) + RUN_LIMIT;
-        syncStatus();
-        fill();
-      });
-      status.append(el('p', { className: 'sf-strong' }, `No suggestions in the last ${run} posts.`), el('p', {}, EXPLORE_WHY),
-        el('div', { className: 'sf-actions-row' }, exploreButton(), further));
-    } else if (run >= f.runLimit) {
-      status.append(el('p', { className: 'sf-strong' }, `You're caught up: the last ${run} posts were ones you've seen.`), caughtUpButtons(f));
-    } else if (f.ended) {
-      if (hidden) {
-        status.append(el('p', { className: 'sf-strong' }, isSearch(cur) ? "You're caught up: you've seen the rest of the results."
-          : inline() ? "You're caught up: you've seen the rest of their posts."
-            // Algo isn't in time order, and asking again from the top brings
-            // the same suggestions: there's no further back, just no more.
-            : cur === 'algo' ? "You're caught up: you've seen the rest of Instagram's suggestions for now."
-              : "You're caught up: that's as far back as this feed goes."), ...(cur === 'algo' ? [el('p', {}, EXPLORE_WHY)] : []), caughtUpButtons(f));
-      }
-      else if (cur === 'algo') {
-        status.append(el('p', {}, "That's all Instagram suggests for now."), el('p', {}, EXPLORE_WHY),
-          el('div', { className: 'sf-actions-row' }, exploreButton()));
-      }
-      else if (!isPost(cur)) status.append(el('p', {}, cur === 'reels' || cur === 'explore' || isSearch(cur) ? "That's all Instagram has for now."
-        : inline() ? "That's all of their posts." : "That's as far back as this feed goes."));
-    }
-    // While Algo skips posts to find a suggestion (loading, between pages,
-    // or waiting for a scroll), Explore has more at once.
-    if (cur === 'algo' && run && run < f.runLimit && !f.ended && !f.failed) {
-      status.append(el('p', {}, EXPLORE_WHY), el('div', { className: 'sf-actions-row' }, exploreButton()));
-    }
+    say(f, run, hidden, waiting);
   }
 
   // Keep a screen and a half of posts below the fold (unless paused after a
@@ -1336,13 +1269,13 @@
   // AUTO_PAGES without the reader moving (seen posts hidden, or Algo skipping
   // followed accounts, leave few posts per page), wait for them to scroll;
   // but till the screen is full there's nothing to scroll: up to FILL_PAGES.
-  const below = () => content.getBoundingClientRect().bottom - viewBox().bottom; // < 0: the screen isn't full
-  const paused = () => autoPages >= FILL_PAGES || (autoPages >= AUTO_PAGES && below() > 0);
+  const below = () => people.below() ?? content.getBoundingClientRect().bottom - viewBox().bottom; // < 0: the screen isn't full
+  const paused = () => autoPages >= FILL_PAGES || (autoPages >= AUTO_PAGES && (below() > 0 || people.on())); // (people.js: no filling)
   function fill() {
     if (!active || !cur) return;
     const f = feed(cur);
     if (f.loading || f.ended || f.failed || f.unavailable || seenRun(cur) >= f.runLimit) return;
-    if (below() >= viewBox().height * 1.5) return;
+    if (below() >= (people.height() ?? viewBox().height) * 1.5) return;
     if (paused()) {
       syncStatus();
       return;
@@ -1350,7 +1283,9 @@
     loadMore(cur, true);
   }
   // The reader moving on lets the feed fetch again.
-  const moved = () => {
+  // One person at a time, it's only going down the column of people.
+  const moved = (e) => {
+    if (people.on() && !(e && e.type !== 'pointerdown' && e.target.closest && e.target.closest('.sf-people'))) return;
     movedAt = performance.now();
     const was = autoPages;
     autoPages = 0;
@@ -1407,6 +1342,7 @@
     set popped(v) {
       popped = v;
     },
+    land: (it) => people.land(it), // (closing on another person's post)
     home, feed, button, content, root, isPost, schedule, save, render, loadMore, toInstagram, syncSeen, visible,
     link, compact, others, richText, slideOf, trackOf, cellAt, fillCells, syncDots, watchTracks, listVideos, stopListVideo, nodeOf,
     previews, stopPreview, unload, toggleLike, syncEverywhere, plainClick,
@@ -1441,6 +1377,7 @@
       if (isGrid()) setColumns(cols() + (e.key === '-' ? -1 : 1));
       return;
     }
+    if (people.key(e)) return take();
     const it = hovered && hovered.isConnected ? itemOf(hovered) : null;
     if (it && (e.key === 'l' || e.key === 'L')) {
       take();
@@ -1683,6 +1620,7 @@
       statusKey = '';
       restore = true;
       newer.hide();
+      people.drop();
       setWatchRoot(inline() ? null : root);
     }
     syncSearch();

@@ -9,6 +9,8 @@
 //   longer land on it.
 // - cardPerStory: in the story viewer, a card per story rather than per
 //   account (C flips it there too).
+// - byPerson: Following and Favourites one person at a time (people.js)
+//   rather than all together, newest first.
 Object.assign(Sinsta, (() => {
   'use strict';
 
@@ -22,7 +24,7 @@ Object.assign(Sinsta, (() => {
     'M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z',
   ];
 
-  let values = { hiddenTabs: [], cardPerStory: false };
+  let values = { hiddenTabs: [], cardPerStory: false, byPerson: false };
   const heard = new Set();
   const tell = () => { for (const fn of heard) fn(values); };
   const take = (got) => {
@@ -107,10 +109,18 @@ Object.assign(Sinsta, (() => {
     });
     const perStory = el('input', { type: 'checkbox', name: 'cardPerStory' });
     perStory.addEventListener('change', () => settings.set('cardPerStory', perStory.checked));
+    const by = ['time', 'person'].map((v) => {
+      const box = el('input', { type: 'radio', name: 'sinsta-by', value: v });
+      box.addEventListener('change', () => box.checked && settings.set('byPerson', v === 'person'));
+      return box;
+    });
     const row = (box, ...text) => el('label', { className: 'sinsta-set-row' }, box, ...text);
     const panel = el('div', { id: 'sinsta-settings', hidden: true, role: 'dialog' },
       el('section', { className: 'sinsta-set-layout' }, el('h3', {}, 'Layout'), slot,
         el('p', { className: 'sinsta-set-note' }, 'Each tab keeps its own number of columns.')),
+      el('h3', {}, 'Following and Favourites'),
+      row(by[0], 'Newest first'),
+      row(by[1], 'One person at a time'),
       el('h3', {}, 'Tabs'),
       el('div', { className: 'sinsta-set-tabs' }, ...tabBoxes.map((b, i) => row(b, tabs[i].label))),
       el('h3', {}, 'Stories'),
@@ -124,6 +134,8 @@ Object.assign(Sinsta, (() => {
       const on = tabBoxes.filter((b) => b.checked);
       for (const b of tabBoxes) b.disabled = on.length === 1 && b.checked;
       perStory.checked = !!v.cardPerStory;
+      by[0].checked = !v.byPerson;
+      by[1].checked = !!v.byPerson;
       for (const g of groups) {
         for (const t of g.children) t.hidden = !tabShown(t.dataset.view);
         g.hidden = ![...g.children].some((t) => !t.hidden);
