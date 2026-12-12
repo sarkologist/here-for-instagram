@@ -27,6 +27,7 @@
         "stories.js",
         "seen.js",
         "feedback.js",
+        "saved.js",
         "content.js",
         "wheel.js",
         "saving.js",

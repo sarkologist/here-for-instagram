@@ -92,6 +92,7 @@
   let shownReels = []; // the stories row as rendered, in order
   const favs = Sinsta.favourites; // see favourites.js
   let favIds = null; // Set of user ids; null until the list is loaded
+  const ensureSavedItem = Sinsta.savedItem(schedule); // Saved in the main menu (saved.js)
   const favNames = favs.names; // favourites' usernames
   let trayAt = 0;
   let trayBusy = false;
@@ -739,18 +740,42 @@
 
   // Instagram's Home links (sidebar item, logo): on a tab of the bar, its top
   // (Instagram's click would scroll its page, or open Algo); elsewhere, the
-  // last tab. Algo is left to Instagram but on the surface.
+  // last tab. Algo is left to Instagram but on the surface. Clicked before
+  // the last tab is read (Instagram's link would open Algo), it opens once it
+  // is (or in 3 s), Algo too, unless the page has moved on by then.
+  let stateRead = false;
+  let homeHeld = null; // a click waiting for it
+  const here = () => nav.here().pathname + nav.here().search;
+  const lastTab = () => [prefs.lastTab, prefs.lastView].find((id) => viewById(id) && shown(id)) || homeView();
+  function openTab(to) {
+    if (to === 'explore' && Sinsta.surface) Sinsta.surface.exploreGrid(); // (on Search, that's all)
+    if (here() !== viewById(to).href) go(viewById(to).href);
+  }
   document.addEventListener('click', (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (!e.target.closest || !e.target.closest('a[href="/"]') || bar.contains(e.target)) return;
     const on = tabView();
-    const to = on || [prefs.lastTab, prefs.lastView].find((id) => viewById(id) && shown(id)) || homeView();
+    if (!on && !stateRead) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (homeHeld) return;
+      const held = homeHeld = {};
+      const at = here();
+      const open = () => {
+        if (homeHeld !== held) return;
+        homeHeld = null;
+        if (here() === at) openTab(lastTab());
+      };
+      Sinsta.home.ready.then(open, open);
+      setTimeout(open, 3000); // (should it never be read: Algo, as before)
+      return;
+    }
+    const to = on || lastTab();
     if (to === 'algo' && !(on && Sinsta.surface && Sinsta.surface.active())) return;
     e.preventDefault();
     e.stopPropagation();
     if (on) return toTop();
-    if (to === 'explore' && Sinsta.surface) Sinsta.surface.exploreGrid(); // (on Search, that's all)
-    if (nav.here().pathname + nav.here().search !== viewById(to).href) go(viewById(to).href);
+    openTab(to);
   }, true);
 
   // The bar's tab the page is on, if any (under the player's or viewer's own
@@ -915,17 +940,6 @@
     queued = true;
     requestAnimationFrame(sweep);
   }
-
-  // ---- Saved in the main menu ---------------------------------------------
-
-  // Instagram tucks Saved under "More". Add it as a top-level item under
-  // Profile, built from a copy of the Profile item so it matches the menu's
-  // look in both its wide and icon-only layouts.
-  const BOOKMARK = ['M19 21l-7-5-7 5V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1z'];
-  let savedItem = null;
-  let savedSig = '';
-  let watchedProfile = null;
-  const profileWatch = new MutationObserver(() => schedule());
 
   // ---- App-only notifications ---------------------------------------------
 
@@ -1661,83 +1675,6 @@
   // The player reuses its name link from post to post as keys move it on.
   document.addEventListener('keydown', () => { if (cardLink) hideCard(); }, true);
 
-  function ensureSavedItem() {
-    const home = document.querySelector('svg[aria-label="Home"]');
-    let item = home && home.closest('a');
-    while (item && item.parentElement && item.parentElement.childElementCount < 6) item = item.parentElement;
-    const menu = item && item.parentElement;
-    if (!menu || menu === document.body) return;
-    const profile = [...menu.children].find((c) => c !== savedItem && c.querySelector('a[href] img'));
-    const link = profile && profile.querySelector('a[href]');
-    const user = link && (link.getAttribute('href').match(/^\/([^/]+)\/$/) || [])[1];
-    if (!user) return;
-    const href = `/${user}/saved/`;
-    // The copy keeps the classes Profile had when it was made, but Instagram
-    // changes them, for instance when the sidebar widens on hover and shows
-    // its labels. So copy again whenever they change.
-    const sig = [...profile.querySelectorAll('*')].map((e) => e.getAttribute('class') || '').join('|');
-    if (watchedProfile !== profile) {
-      profileWatch.disconnect();
-      profileWatch.observe(profile, { attributes: true, attributeFilter: ['class', 'style'], subtree: true });
-      watchedProfile = profile;
-    }
-    if (savedItem && savedItem.isConnected && savedItem.previousElementSibling === profile && savedSig === sig) {
-      savedItem.querySelector('a').setAttribute('aria-current', String(nav.here().pathname === href));
-      syncSavedLabel(profile);
-      return;
-    }
-    savedSig = sig;
-    if (savedItem) savedItem.remove();
-    savedItem = mark(profile.cloneNode(true));
-    savedItem.dataset.sinstaSaved = '';
-    const a = savedItem.querySelector('a[href]');
-    a.setAttribute('href', href);
-    a.setAttribute('aria-label', 'Saved');
-    const img = savedItem.querySelector('img');
-    const svg = icon(BOOKMARK);
-    svg.setAttribute('width', '24');
-    svg.setAttribute('height', '24');
-    svg.setAttribute('aria-label', 'Saved');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2');
-    svg.setAttribute('stroke-linejoin', 'round');
-    svg.style.color = 'rgb(var(--ig-primary-text))';
-    if (img) img.replaceWith(svg);
-    // The avatar's frame has a grey placeholder background; drop it.
-    for (let e = svg.parentElement; e && e !== a; e = e.parentElement) e.style.background = 'none';
-    const walker = document.createTreeWalker(savedItem, NodeFilter.SHOW_TEXT);
-    for (let n; (n = walker.nextNode()); ) if (n.nodeValue.trim() === 'Profile') n.nodeValue = 'Saved';
-    a.addEventListener('click', (e) => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      e.stopPropagation();
-      go(href);
-    });
-    profile.after(savedItem);
-    syncSavedLabel(profile);
-  }
-
-  // Instagram fades the menu's labels in and out (display, opacity and a
-  // slide, as inline styles it animates) when the sidebar widens and
-  // narrows. A copy keeps the styles of the moment it was made, often
-  // mid-fade, so mirror them from Profile's label onto Saved's: the boxes
-  // between the label's text and the first one that also holds the picture.
-  function syncSavedLabel(profile) {
-    const label = [...profile.querySelectorAll('span')].find((n) => n.childElementCount === 0 && n.textContent.trim() === 'Profile');
-    for (let e = label; e && e !== profile && !e.querySelector('img, svg'); e = e.parentElement) {
-      let copy = savedItem;
-      const path = [];
-      for (let n = e; n !== profile; n = n.parentElement) path.unshift([...n.parentElement.children].indexOf(n));
-      for (const i of path) copy = copy && copy.children[i];
-      if (!copy) return;
-      const style = e.getAttribute('style');
-      if (copy.getAttribute('style') === style) continue;
-      if (style === null) copy.removeAttribute('style');
-      else copy.setAttribute('style', style);
-    }
-  }
-
   // Invisible posts must not autoplay.
   document.addEventListener('play', (e) => {
     const video = e.target;
@@ -1769,5 +1706,6 @@
   new MutationObserver(schedule).observe(document, { childList: true, subtree: true });
   window.addEventListener('popstate', schedule);
   Sinsta.home.ready = loadState(); // (feed.js waits for it: Hide seen sizes its first page)
+  Sinsta.home.ready.then(() => { stateRead = true; }, () => { stateRead = true; });
   window.addEventListener('load', () => setTimeout(checkBadge, 2000));
 })();
