@@ -57,7 +57,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - Gentle on Instagram: feed pages load at a scrolling pace, and if Instagram pushes back, the extension stops asking for a while instead of retrying.
 
 **Private**
-Everything is stored in your browser. The extension talks only to Instagram, as Instagram's own website does, and sends nothing to its developer or anyone else. If you want to report a problem or suggest something, the Feedback button opens a form on tally.so in a new tab; it gets only what you enter there.
+Everything is stored in your browser. The extension talks only to Instagram, as Instagram's own website does, and sends nothing to its developer or anyone else. If you want to report a problem or suggest something, Feedback, in the settings, opens a form on tally.so in a new tab; it gets only what you enter there.
 
 Here for Instagram works with Instagram's English interface. It is not affiliated with or endorsed by Instagram or Meta.
 

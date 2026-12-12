@@ -66,6 +66,7 @@ test('The feed loads when scripts can\'t read the csrftoken cookie: the token co
   accounts['111'].requireCsrf = true; // and the stand-in sets no csrftoken cookie
   await page.goto(`${ORIGIN}/?variant=following`);
   assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
+  await page.click('#sinsta-bar .sinsta-gear');
   assert.equal(await page.evaluate(() => document.querySelector('.sf-lay[title^="Grid"]').disabled), false);
 });
 
@@ -75,6 +76,7 @@ test('When Instagram turns the session down, Here asks once, doesn\'t retry, and
   feeds111();
   accounts['111'].blocked = true;
   await page.goto(`${ORIGIN}/?variant=following`);
+  await page.click('#sinsta-bar .sinsta-gear'); // (Grid is in the settings)
   await page.waitForFunction(() => document.querySelector('.sf-lay[title*="turned down"]')?.disabled === true);
   await page.waitForTimeout(3500); // past when the retries would have come
   const FEED = ['40856843000596438', '29639616438977013'];
@@ -126,6 +128,17 @@ test('Algo: only accounts you don\'t follow, no ads', async () => {
 // Clicks Instagram's Home link (the stand-in's sidebar lies under the
 // surface: clicked from the page).
 const clickHome = () => page.evaluate(() => document.querySelector('nav a[href="/"]').click());
+// What the settings hold, as the gear opens them: List / Grid and the
+// column count, and Feedback.
+async function inSettings() {
+  await page.click('#sinsta-bar .sinsta-gear');
+  const got = await page.evaluate(() => ({
+    layout: !!document.querySelector('#sinsta-settings .sf-switch')?.offsetParent,
+    feedback: !!document.querySelector('#sinsta-settings .sinsta-feedback')?.offsetParent,
+  }));
+  await page.keyboard.press('Escape');
+  return got;
+}
 
 test('On a tab of the bar, Instagram\'s Home link scrolls it back to its top and stays', async () => {
   for (const [href, lastView] of [['/', undefined], ['/', 'algo'], ['/?variant=following', 'following'], ['/explore/', 'following']]) {
@@ -217,6 +230,7 @@ test('A feed that fails to load falls back to Instagram\'s page', async () => {
   await page.goto(`${ORIGIN}/?variant=following`);
   // Three tries, a second and then two apart.
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-sinsta-surface') && document.querySelector('main #sinsta-bar'), null, { timeout: 8000 });
+  await page.click('#sinsta-bar .sinsta-gear');
   assert.equal(await page.evaluate(() => document.querySelector('.sf-lay[title^="Grid"], .sf-lay[disabled]') !== null), true);
 });
 
@@ -1634,12 +1648,13 @@ test('Grid: a window made wider sharpens pictures kept from a smaller size, whic
   assert.deepEqual(await settled(cellsShow), BIG);
 });
 
-test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid, then Settings and Feedback', async () => {
+test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then Settings, with List / Grid and Feedback', async () => {
   await open('following', LIST);
   await posts();
   const groups = await page.evaluate(() => [...document.querySelectorAll('#sinsta-bar .sinsta-controls > *')]
     .map((n) => n.matches('.sinsta-tabs') ? [...n.querySelectorAll('.sinsta-tab')].map((t) => t.textContent).join('+') : n.getAttribute('class')));
-  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-slot', 'sinsta-gear', 'sinsta-feedback']);
+  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-gear']);
+  assert.deepEqual(await inSettings(), { layout: true, feedback: true });
   // Algo and Explore, both Instagram's picks, each say why you might go to the other.
   const why = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#sinsta-bar .sinsta-tab')].map((t) => [t.textContent, t.title])));
   assert.match(why.Algo, /mostly recent and from smaller accounts\. They run out; Explore has more/);
@@ -1723,6 +1738,7 @@ test('The tab bar stays on one line, giving up spacing, then labels, as the wind
 test('Space on a focused button scrolls rather than pressing it', async () => {
   await open('following', GRID);
   await settled(() => page.evaluate(() => document.querySelectorAll('.sf-tile').length));
+  await page.click('#sinsta-bar .sinsta-gear'); // (List / Grid and the columns are in the settings)
   await page.focus('.sf-step[title^="More"]');
   await page.keyboard.press(' ');
   await page.waitForTimeout(200);
@@ -2240,9 +2256,9 @@ test('Explore: its grid in the same tiles as Home, without Instagram\'s search b
   const bar = await page.evaluate(() => ({
     tabs: [...document.querySelectorAll('#sinsta-surface .sinsta-tab')].filter((t) => t.offsetParent).length,
     toggle: !!document.querySelector('#sinsta-surface .sinsta-toggle').offsetParent,
-    layout: !!document.querySelector('#sinsta-surface .sf-switch').offsetParent,
   }));
-  assert.deepEqual(bar, { tabs: 5, toggle: true, layout: true });
+  assert.deepEqual(bar, { tabs: 5, toggle: true });
+  assert.equal((await inSettings()).layout, true);
   assert.equal(await page.getAttribute('#sinsta-surface .sinsta-tab[aria-current="page"]', 'data-view'), 'explore');
   // More loads as you scroll (with the wheel: the reader moving), paced.
   await page.mouse.move(640, 450);
@@ -2345,10 +2361,10 @@ test('Profile: its posts in the same tiles, in the page under its header and tab
       covered: document.documentElement.hasAttribute('data-sinsta-surface'),
       tabs: [...surface.querySelectorAll('.sinsta-tab')].filter((n) => n.offsetParent).length,
       toggle: !!surface.querySelector('.sinsta-toggle').offsetParent,
-      layoutControls: !!surface.querySelector('.sf-switch').offsetParent,
     };
   });
-  assert.deepEqual(layout, { inline: 'static', afterTabs: true, header: 'visible', native: 'none', covered: false, tabs: 0, toggle: true, layoutControls: true });
+  assert.deepEqual(layout, { inline: 'static', afterTabs: true, header: 'visible', native: 'none', covered: false, tabs: 0, toggle: true });
+  assert.equal((await inSettings()).layout, true);
   // The page scrolls, and more posts load as it does.
   await page.mouse.move(640, 600);
   for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 800);
@@ -2831,9 +2847,10 @@ test('Search results: the same tiles, in the page under the query, in place of I
     heading: !!document.querySelector('main .head span').offsetParent,
     native: getComputedStyle(document.querySelector('main .results')).display,
     afterNative: document.querySelector('main .results').nextElementSibling === document.querySelector('#sinsta-surface'),
-    bar: !!document.querySelector('#sinsta-surface .sf-controls'),
+    bar: !!document.querySelector('#sinsta-surface #sinsta-bar'),
   }));
   assert.deepEqual(got, { first: true, heading: true, native: 'none', afterNative: true, bar: true });
+  assert.equal((await inSettings()).layout, true);
   // Instagram's own query, with the page's session tokens, one search
   // session for every page of the query.
   assert.equal(searchCalls[0].path, '/api/graphql');
@@ -2938,7 +2955,8 @@ test('Profile Reels: reels in 9:16 tiles in place of Instagram\'s; opening one f
   assert.ok(songLookups.length >= 1 && songLookups.length <= 2, `fetched ${songLookups.length}`);
   // Its own column count.
   await page.keyboard.press('Escape');
-  await page.click('#sinsta-surface .sf-step[title^="More"]');
+  await page.click('#sinsta-surface .sinsta-gear');
+  await page.click('#sinsta-settings .sf-step[title^="More"]');
   const cols = await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-surface') || '{}').cols || {});
   assert.equal(cols['profile-reels'], 5);
   assert.notEqual(cols.profile, 5);

@@ -14,10 +14,14 @@ Home gets a tab bar with three views that never overlap (each post and story app
 
 Opening instagram.com reopens whichever of the first three you were last on.
 
-The gear at the end of the bar opens the settings, kept for every Instagram tab:
+The gear at the end of the bar opens the settings:
 
+- **Layout:** List or Grid, and the number of columns, for the view you're on (see [List and grid](#list-and-grid)).
 - **Tabs:** untick the ones you don't want in the bar; at least one stays. A tab left out still works at its address, but Home's links no longer land on it, and with Algo out, instagram.com opens the first tab left.
 - **A card per story:** in the story viewer (below), a card per story rather than per account; `C` flips it there too.
+- **Feedback** (see [Feedback](#feedback)).
+
+Tabs and card per story are kept for every Instagram tab: a change shows in all of them.
 
 The extension draws these views itself, from the feeds Instagram's own pages load, as a list or a grid (see below). Algo is Instagram's home feed keeping only posts from accounts you don't follow (about half of it); Following and Favourites are Instagram's chronological feeds, with favourites taken out of Following and a stories row added. Ads are left out everywhere.
 
@@ -45,10 +49,10 @@ A profile's Posts tab shows the same list or grid, with the player and Hide seen
 
 ## List and grid
 
-The List / Grid switch in the tab bar (or `G`) applies to all four tabs, Explore, search results and profiles.
+The List / Grid switch in the settings (or `G`) applies to all four tabs, Explore, search results and profiles.
 
 - **List:** one post at a time, as big as fits the window, showing just the photo or video. Scrolling always comes to rest on a whole post; `↓` / `↑` (or `Space`, `Page Down` / `Page Up`) move one post. The first shares its screen with the tab bar and stories, unless the window is too short for both. Beside the post are its author's picture, which goes to their profile, and its buttons: like and comments, each with its count, send, save and a link to the post, which Ctrl/⌘-click or middle-click opens in a new tab. The name and the full caption appear over it while the pointer is on it. On profiles and search results, which sit in Instagram's page, the posts are smaller, one under another, and scroll freely, and the buttons and likes appear over them too, with the name and caption. Videos play silently while on screen. Clicking a post opens it in the player (below); with the pointer on it, `L` likes, `S` saves and `C` opens its comments. On Reels, List is Instagram's own player.
-- **Grid:** tiles in columns, each post uncropped (within Instagram's 4:5 to 1.91:1) and reels 9:16. Hovering a tile shows its caption, name and likes, and plays a video silently. The − / + buttons beside the switch (or the `-` and `+` keys) set 1 to 8 columns, separately for each tab. Tiles never get taller than the window, so few columns leave margins on wide screens. Ctrl/⌘-click a tile to open it in a new tab.
+- **Grid:** tiles in columns, each post uncropped (within Instagram's 4:5 to 1.91:1) and reels 9:16. Hovering a tile shows its caption, name and likes, and plays a video silently. The − / + buttons beside the switch, in the settings (or the `-` and `+` keys), set 1 to 8 columns, separately for each tab. Tiles never get taller than the window, so few columns leave margins on wide screens. Ctrl/⌘-click a tile to open it in a new tab.
 - **Carousels:** in both, a post with several photos or videos has a dot per item along its bottom, always showing. They scroll sideways natively, as on Instagram's own pages: they follow a trackpad's two-finger swipe or a finger (or `Shift` + mouse wheel), carry on with its momentum, past several items if it's quick, and come to rest on one. That works anywhere on the photo, the name and caption over it included. In the grid, moving the pointer across one flips through its items, as with the story viewer's side cards; leaving puts back the one it rested on. The player opens on the one showing.
 - **Player:** clicking a tile, or a post's comments, opens the player, which goes through the tab in order. The caption, in full, and the comments sit beside the post (`C` hides them). `↓` / `↑` (or scrolling, or the arrow buttons) move to the next and previous post; `←` / `→`, swiping sideways, or clicking (the left third goes back, elsewhere on) go through a carousel's photos, as in the story viewer; on anything else the arrow keys move between posts, and a click pauses a video. For videos, `Space` pauses, `M` toggles sound, the slider beside the sound button (or scrolling over it) sets the volume, the seekbar along the bottom seeks, and the speed button (or `<` / `>`) sets the playback speed from 0.5× to 2× (remembered). A photo post with a song plays the part of it its author chose, over and over, while its photos show, with the song's name beside the author's: `M` and the volume slider work as for videos, and `Space` (or a click, on a single photo) pauses it. `L` likes, `S` saves, `Esc` closes and lands the view on the post you stopped at.
 - **Saving:** as on Instagram, saving a post puts it in your saved posts and opens your collections beside the button: pick one to put it in that too, or `+` for a new one (named in a box, `Enter` to make it). A note at the bottom says where it went, with a link there. Resting the pointer on the button opens your collections too, whether the post is saved or not. The collections a post is in are ticked: clicking one takes it out of that collection (it stays saved), clicking another puts it in, and the list stays open to change several. Putting an unsaved post in a collection saves it as well. Clicking the button (or `S`) on a saved post removes it from your saved posts.
@@ -133,7 +137,7 @@ Reels is a tab in the bar, and leaves Instagram's menu. In the grid, more reels 
 
 ## Feedback
 
-The speech bubble at the end of the tab bar opens a short form on [Tally](https://tally.so) in a new tab, with no account needed. The extension sends it nothing: the form has an optional field for the version, which hovering over the speech bubble shows.
+Feedback, at the foot of the settings (the gear at the end of the tab bar), opens a short form on [Tally](https://tally.so) in a new tab, with no account needed. The extension sends it nothing: the form has an optional field for the version, which hovering over the link shows.
 
 ## Install
 

@@ -94,8 +94,33 @@
   opacity: 0.6;
 }
 
-/* Out of room even without Feedback (see fitBar in content.js): the wordmark
+/* Out of room with every label gone (see fitBar in content.js): the wordmark
    goes, so that the gear stays. */
 #sinsta-bar.sinsta-no-mark .sinsta-mark {
+  display: none;
+}
+
+/* The layout controls go only where feed.js draws the view. */
+.sinsta-set-layout:not(:has(.sf-controls)) {
+  display: none;
+}
+
+.sinsta-set-layout .sinsta-slot {
+  padding: 4px 0;
+}
+
+.sinsta-set-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.sinsta-set-foot {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid rgb(var(--ig-separator, 219, 219, 219));
+}
+
+.sinsta-set-layout:has(.sf-stepper[hidden]) .sinsta-set-note {
   display: none;
 }

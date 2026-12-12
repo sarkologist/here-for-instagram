@@ -1,6 +1,8 @@
 // Settings: the gear at the end of the tab bar opens them in a panel over
-// the page. Kept in the extension's storage, shared by every Instagram tab: a
-// change shows in all of them at once.
+// the page, with the layout (feed.js's List / Grid switch and column count,
+// for the view on screen) and the Feedback link. Those below are kept in the
+// extension's storage, shared by every Instagram tab: a change shows in all
+// of them at once.
 //
 // - tabs: which of the bar's tabs show (at least one does). A hidden tab's
 //   address still works; it is only out of the bar, and Home's links no
@@ -75,9 +77,9 @@ Object.assign(Sinsta, (() => {
   const homeView = () => (tabShown('algo') ? 'algo' : order.find(tabShown) || 'algo');
 
   // The gear and its panel, for the bar's groups of tabs (.sinsta-tab, each
-  // with data-view) and view(id): { label }. Tabs unticked leave the bar, and
-  // a group with none left goes.
-  function settingsButton(groups, view) {
+  // with data-view), view(id): { label }, and the slot for the layout
+  // controls. Tabs unticked leave the bar, and a group with none left goes.
+  function settingsButton(groups, view, slot) {
     order = groups.flatMap((g) => [...g.children].map((t) => t.dataset.view));
     const tabs = order.map((id) => ({ id, label: view(id).label }));
     const gear = el('button', { type: 'button', className: 'sinsta-gear', title: 'Settings' }, icon(GEAR));
@@ -96,10 +98,13 @@ Object.assign(Sinsta, (() => {
     perStory.addEventListener('change', () => settings.set('cardPerStory', perStory.checked));
     const row = (box, ...text) => el('label', { className: 'sinsta-set-row' }, box, ...text);
     const panel = el('div', { id: 'sinsta-settings', hidden: true, role: 'dialog' },
+      el('section', { className: 'sinsta-set-layout' }, el('h3', {}, 'Layout'), slot,
+        el('p', { className: 'sinsta-set-note' }, 'Each tab keeps its own number of columns.')),
       el('h3', {}, 'Tabs'),
       el('div', { className: 'sinsta-set-tabs' }, ...tabBoxes.map((b, i) => row(b, tabs[i].label))),
       el('h3', {}, 'Stories'),
-      row(perStory, 'A card per story', el('span', { className: 'sinsta-set-key' }, 'C')));
+      row(perStory, 'A card per story', el('span', { className: 'sinsta-set-key' }, 'C')),
+      el('div', { className: 'sinsta-set-foot' }, Sinsta.feedbackLink));
     panel.setAttribute('aria-label', 'Settings');
 
     settings.onChange((v) => {

@@ -189,10 +189,6 @@ main a[href*="variant=home"] {
   margin-left: 10px;
 }
 
-.sinsta-slot {
-  margin-left: 10px;
-}
-
 .sinsta-controls {
   flex-wrap: nowrap;
   justify-content: center;
@@ -217,8 +213,7 @@ main a[href*="variant=home"] {
   padding: 7px 10px;
 }
 
-#sinsta-bar.sinsta-snug .sinsta-picks,
-#sinsta-bar.sinsta-snug .sinsta-slot {
+#sinsta-bar.sinsta-snug .sinsta-picks {
   margin-left: 4px;
 }
 
@@ -1828,7 +1823,7 @@ html[data-sinsta-surface] {
   animation: sv-spin 0.8s linear infinite;
 }
 
-/* List / Grid and the column count, in the tab bar. */
+/* List / Grid and the column count, in the settings (settings.js). */
 .sinsta-slot,
 .sf-controls {
   display: flex;

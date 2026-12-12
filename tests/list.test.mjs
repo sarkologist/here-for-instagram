@@ -60,7 +60,7 @@ test('List: the scrolling keys move a post each, quick presses adding up', async
   await press('Home');
   assert.deepEqual(await showing(), [0]);
   // With a button focused too.
-  await page.focus('.sf-lay[title^="List"]');
+  await page.focus('#sinsta-bar .sinsta-gear');
   await press(' ');
   assert.deepEqual(await showing(), [1]);
 });
