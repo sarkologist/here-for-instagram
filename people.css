@@ -196,7 +196,6 @@
   max-width: none !important;
   margin: 0 !important;
   overflow: hidden;
-  pointer-events: none;
   background: rgb(var(--ig-primary-background, 255, 255, 255));
 }
 

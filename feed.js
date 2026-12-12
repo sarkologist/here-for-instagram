@@ -1270,7 +1270,7 @@
   // followed accounts, leave few posts per page), wait for them to scroll;
   // but till the screen is full there's nothing to scroll: up to FILL_PAGES.
   const below = () => people.below() ?? content.getBoundingClientRect().bottom - viewBox().bottom; // < 0: the screen isn't full
-  const paused = () => autoPages >= FILL_PAGES || (autoPages >= AUTO_PAGES && below() > 0);
+  const paused = () => autoPages >= FILL_PAGES || (autoPages >= AUTO_PAGES && (below() > 0 || people.on())); // (people.js: no filling)
   function fill() {
     if (!active || !cur) return;
     const f = feed(cur);
@@ -1283,7 +1283,9 @@
     loadMore(cur, true);
   }
   // The reader moving on lets the feed fetch again.
-  const moved = () => {
+  // One person at a time, it's only going down the column of people.
+  const moved = (e) => {
+    if (people.on() && !(e && e.type !== 'pointerdown' && e.target.closest && e.target.closest('.sf-people'))) return;
     movedAt = performance.now();
     const was = autoPages;
     autoPages = 0;

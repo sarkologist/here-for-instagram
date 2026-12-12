@@ -18,6 +18,7 @@ Sinsta.people = (surface) => {
   const whoOf = {}; // view -> the person picked, by username
   let groups = []; // the view's people, newest post first: [{ username, pic, latest, items }]
   let switching = false; // the next redraw is another person's posts (see keep)
+  let lastView = null; // arranged last
 
   const list = el('div', { className: 'sf-people-list' });
   const only = el('h3', { className: 'sf-people-head' }, 'Only stories');
@@ -37,7 +38,7 @@ Sinsta.people = (surface) => {
     const by = surface.on() && VIEWS.has(view) && !!(Sinsta.settings && Sinsta.settings.get('byPerson')) && !feed(view).unavailable;
     show(by);
     if (!by) return null;
-    const swap = switching;
+    let swap = switching;
     switching = false;
     const of = new Map();
     for (const it of visible) {
@@ -47,8 +48,12 @@ Sinsta.people = (surface) => {
     }
     groups = [...of.values()];
     const g = groups.find((x) => x.username === whoOf[view]) || groups[0] || null;
+    // Theirs gone (unfollowed, unfavourited, seen and hidden): the next
+    // one's come in as if picked.
+    if (g && whoOf[view] && g.username !== whoOf[view] && view === lastView) swap = true;
+    lastView = view;
     whoOf[view] = g ? g.username : null;
-    sync();
+    syncNow(); // (now: fill measures the column right after)
     return { shown: groups.flatMap((x) => x.items), draw: g ? g.items : [], head: `by:${whoOf[view]}|`, swap };
   }
 
@@ -59,6 +64,7 @@ Sinsta.people = (surface) => {
     if (by) return;
     drop();
     statusKey = '';
+    lastView = null; // (what's drawn next isn't this view's)
   }
 
   // Their posts not counted as seen yet.
@@ -80,30 +86,31 @@ Sinsta.people = (surface) => {
   function sync() {
     if (queued || !on()) return;
     queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      if (!on()) return;
-      const r = root.querySelector('.sinsta-stories');
-      if (r !== row) {
-        rowWatch.disconnect();
-        if ((row = r)) rowWatch.observe(r, { childList: true, subtree: true, attributes: true });
-      }
-      const reels = stories();
-      const named = new Set(groups.map((g) => g.username));
-      draw(groups.map((g) => ({ username: g.username, pic: g.pic, latest: g.latest, fresh: unseen(g) })), whoOf[cur()],
-        new Map(reels.map((x) => [x.username, x])), reels.filter((x) => !named.has(x.username)));
-    });
+    requestAnimationFrame(syncNow);
+  }
+  function syncNow() {
+    queued = false;
+    if (!on()) return;
+    const r = root.querySelector('.sinsta-stories');
+    if (r !== row) {
+      rowWatch.disconnect();
+      if ((row = r)) rowWatch.observe(r, { childList: true, subtree: true, attributes: true });
+    }
+    const reels = stories();
+    const named = new Set(groups.map((g) => g.username));
+    draw(groups.map((g) => ({ username: g.username, pic: g.pic, latest: g.latest, fresh: unseen(g) })), whoOf[cur()],
+      new Map(reels.map((x) => [x.username, x])), reels.filter((x) => !named.has(x.username)));
   }
 
   // Another person's posts. Moving on counts the grid's tiles wholly on
   // screen as seen: with a person's few posts there's often nothing to
-  // scroll past.
+  // scroll past. (Those showing: held ones, if the last switch isn't in.)
   function pick(username) {
     const view = cur();
     if (!on() || username === whoOf[view] || !groups.some((g) => g.username === username)) return;
     if (surface.isGrid()) {
       const box = viewBox();
-      for (const a of content.querySelectorAll('.sf-tile')) {
+      for (const a of (hold || content).querySelectorAll('.sf-tile')) {
         const r = a.getBoundingClientRect();
         if (r.height && r.top >= box.top - 1 && r.bottom <= box.bottom + 1) surface.markTile(a);
       }
@@ -202,6 +209,8 @@ Sinsta.people = (surface) => {
     hold = el('div', { className: `${content.className} sf-hold` });
     Object.assign(hold.style, { top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${Math.max(0, box.bottom - r.top)}px`, clipPath: `inset(${clip}px 0 0 0)` });
     hold.append(...content.childNodes);
+    // Touched, it goes: what's under it is what's there.
+    hold.addEventListener('pointerdown', drop);
     root.append(hold);
   }
   async function release() {
@@ -280,6 +289,7 @@ Sinsta.people = (surface) => {
     const was = byWas;
     byWas = !!v.byPerson;
     if (was === null || was === byWas) return; // (the first call: as it is)
+    for (const v of VIEWS) feed(v).scroll = 0;
     if (surface.on() && VIEWS.has(cur())) root.scrollTop = 0;
     surface.redraw();
   });
@@ -293,8 +303,14 @@ Sinsta.people = (surface) => {
     status: syncStatus,
     on,
     // How far the column goes below what shows, and its height: it's the
-    // column that wants filling (feed.js's fill); null when it isn't up.
-    below: () => (on() ? node.scrollHeight - node.scrollTop - node.clientHeight : null),
+    // column that wants filling (feed.js's fill, which doesn't fill it past
+    // AUTO_PAGES: more come as it's scrolled); null when it isn't up.
+    // Those with only a story don't count: they can't bring more posts.
+    below() {
+      if (!on()) return null;
+      const end = only.isConnected ? only.previousElementSibling : list.lastElementChild;
+      return (end ? end.getBoundingClientRect().bottom : list.getBoundingClientRect().top) - node.getBoundingClientRect().bottom;
+    },
     height: () => (on() ? node.clientHeight : null),
     // ← / → the one before or after (not over a carousel).
     key(e) {

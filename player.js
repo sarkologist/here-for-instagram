@@ -815,8 +815,14 @@ const SinstaPlayer = (surface) => {
   // The player goes on into posts that load while it's open.
   function grow() {
     if (!surface.cur) return;
-    const f = feed(surface.cur);
-    for (const it of f.items) if (visible(surface.cur, it) && !playing.includes(it)) playing.push(it);
+    // What follows the one showing in the surface comes next, in its order
+    // (one person at a time, a person's older posts come in among theirs);
+    // the rest after, as it was; none goes.
+    const shown = surface.shown;
+    const at = shown.indexOf(playing[pi]);
+    const done = new Set(playing.slice(0, pi + 1));
+    const next = new Set([...(at < 0 ? [] : shown.slice(at + 1)), ...playing.slice(pi + 1), ...shown].filter((it) => !done.has(it)));
+    playing = [...done, ...next];
     syncPlayerArrows();
   }
 

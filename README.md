@@ -76,7 +76,7 @@ With **One person at a time** in the settings, Following and Favourites show one
 - Stories go into the column in place of the stories row: an account with a story has the usual ring round its picture, and clicking the picture plays that account's story alone; clicking the rest of the row shows their posts. Accounts with a story and no post loaded are listed last, under "Only stories"; clicking one plays the story.
 - Moving on to another account in the grid counts its tiles wholly on screen as seen, as a person's few posts often leave nothing to scroll past. In the list, posts count as seen as usual.
 - The player still goes through everyone's posts, account after account; closing it shows the account of the post it was on.
-- More of the feed loads as you scroll the column near its end, at the usual pace, so an account's older posts and further accounts come in as you go.
+- A few pages of the feed load on their own; more as you scroll the column near its end (accounts with only a story aside), or with "More people" at its foot, so an account's older posts and further accounts come in as you go. Picking accounts or scrolling their posts loads nothing.
 
 ## Hide seen
 
