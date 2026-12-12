@@ -9,7 +9,7 @@ Object.assign(Sinsta, (() => {
   const {
     gql, forgetTokens, heldBack, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     go, nav, title, el, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
-    deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, deckModeBox, storyRail,
+    deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, storyRail, settings,
   } = Sinsta;
 
   // The persisted GraphQL queries Instagram's own story viewer uses. If
@@ -192,7 +192,7 @@ Object.assign(Sinsta, (() => {
   // While typing a reply or with a shared card's bubble up, it only leaves
   // those, as a tap on the story does.
   let outsideDown = null;
-  const outside = (t) => !t.closest('.sv-stage, .sv-peek, .sv-viewers, .sv-mode, a, button, input');
+  const outside = (t) => !t.closest('.sv-stage, .sv-peek, .sv-viewers, a, button, input');
   root.addEventListener('pointerdown', (e) => {
     outsideDown = e.button === 0 && outside(e.target) ? { x: e.clientX, y: e.clientY, typing, bubble: bubbleOn, listing } : null;
   });
@@ -240,7 +240,7 @@ Object.assign(Sinsta, (() => {
       m: () => setMuted(!muted),
       l: toggleLike,
       v: () => showListing(!listing),
-      c: () => setPerStory(!perStory, true),
+      c: () => settings.set('cardPerStory', !perStory),
       '<': () => setSpeed(shiftSpeed(speed, -1)),
       '>': () => setSpeed(shiftSpeed(speed, 1)),
     };
@@ -942,15 +942,13 @@ Object.assign(Sinsta, (() => {
     }
   }
 
-  // "A card per story": shown with the checkbox, or C.
+  // "A card per story": a setting (settings.js), which C flips too.
   let perStory = false;
-  const perStoryBox = deckModeBox(setPerStory);
-  view.append(perStoryBox.parentNode);
+  settings.onChange((v) => v.cardPerStory !== perStory && setPerStory(!!v.cardPerStory));
 
-  function setPerStory(on, save) {
-    perStory = perStoryBox.checked = on;
+  function setPerStory(on) {
+    perStory = on;
     root.classList.toggle('sv-per-story', on);
-    if (save) perStoryBox.save(on);
     if (!open) return;
     dropPeek();
     for (const c of peeks.values()) c.remove();

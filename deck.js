@@ -168,21 +168,5 @@ Object.assign(Sinsta, (() => {
     node.classList.remove('sv-snap');
   }
 
-  // The "A card per story" checkbox, in its label (.sv-mode), kept in the
-  // extension's storage: set(on, save) as it loads and as it's ticked.
-  function deckModeBox(set) {
-    const KEY = 'storyCardPerStory';
-    const prefs = typeof browser === 'object' && browser.storage && browser.storage.local;
-    const box = el('input', { type: 'checkbox' });
-    el('label', { className: 'sv-mode', title: 'A card per story (C)' }, box, 'A card per story');
-    box.addEventListener('change', () => {
-      box.blur(); // keys go to the viewer
-      set(box.checked, true);
-    });
-    if (prefs) prefs.get(KEY).then((got) => got[KEY] && set(true, false), () => {});
-    box.save = (on) => prefs && prefs.set({ [KEY]: on });
-    return box;
-  }
-
-  return { deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap, deckModeBox };
+  return { deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap };
 })());

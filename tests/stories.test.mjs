@@ -619,7 +619,7 @@ test('Scrubbing a side card to a story whose picture isn\'t in yet keeps the one
   await page.waitForFunction((s) => !document.querySelector(`${s} canvas`), card);
 });
 
-test('A card per story: the checkbox gives each story a card, and scrolling goes through them, across accounts', async () => {
+test('A card per story: C gives each story a card, and scrolling goes through them, across accounts', async () => {
   await freshContext();
   await logIn('111');
   const dan = reel('6', 'dan', { ago: 600 });
@@ -642,7 +642,7 @@ test('A card per story: the checkbox gives each story a card, and scrolling goes
       .map(([, src]) => src.match(/(\d+)\.jpg/)?.[1]);
   }), 3000);
   assert.equal((await right())[0], '2001'); // a card per account
-  await page.click('#sinsta-viewer .sv-mode input');
+  await page.keyboard.press('c');
   assert.deepEqual((await right()).slice(0, 3), ['6002', '6003', '2001']);
   // Above the stage, in place of its bars, the rail: a bar per account, a
   // stretch per story, its middle over the stage's; the label of the account
@@ -689,7 +689,7 @@ test('A card per story: the checkbox gives each story a card, and scrolling goes
   await page.waitForFunction(() => location.pathname === '/stories/dan/6003/');
   assert.equal((await right())[0], '2001');
   await page.keyboard.press('c');
-  assert.equal(await page.evaluate(() => document.querySelector('#sinsta-viewer .sv-mode input').checked), false);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-settings')).cardPerStory), false);
   assert.equal((await right())[0], '2001');
   assert.equal((await rail()).bars, true);
 });
@@ -701,9 +701,13 @@ test('A card per story: the accounts either side of the one on stage keep their 
   accounts['111'].tray = long.map((name, i) => reel(String(i + 2), name, { ago: 600 + i * 100 }));
   accounts['111'].favourites = [];
   assert.deepEqual(await row('following'), long);
+  // Set in the settings, from the tab bar's gear.
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.click('#sinsta-settings input[name="cardPerStory"]');
+  await page.keyboard.press('Escape');
   await page.click('.sinsta-story');
   await page.waitForFunction(() => location.pathname === '/stories/bartholomew_the_wanderer_of_long_names/2001/');
-  await page.click('#sinsta-viewer .sv-mode input');
+  await page.waitForSelector('#sinsta-viewer.sv-per-story');
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => location.pathname === '/stories/cy/3001/' && !document.querySelector('#sinsta-viewer.sv-scrolling'));
   // Each account's label: shown, with its name or its picture only, inside the

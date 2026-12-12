@@ -1,28 +1,3 @@
-/* The story viewer's deck: the cards beside the stage (deck.js), and the
-   switch between a card per account and a card per story. */
-
-.sv-mode {
-  position: absolute;
-  z-index: 101;
-  top: 16px;
-  left: 16px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  opacity: 0.7;
-  cursor: pointer;
-}
-
-.sv-mode:hover {
-  opacity: 1;
-}
-
-.sv-mode input {
-  margin: 0;
-  cursor: pointer;
-}
-
 /* The cards beside the story viewer's stage, placed by deck.js and stories.js.
    When the carousel turns, the stage flies in from a card's place (see
    beginTurn), so it moves and dims exactly like the cards. */
