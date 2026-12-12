@@ -742,9 +742,9 @@
   // (Instagram's click would scroll its page, or open Algo); elsewhere, the
   // last tab. Algo is left to Instagram but on the surface. Clicked before
   // the last tab is read (Instagram's link would open Algo), it opens once it
-  // is, Algo too, unless the page has moved on by then.
+  // is (or in 3 s), Algo too, unless the page has moved on by then.
   let stateRead = false;
-  let homeHeld = false;
+  let homeHeld = null; // a click waiting for it
   const here = () => nav.here().pathname + nav.here().search;
   const lastTab = () => [prefs.lastTab, prefs.lastView].find((id) => viewById(id) && shown(id)) || homeView();
   function openTab(to) {
@@ -759,13 +759,15 @@
       e.preventDefault();
       e.stopPropagation();
       if (homeHeld) return;
-      homeHeld = true;
+      const held = homeHeld = {};
       const at = here();
       const open = () => {
-        homeHeld = false;
+        if (homeHeld !== held) return;
+        homeHeld = null;
         if (here() === at) openTab(lastTab());
       };
       Sinsta.home.ready.then(open, open);
+      setTimeout(open, 3000); // (should it never be read: Algo, as before)
       return;
     }
     const to = on || lastTab();

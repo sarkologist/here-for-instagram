@@ -221,11 +221,9 @@ test('Instagram\'s Home link clicked before the last tab is read opens it once i
     assert.equal(await page.evaluate(() => location.pathname + location.search), path, label);
     await page.evaluate(() => window.__release());
     await page.waitForFunction((h) => location.pathname + location.search === h, to, { timeout: 3000 });
-    if (lastTab === 'explore') {
-      await page.waitForSelector('#sinsta-surface .sf-tile[href*="/p/Ex0/"]', { timeout: 5000 });
-      assert.equal(await page.evaluate(() => window.stillHere), true, label);
-      if (search) assert.equal(await page.evaluate(() => history.length), entries, label);
-    }
+    if (lastTab === 'explore') await page.waitForSelector('#sinsta-surface .sf-tile[href*="/p/Ex0/"]', { timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.stillHere), true, label);
+    if (search) assert.equal(await page.evaluate(() => history.length), entries, label);
   }
 });
 
