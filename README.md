@@ -14,6 +14,11 @@ Home gets a tab bar with three views that never overlap (each post and story app
 
 Opening instagram.com reopens whichever of the first three you were last on.
 
+The gear at the end of the bar opens the settings, kept for every Instagram tab:
+
+- **Tabs:** untick the ones you don't want in the bar; at least one stays. A tab left out still works at its address, but Home's links no longer land on it, and with Algo out, instagram.com opens the first tab left.
+- **A card per story:** in the story viewer (below), a card per story rather than per account; `C` flips it there too.
+
 The extension draws these views itself, from the feeds Instagram's own pages load, as a list or a grid (see below). Algo is Instagram's home feed keeping only posts from accounts you don't follow (about half of it); Following and Favourites are Instagram's chronological feeds, with favourites taken out of Following and a stories row added. Ads are left out everywhere.
 
 If a feed can't be loaded, that view shows Instagram's own page instead, filtered the same way (by its "Suggested for you" and "Sponsored" labels).
@@ -90,6 +95,7 @@ Unwatched stories come first, then fully watched ones with a grey ring, each gro
 | Click left third / `←` | previous story |
 | `Shift` + `→` / `←` | next / previous account |
 | Swipe sideways (trackpad), or scroll (mouse wheel) | turn the carousel of accounts |
+| `C` | a card per story, or per account |
 | Hold, or `Space` | pause a video |
 | `M` | sound on/off |
 | Speed button, or `<` / `>` | playback speed of a video (0.5× to 2×) |
@@ -98,7 +104,9 @@ Unwatched stories come first, then fully watched ones with a grey ring, each gro
 
 A video story has a seekbar above the reply box, with its time; dragging or clicking it seeks. The speed stays as set until the page reloads.
 
-Scrolling only moves between accounts; clicks move between an account's stories. The carousel turns as you swipe, with the trackpad's momentum, and comes to rest on an account; a mouse wheel turns it smoothly and settles on the nearest account when you stop.
+Scrolling only moves between accounts; clicks move between an account's stories. The carousel turns as you swipe, with the trackpad's momentum, and comes to rest on an account; a mouse wheel turns it smoothly and settles on the nearest account when you stop. Scrolling up and down turns it too, for mice and trackballs that scroll smoothly.
+
+With **a card per story** (in the settings, or `C`), every story has its own card, and scrolling goes through them one story at a time, on across accounts, with a little more space where the account changes. Each side card shows its account's picture; the dots, only on an account's card nearest the stage. In place of the progress bars, a rail above the stage has a bar per account and a stretch per story, sliding under a fixed tick as you go, white for what's behind and for how much of the current story has played, with each account's picture and name over its part. The accounts either side of the current one always keep theirs.
 
 Stickers work as on Instagram: @mentions, hashtags and locations open their page, and links open in a new tab (the story pauses while the pointer is over one). Tapping the middle of a shared post, reel or story shows Instagram's bubble ("View reel", or the original poster's name), which opens it; the next tap elsewhere dismisses it. The same links sit under the account name ("View post" or "View reel", and "from @…"), beside the title of any song.
 

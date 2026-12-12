@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, besideColumn, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard, feedbackLink } = Sinsta;
+  const { api, go, besideColumn, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard, feedbackLink, settingsButton, tabShown: shown, homeView } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -232,17 +232,17 @@
         data[REELS_KEY] = JSON.parse(localStorage.getItem(REELS_KEY) || '{}');
       }
     } catch (_) {}
-    seen = await Sinsta.seenStore.load();
+    [seen] = await Promise.all([Sinsta.seenStore.load(), Sinsta.settings.ready]);
     prefs = { ...prefs, ...(data[PREFS_KEY] || {}) };
     seenReels = data[REELS_KEY] || {};
     try {
       if (storage) storage.remove(OLD_REELS_KEY);
       else localStorage.removeItem(OLD_REELS_KEY);
     } catch (_) {}
-    // Opening instagram.com lands on Algo; reopen the last view instead.
-    const last = HOME_VIEWS.has(prefs.lastView) && viewById(prefs.lastView);
-    if (location.pathname === '/' && !location.search && last && last.id !== 'algo') {
-      location.replace(last.href);
+    // Opening instagram.com lands on Algo; reopen the last view (or homeView) instead.
+    const last = HOME_VIEWS.has(prefs.lastView) && shown(prefs.lastView) ? prefs.lastView : homeView();
+    if (location.pathname === '/' && !location.search && last !== 'algo') {
+      location.replace(viewById(last).href);
       return;
     }
     buildSeenCss();
@@ -662,13 +662,13 @@
     return svg;
   }
   const stories = el('div', { className: 'sinsta-stories', hidden: true });
-  const controls = el('div', { className: 'sinsta-controls' }, wordmark(), tabs, seenToggle, picks, slot, feedbackLink);
+  const controls = el('div', { className: 'sinsta-controls' }, wordmark(), tabs, seenToggle, picks, slot, settingsButton([tabs, picks], viewById), feedbackLink);
   const bar = el('div', { id: 'sinsta-bar' }, controls, stories);
 
   // The controls stay on one line. Where they don't fit, they give up room
   // a step at a time: tighter spacing, then the labels of the tabs you're
-  // not on, then every label (tooltips keep the names), then Feedback.
-  const FIT_STEPS = ['sinsta-snug', 'sinsta-icons', 'sinsta-bare', 'sinsta-no-feedback'];
+  // not on, then every label (tooltips keep the names), then Feedback, then the wordmark.
+  const FIT_STEPS = ['sinsta-snug', 'sinsta-icons', 'sinsta-bare', 'sinsta-no-feedback', 'sinsta-no-mark'];
   function fitBar() {
     if (!bar.isConnected) return;
     bar.classList.remove(...FIT_STEPS);
@@ -744,7 +744,7 @@
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (!e.target.closest || !e.target.closest('a[href="/"]') || bar.contains(e.target)) return;
     const on = tabView();
-    const to = on || [prefs.lastTab, prefs.lastView].find(viewById) || 'algo';
+    const to = on || [prefs.lastTab, prefs.lastView].find((id) => viewById(id) && shown(id)) || homeView();
     if (to === 'algo' && !(on && Sinsta.surface && Sinsta.surface.active())) return;
     e.preventDefault();
     e.stopPropagation();

@@ -1634,12 +1634,12 @@ test('Grid: a window made wider sharpens pictures kept from a smaller size, whic
   assert.deepEqual(await settled(cellsShow), BIG);
 });
 
-test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid, then Feedback', async () => {
+test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then List / Grid, then Settings and Feedback', async () => {
   await open('following', LIST);
   await posts();
   const groups = await page.evaluate(() => [...document.querySelectorAll('#sinsta-bar .sinsta-controls > *')]
     .map((n) => n.matches('.sinsta-tabs') ? [...n.querySelectorAll('.sinsta-tab')].map((t) => t.textContent).join('+') : n.getAttribute('class')));
-  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-slot', 'sinsta-feedback']);
+  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-slot', 'sinsta-gear', 'sinsta-feedback']);
   // Algo and Explore, both Instagram's picks, each say why you might go to the other.
   const why = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#sinsta-bar .sinsta-tab')].map((t) => [t.textContent, t.title])));
   assert.match(why.Algo, /mostly recent and from smaller accounts\. They run out; Explore has more/);
@@ -1652,6 +1652,42 @@ test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then 
   // G switches to the grid.
   await page.keyboard.press('g');
   await page.waitForSelector('#sinsta-surface .sf-tile');
+});
+
+test('Settings: the gear opens them; tabs unticked there leave the bar, in every tab, and one always stays', async () => {
+  await open('following', LIST);
+  await posts();
+  const bar = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-bar .sinsta-tabs:not([hidden])')]
+    .map((g) => [...g.querySelectorAll('.sinsta-tab:not([hidden])')].map((t) => t.textContent).join('+')));
+  const boxes = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-settings .sinsta-set-tabs label')]
+    .map((l) => `${l.textContent}:${l.querySelector('input').checked ? 'on' : 'off'}${l.querySelector('input').disabled ? ' (stays)' : ''}`));
+  const panelShows = () => page.evaluate(() => !!document.querySelector('#sinsta-settings')?.getClientRects().length);
+  assert.equal(await panelShows(), false);
+  await page.click('#sinsta-bar .sinsta-gear');
+  assert.equal(await panelShows(), true);
+  assert.deepEqual(await boxes(), ['Following:on', 'Favourites:on', 'Algo:on', 'Explore:on', 'Reels:on']);
+  // Another Instagram tab hears of each change.
+  const other = await newTab();
+  await other.goto(`${ORIGIN}/?variant=following`);
+  await other.waitForSelector('#sinsta-bar .sinsta-tab');
+  for (const name of ['Algo', 'Reels']) await page.click(`#sinsta-settings label:has-text("${name}") input`);
+  assert.deepEqual(await bar(), ['Following+Favourites', 'Explore']);
+  await other.waitForFunction(() => document.querySelectorAll('#sinsta-bar .sinsta-tab:not([hidden])').length === 3);
+  await other.close();
+  for (const name of ['Following', 'Explore']) await page.click(`#sinsta-settings label:has-text("${name}") input`);
+  assert.deepEqual(await bar(), ['Favourites']);
+  assert.deepEqual(await boxes(), ['Following:off', 'Favourites:on (stays)', 'Algo:off', 'Explore:off', 'Reels:off']);
+  // Escape closes the panel, as does a click beside it.
+  await page.keyboard.press('Escape');
+  assert.equal(await panelShows(), false);
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.mouse.click(5, 450);
+  assert.equal(await panelShows(), false);
+  // instagram.com, with Algo out of the bar and no view last time: its first tab.
+  await page.evaluate(() => localStorage.setItem('sinsta-prefs', JSON.stringify({ hideSeen: true })));
+  await page.goto(`${ORIGIN}/`);
+  await page.waitForFunction(() => location.search === '?variant=favorites');
+  assert.deepEqual(await bar(), ['Favourites']);
 });
 
 test('The tab bar stays on one line, giving up spacing, then labels, as the window narrows', async () => {

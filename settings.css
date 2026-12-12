@@ -1,0 +1,101 @@
+/* The settings gear at the end of the tab bar, and its panel (settings.js). */
+
+/* Tabs left out of the bar there. */
+.sinsta-tab[hidden],
+.sinsta-tabs[hidden] {
+  display: none;
+}
+
+.sinsta-gear {
+  display: flex;
+  margin: 0;
+  padding: 7px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.sinsta-gear:hover,
+.sinsta-gear:focus-visible,
+.sinsta-gear[aria-expanded="true"] {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.sinsta-gear svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+#sinsta-settings {
+  position: fixed;
+  z-index: 2147483000;
+  inset: auto;
+  box-sizing: border-box;
+  width: 260px;
+  margin: 0;
+  padding: 6px 14px 12px;
+  border: 1px solid rgb(var(--ig-separator, 219, 219, 219));
+  border-radius: 12px;
+  background: rgb(var(--ig-elevated-background, var(--ig-primary-background, 255, 255, 255)));
+  color: rgb(var(--ig-primary-text, 0, 0, 0));
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+  font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+#sinsta-settings[hidden] {
+  display: none;
+}
+
+#sinsta-settings h3 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+.sinsta-set-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.sinsta-set-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.sinsta-set-row input {
+  margin: 0;
+  cursor: pointer;
+}
+
+.sinsta-set-row input:disabled {
+  cursor: default;
+}
+
+.sinsta-set-key {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 4px;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+/* Out of room even without Feedback (see fitBar in content.js): the wordmark
+   goes, so that the gear stays. */
+#sinsta-bar.sinsta-no-mark .sinsta-mark {
+  display: none;
+}

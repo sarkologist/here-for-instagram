@@ -1,0 +1,152 @@
+// Settings: the gear at the end of the tab bar opens them in a panel over
+// the page. Kept in the extension's storage, shared by every Instagram tab: a
+// change shows in all of them at once.
+//
+// - tabs: which of the bar's tabs show (at least one does). A hidden tab's
+//   address still works; it is only out of the bar, and Home's links no
+//   longer land on it.
+// - cardPerStory: in the story viewer, a card per story rather than per
+//   account (C flips it there too).
+Object.assign(Sinsta, (() => {
+  'use strict';
+
+  const { el, icon, onTop } = Sinsta;
+  const KEY = 'sinsta-settings';
+  const OLD_PER_STORY = 'storyCardPerStory'; // before there were settings
+  const ext = typeof browser === 'object' && browser.storage && browser.storage.local;
+  const GEAR = [
+    'M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
+    'M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z',
+  ];
+
+  let values = { hiddenTabs: [], cardPerStory: false };
+  const heard = new Set();
+  const tell = () => { for (const fn of heard) fn(values); };
+  const take = (got) => {
+    values = { ...values, ...(got || {}) };
+    tell();
+  };
+
+  const ready = (async () => {
+    try {
+      if (ext) {
+        const got = await ext.get([KEY, OLD_PER_STORY]);
+        if (got[OLD_PER_STORY] !== undefined && !got[KEY]) {
+          got[KEY] = { cardPerStory: !!got[OLD_PER_STORY] };
+          ext.set({ [KEY]: got[KEY] });
+        }
+        if (got[OLD_PER_STORY] !== undefined) ext.remove(OLD_PER_STORY);
+        take(got[KEY]);
+        ext.onChanged.addListener((changes, area) => {
+          if (area === 'local' && changes[KEY]) take(changes[KEY].newValue);
+        });
+      } else {
+        take(JSON.parse(localStorage.getItem(KEY) || 'null'));
+        window.addEventListener('storage', (e) => {
+          if (e.storageArea === localStorage && e.key === KEY) take(JSON.parse(e.newValue || 'null'));
+        });
+      }
+    } catch (_) {}
+  })();
+
+  const settings = {
+    get: (k) => values[k],
+    // fn(values), now and on every change, from this tab or another.
+    onChange(fn) {
+      heard.add(fn);
+      fn(values);
+    },
+    set(k, v) {
+      values = { ...values, [k]: v };
+      try {
+        if (ext) ext.set({ [KEY]: values });
+        else localStorage.setItem(KEY, JSON.stringify(values));
+      } catch (_) {}
+      tell();
+    },
+    ready,
+  };
+
+  // The tab bar's tabs, in its order, once settingsButton has them.
+  let order = [];
+  const tabShown = (id) => !values.hiddenTabs.includes(id);
+  // Where Home lands with no last view: Algo, or with it out of the bar, the
+  // first tab left.
+  const homeView = () => (tabShown('algo') ? 'algo' : order.find(tabShown) || 'algo');
+
+  // The gear and its panel, for the bar's groups of tabs (.sinsta-tab, each
+  // with data-view) and view(id): { label }. Tabs unticked leave the bar, and
+  // a group with none left goes.
+  function settingsButton(groups, view) {
+    order = groups.flatMap((g) => [...g.children].map((t) => t.dataset.view));
+    const tabs = order.map((id) => ({ id, label: view(id).label }));
+    const gear = el('button', { type: 'button', className: 'sinsta-gear', title: 'Settings' }, icon(GEAR));
+    gear.setAttribute('aria-label', 'Settings');
+    gear.setAttribute('aria-expanded', 'false');
+    const tabBoxes = tabs.map((t) => {
+      const box = el('input', { type: 'checkbox' });
+      box.dataset.view = t.id;
+      box.addEventListener('change', () => {
+        const hidden = tabBoxes.filter((b) => !b.checked).map((b) => b.dataset.view);
+        settings.set('hiddenTabs', hidden);
+      });
+      return box;
+    });
+    const perStory = el('input', { type: 'checkbox', name: 'cardPerStory' });
+    perStory.addEventListener('change', () => settings.set('cardPerStory', perStory.checked));
+    const row = (box, ...text) => el('label', { className: 'sinsta-set-row' }, box, ...text);
+    const panel = el('div', { id: 'sinsta-settings', hidden: true, role: 'dialog' },
+      el('h3', {}, 'Tabs'),
+      el('div', { className: 'sinsta-set-tabs' }, ...tabBoxes.map((b, i) => row(b, tabs[i].label))),
+      el('h3', {}, 'Stories'),
+      row(perStory, 'A card per story', el('span', { className: 'sinsta-set-key' }, 'C')));
+    panel.setAttribute('aria-label', 'Settings');
+
+    settings.onChange((v) => {
+      for (const b of tabBoxes) b.checked = !v.hiddenTabs.includes(b.dataset.view);
+      // The last tab showing stays.
+      const on = tabBoxes.filter((b) => b.checked);
+      for (const b of tabBoxes) b.disabled = on.length === 1 && b.checked;
+      perStory.checked = !!v.cardPerStory;
+      for (const g of groups) {
+        for (const t of g.children) t.hidden = !tabShown(t.dataset.view);
+        g.hidden = ![...g.children].some((t) => !t.hidden);
+      }
+    });
+
+    // Under the gear, its right edge in line with the gear's, kept on screen.
+    function place() {
+      const r = gear.getBoundingClientRect();
+      panel.style.top = `${Math.round(r.bottom + 8)}px`;
+      panel.style.left = `${Math.max(8, Math.round(r.right - panel.offsetWidth))}px`;
+    }
+    function show(on) {
+      if (on === !panel.hidden) return;
+      panel.hidden = !on;
+      gear.setAttribute('aria-expanded', String(on));
+      if (on) {
+        onTop(panel); // over Instagram's page and ours
+        place();
+      } else if (panel.matches(':popover-open')) panel.hidePopover();
+    }
+    gear.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      show(panel.hidden);
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!panel.hidden && !panel.contains(e.target) && !gear.contains(e.target)) show(false);
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || panel.hidden) return;
+      e.stopPropagation();
+      show(false);
+      gear.focus();
+    }, true);
+    window.addEventListener('resize', () => !panel.hidden && place());
+    window.addEventListener('scroll', () => show(false), { passive: true });
+    return gear;
+  }
+
+  return { settings, settingsButton, tabShown, homeView };
+})());

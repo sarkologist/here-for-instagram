@@ -26,6 +26,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - **Algo:** Instagram's suggestions, kept apart, for when you want them.
 - **Explore** sits beside Algo: older, popular posts where Algo has recent ones from smaller accounts, and it keeps going where Algo runs out.
 - Opening Instagram returns to the view you were last on. Ads are hidden everywhere.
+- Don't want a tab? Untick it in the settings (the gear in the tab bar).
 
 **Caught up means caught up**
 - "Hide seen" (on by default) removes posts you saw on an earlier visit, in all three views, Explore, search results and profiles.
@@ -43,6 +44,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - Start on an unwatched account and the viewer stops after the last unwatched story, instead of rolling on into ones you've already seen.
 - Nothing moves on by itself: a photo stays until you click on, and a video loops.
 - The accounts before and after the current one fan out on either side. Swipe or scroll to turn through them; hover one to flip through its stories.
+- Or give every story its own card (in the settings, or press C), and scroll story by story across accounts, with a rail above showing where you are.
 - On your own story, a pill counts viewers, likes and replies; click it to see who.
 - Replying, reacting, liking and sending all still work.
 
