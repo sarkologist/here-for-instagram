@@ -1747,6 +1747,15 @@ test('Space on a focused button in the bar scrolls rather than pressing it; in t
   await page.keyboard.press(' ');
   await page.waitForTimeout(200);
   assert.equal(await page.textContent('#sinsta-settings .sf-count'), '4');
+  // In the list too, where Space would move a post.
+  const pressed = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-settings .sf-lay')].map((b) => b.getAttribute('aria-pressed')));
+  await page.focus('#sinsta-settings .sf-lay[title^="List"]');
+  await page.keyboard.press(' ');
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-list .sf-post'));
+  await page.focus('#sinsta-settings .sf-lay[title^="Grid"]');
+  await page.keyboard.press(' ');
+  await page.waitForTimeout(200);
+  assert.deepEqual(await pressed(), ['false', 'true']);
 });
 
 test('Caught up at the end of the feed: no going back to its start', async () => {

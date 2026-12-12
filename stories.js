@@ -9,7 +9,7 @@ Object.assign(Sinsta, (() => {
   const {
     gql, forgetTokens, heldBack, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     go, nav, title, el, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
-    deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, storyRail, settings, stickersOf, stickerPlaceholder: placeholder,
+    deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, deckSpare, storyRail, settings, stickersOf, stickerPlaceholder: placeholder,
   } = Sinsta;
 
   // The persisted GraphQL queries Instagram's own story viewer uses. If
@@ -837,22 +837,7 @@ Object.assign(Sinsta, (() => {
     const starting = []; // new cards, and where they go once started out
     const hand = handAt();
     if (perStory) rail.move(p, scrolling ? 0.5 : played);
-    // A card whose stop has gone (its account's stories came in since it had
-    // one card, or C switched): it becomes that of a stop of its account
-    // that has none, nearest the stage first, showing what it did until that
-    // stop's picture is in (no flash of empty). Any left over go.
-    const keys = new Set(track.map(keyOf));
-    const spare = new Map(); // account id -> cards
-    for (const [key, card] of peeks) {
-      if (keys.has(key)) continue;
-      peeks.delete(key);
-      spare.set(card.reel.id, [...(spare.get(card.reel.id) || []), card]);
-    }
-    const reuse = new Map(); // key -> card
-    for (const [id, cards] of spare) {
-      const free = track.filter((st) => list[st.k].id === id && !peeks.has(keyOf(st))).sort((a, b) => Math.abs(a.pos - pos) - Math.abs(b.pos - pos));
-      cards.forEach((card, x) => (free[x] ? reuse.set(keyOf(free[x]), card) : card.remove()));
-    }
+    const reuse = deckSpare(peeks, track, keyOf, (st) => list[st.k].id, (st) => st.pos - pos); // no flash of empty
     for (let i = Math.max(0, c - n - 2); i <= Math.min(track.length - 1, c + n + 2); i++) {
       const stop = track[i];
       const reel = list[stop.k];
@@ -865,6 +850,7 @@ Object.assign(Sinsta, (() => {
       if (!card && reuse.has(key)) {
         card = reuse.get(key);
         reuse.delete(key);
+        if (peekId === card.key) peekId = key;
         Object.assign(card, { j: stop.j, key });
         peeks.set(key, card);
       }
@@ -875,6 +861,7 @@ Object.assign(Sinsta, (() => {
         view.insertBefore(card, stage);
       }
       fillPeek(card, reel, stop.k - ri, stop.j);
+      card.off = off; // (see deckSpare)
       const near = track[i - Math.sign(off)]; // toward the stage
       card.classList.toggle('sv-peek-edge', !!off && (!near || near.k !== stop.k));
       const { transform, dim } = deckPlace(slots, off, { push: hand(i), moving: scrolling, unit });

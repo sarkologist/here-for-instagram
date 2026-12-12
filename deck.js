@@ -161,6 +161,34 @@ Object.assign(Sinsta, (() => {
     }
   }
 
+  // Cards (key -> card) whose stop has gone from the track (an account's
+  // stories came in since it had one card, or the deck switched between a
+  // card per account and per story) are reused, so as not to flash empty:
+  // each becomes that of a stop of its account with none, nearest the stage
+  // first, taking the card whose place (`off` from the stage, as off(stop)
+  // gives a stop's) was nearest; it shows what it did until the stop's
+  // picture is in. Any left over go. Returns the stops' keys -> cards.
+  function deckSpare(cards, track, keyOf, idOf, off) {
+    const keys = new Set(track.map(keyOf));
+    const spare = new Map(); // account id -> cards
+    for (const [key, card] of cards) {
+      if (keys.has(key)) continue;
+      cards.delete(key);
+      spare.set(card.reel.id, [...(spare.get(card.reel.id) || []), card]);
+    }
+    const reuse = new Map();
+    for (const [id, left] of spare) {
+      const free = track.filter((st) => idOf(st) === id && !cards.has(keyOf(st))).sort((a, b) => Math.abs(off(a)) - Math.abs(off(b)));
+      for (const st of free) {
+        if (!left.length) break;
+        left.sort((a, b) => Math.abs(a.off - off(st)) - Math.abs(b.off - off(st)));
+        reuse.set(keyOf(st), left.shift());
+      }
+      for (const card of left) card.remove();
+    }
+    return reuse;
+  }
+
   // Apply styles at once, without transitions.
   function deckSnap(node, apply) {
     node.classList.add('sv-snap');
@@ -169,5 +197,5 @@ Object.assign(Sinsta, (() => {
     node.classList.remove('sv-snap');
   }
 
-  return { deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap };
+  return { deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap, deckSpare };
 })());
