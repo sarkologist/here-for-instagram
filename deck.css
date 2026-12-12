@@ -1,0 +1,192 @@
+/* The story viewer's deck: the cards beside the stage (deck.js), and the
+   switch between a card per account and a card per story. */
+
+.sv-mode {
+  position: absolute;
+  z-index: 101;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.sv-mode:hover {
+  opacity: 1;
+}
+
+.sv-mode input {
+  margin: 0;
+  cursor: pointer;
+}
+
+/* The cards beside the story viewer's stage, placed by deck.js and stories.js.
+   When the carousel turns, the stage flies in from a card's place (see
+   beginTurn), so it moves and dims exactly like the cards. */
+
+.sv-peek {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.4s;
+}
+
+.sv-peek.sv-peek-off {
+  pointer-events: none;
+}
+
+/* Put in place at once, without transitions. */
+.sv-snap,
+.sv-snap * {
+  transition: none !important;
+}
+
+/* Cards have no background of their own, and only the picture is clipped
+   to the rounded corners: a background under the picture, or a clip around
+   the dim, makes Firefox draw a tilted card again whole whenever its dim
+   changes, which is every frame while the carousel turns (with 20-odd
+   cards, frames run late). Only while its picture loads does a card need
+   one, so the cards behind don't show through. */
+.sv-peek-wait {
+  background: #000;
+}
+
+.sv-peek-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.sv-peek-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Stories not loaded yet: the profile picture, blurred to fill the card. */
+.sv-peek-pic .sv-peek-img {
+  filter: blur(24px) brightness(0.7);
+  transform: scale(1.2);
+}
+
+.sv-peek-dim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #000;
+  opacity: var(--dim, 0.3);
+  transition: opacity 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.sv-peek:not(.sv-peek-centre):hover .sv-peek-dim {
+  opacity: 0.1;
+}
+
+.sv-peek-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 15px;
+}
+
+/* Hidden on the card under the stage, at once (the stage is see-through
+   until its story loads), and fading back in as the account you leave slides
+   aside. While scrolling, every card shows it. */
+.sv-peek-label {
+  transition: opacity 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.sv-peek-centre .sv-peek-label {
+  opacity: 0;
+  transition: none;
+}
+
+/* Peeking at a card (see handAt in stories.js): the deck fans open a little
+   quicker than it turns, and only the card's outer part shows, so its label
+   moves there. */
+.sv-hand .sv-peek {
+  transition-duration: 0.25s;
+}
+
+.sv-peek-open-r .sv-peek-label,
+.sv-peek-open-l .sv-peek-label {
+  box-sizing: border-box;
+  width: var(--open, 100%);
+}
+
+.sv-peek-open-r .sv-peek-label {
+  left: auto;
+  align-items: flex-end;
+}
+
+.sv-peek-open-l .sv-peek-label {
+  right: auto;
+  align-items: flex-start;
+}
+
+/* Placed in proportion to the part that shows, so it scales with the deck:
+   its middle 40% of the way in from the card's outer edge, kept within. */
+.sv-peek-open-r .sv-peek-label > *,
+.sv-peek-open-l .sv-peek-label > * {
+  margin: 0 clamp(0px, calc(0.4 * var(--open, 100px) - var(--avatar) / 2), max(0px, calc(var(--open, 100px) - var(--avatar))));
+}
+
+/* The account's profile picture, and under it a dot per story. It spans
+   49% of the part of the card that shows, so the space either side of it
+   keeps its proportion at any window size; cards not peeked at take the
+   nearest card's (--open-rest, set by layoutDeck). */
+.sv-peek-label {
+  --avatar: calc(0.49 * var(--open-rest, 160px));
+}
+
+.sv-peek-open-r .sv-peek-label,
+.sv-peek-open-l .sv-peek-label {
+  --avatar: calc(0.49 * var(--open, 160px));
+}
+
+.sv-peek-avatar {
+  width: var(--avatar);
+  height: var(--avatar);
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+.sv-peek-dots {
+  display: flex;
+  flex-wrap: wrap; /* many stories: further rows */
+  justify-content: center;
+  gap: 4px;
+  width: var(--avatar);
+}
+
+.sv-peek-dots i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
+}
+
+.sv-peek-dots .sv-dot-new {
+  background: #e1306c;
+}
+
+.sv-peek-dots .sv-dot-me {
+  background: #fff;
+}

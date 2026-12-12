@@ -20,6 +20,7 @@
         "page.js",
         "favourites.js",
         "sending.js",
+        "deck.js",
         "stories.js",
         "seen.js",
         "feedback.js",
@@ -42,7 +43,8 @@
         "sending.css",
         "stored.css",
         "list.css",
-        "feedback.css"
+        "feedback.css",
+        "deck.css"
       ],
       "run_at": "document_start"
     }
