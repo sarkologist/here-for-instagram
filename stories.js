@@ -9,7 +9,7 @@ Object.assign(Sinsta, (() => {
   const {
     gql, forgetTokens, heldBack, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     go, nav, title, el, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
-    deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture,
+    deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, deckModeBox, storyRail,
   } = Sinsta;
 
   // The persisted GraphQL queries Instagram's own story viewer uses. If
@@ -34,6 +34,7 @@ Object.assign(Sinsta, (() => {
   let current = null; // the <img> or <video> on stage
   let shown = false; // current media has actually loaded
   let raf = 0;
+  let played = 0; // of the story on stage, for the rail
   let muted = true;
   let speed = 1;
   let spacePaused = false;
@@ -122,7 +123,8 @@ Object.assign(Sinsta, (() => {
   const closeBtn = el('button', { className: 'sv-close', type: 'button', title: 'Close (Esc)' }, icon(['M6 6l12 12M18 6L6 18']));
   // The viewer scrolls sideways, one snap point per card (see Scrolling
   // the carousel): `view` stays put while `wide` gives it room to scroll.
-  const view = el('div', { className: 'sv-view' }, closeBtn, stage, viewersBox);
+  const rail = storyRail(); // with a card per story
+  const view = el('div', { className: 'sv-view' }, closeBtn, rail.node, stage, viewersBox);
   const stops = el('div'); // a snap point per card, placed by buildTrack
   const wide = el('div', { className: 'sv-wide' }, view, stops);
   const root = el('div', { id: 'sinsta-viewer' }, wide);
@@ -805,7 +807,11 @@ Object.assign(Sinsta, (() => {
     // Cards not peeked at size their labels as if they were the nearest one
     // (see .sv-peek-label).
     if (slots.length) view.style.setProperty('--open-rest', `${deckOpen(slots, deckW, 1)}px`);
-    sizeScroller(FW, deckW);
+    unit = Math.max(1, Math.round(slots.length ? slots[0].x : deckW + 16)); // px of scrolling per stop
+    view.style.width = `${FW}px`;
+    rail.place(stage.offsetLeft + deckW / 2, stage.offsetTop, FW);
+    deckFW = FW;
+    syncScroll();
   }
 
   // A card for a stop: an account (j null), or with a card per story, story j.
@@ -874,6 +880,7 @@ Object.assign(Sinsta, (() => {
     const missing = [];
     const starting = []; // new cards, and where they go once started out
     const hand = handAt();
+    if (perStory) rail.move(p, scrolling ? 0.5 : played);
     for (let i = Math.max(0, c - n - 2); i <= Math.min(track.length - 1, c + n + 2); i++) {
       const stop = track[i];
       const reel = list[stop.k];
@@ -890,6 +897,8 @@ Object.assign(Sinsta, (() => {
         view.insertBefore(card, stage);
       }
       fillPeek(card, reel, stop.k - ri, stop.j);
+      const near = track[i - Math.sign(off)]; // toward the stage
+      card.classList.toggle('sv-peek-edge', !!off && (!near || near.k !== stop.k));
       const { transform, dim } = deckPlace(slots, off, { push: hand(i), moving: scrolling, unit });
       card.classList.toggle('sv-peek-open-r', hand.i === i && off > 0);
       card.classList.toggle('sv-peek-open-l', hand.i === i && off < 0);
@@ -934,20 +943,14 @@ Object.assign(Sinsta, (() => {
   }
 
   // "A card per story": shown with the checkbox, or C.
-  const PER_STORY = 'storyCardPerStory'; // its key in the extension's storage
-  const prefs = typeof browser === 'object' && browser.storage && browser.storage.local;
   let perStory = false;
-  const perStoryBox = el('input', { type: 'checkbox' });
-  view.append(el('label', { className: 'sv-mode', title: 'A card per story (C)' }, perStoryBox, 'A card per story'));
-  perStoryBox.addEventListener('change', () => {
-    perStoryBox.blur(); // keys go to the viewer
-    setPerStory(perStoryBox.checked, true);
-  });
-  if (prefs) prefs.get(PER_STORY).then((got) => got[PER_STORY] && setPerStory(true), () => {});
+  const perStoryBox = deckModeBox(setPerStory);
+  view.append(perStoryBox.parentNode);
 
   function setPerStory(on, save) {
     perStory = perStoryBox.checked = on;
-    if (save && prefs) prefs.set({ [PER_STORY]: on });
+    root.classList.toggle('sv-per-story', on);
+    if (save) perStoryBox.save(on);
     if (!open) return;
     dropPeek();
     for (const c of peeks.values()) c.remove();
@@ -1051,14 +1054,6 @@ Object.assign(Sinsta, (() => {
     return hand;
   }
 
-  // Apply styles at once, without transitions.
-  function snap(node, apply) {
-    node.classList.add('sv-snap');
-    apply();
-    node.getBoundingClientRect();
-    node.classList.remove('sv-snap');
-  }
-
   function clearDeck() {
     peekId = null;
     peekRearm = null;
@@ -1158,7 +1153,7 @@ Object.assign(Sinsta, (() => {
   // stops would pull the scroller elsewhere.
   const WHEEL_PER_LINE = 0.15; // stops per line of mouse wheel scrolling (3 lines a notch)
   const WHEEL_SETTLE_MS = 200; // ms after the wheel stops before settling
-  const GAP = 0.3; // cards
+  const GAP = 0.2; // cards
   let unit = 1; // px of scrolling per stop: from the middle to the first card
   let scrolling = false;
   let scrollPos = 0; // where the scroller is, in stops
@@ -1170,13 +1165,8 @@ Object.assign(Sinsta, (() => {
   let wheelTimer = 0;
   let wheelFrom = 0;
   let wheelTo = 0;
-
-  function sizeScroller(FW, W) {
-    unit = Math.max(1, Math.round(slots.length ? slots[0].x : W + 16));
-    view.style.width = `${FW}px`;
-    deckFW = FW;
-    syncScroll();
-  }
+  let wheelAt = -Infinity; // the last wheel event's time
+  let upDown = false; // its gesture goes up and down
 
   function buildTrack() {
     track = [];
@@ -1189,6 +1179,7 @@ Object.assign(Sinsta, (() => {
       for (let j = k > ri ? firstUnseen(reel, items) : 0; j < items.length; j++) add(k, j);
     });
     wide.style.width = `${(track.length - 1) * unit + deckFW}px`;
+    if (perStory) rail.build(track, list);
     if (stops.childElementCount !== track.length) {
       stops.replaceChildren(...track.map(() => el('i', { className: 'sv-stop' })));
     }
@@ -1270,13 +1261,16 @@ Object.assign(Sinsta, (() => {
 
   // Firefox reports a mouse wheel in lines and a trackpad (or Magic Mouse) in
   // pixels, but only to a listener that reads deltaMode before the deltas:
-  // read it first, ahead of Instagram's listeners. Pixels are left to the
-  // scroller.
+  // read it first, ahead of Instagram's listeners. Sideways pixels are left to
+  // the scroller; up and down ones (a trackpad's, or a mouse's or trackball's
+  // whose driver scrolls smoothly) turn it as a wheel does, a pixel a pixel.
   window.addEventListener('wheel', (e) => {
     if (!open || e.ctrlKey || e.metaKey || Sinsta.zoomed()) return; // zoom; zoomed in, it pans
     if (e.target.closest && e.target.closest('.sv-viewers, .sd-sheet')) return; // scrolls the list, or the send sheet's
     const mode = e.deltaMode;
-    if (mode === 0) {
+    if (e.timeStamp - wheelAt > WHEEL_SETTLE_MS) upDown = Math.abs(e.deltaY) > Math.abs(e.deltaX); // a new gesture
+    wheelAt = e.timeStamp;
+    if (mode === 0 && !upDown) {
       if (wheelTimer) {
         // A trackpad takes over from the wheel: snap again.
         clearTimeout(wheelTimer);
@@ -1286,13 +1280,13 @@ Object.assign(Sinsta, (() => {
       return;
     }
     e.preventDefault();
-    const lines = (e.deltaY || e.deltaX) * (mode === 2 ? 1 / WHEEL_PER_LINE : 1);
+    const px = mode === 0 ? e.deltaY : (e.deltaY || e.deltaX) * (mode === 2 ? 1 / WHEEL_PER_LINE : 1) * WHEEL_PER_LINE * unit;
     if (!wheelTimer) {
       wheelFrom = scrolling ? Math.round(root.scrollLeft / unit) : restAt;
       wheelTo = root.scrollLeft;
       root.classList.add('sv-free'); // no snapping until it settles
     }
-    wheelTo = Math.min(Math.max(wheelTo + lines * WHEEL_PER_LINE * unit, 0), (track.length - 1) * unit);
+    wheelTo = Math.min(Math.max(wheelTo + px, 0), (track.length - 1) * unit);
     root.scrollTo({ left: wheelTo, behavior: 'smooth' });
     clearTimeout(wheelTimer);
     wheelTimer = setTimeout(settle, WHEEL_SETTLE_MS);
@@ -1401,6 +1395,7 @@ Object.assign(Sinsta, (() => {
     current = null;
     seek.attach(null);
     shown = false;
+    played = 0;
     const reel = list[ri];
     avatar.src = reel.pic;
     userLink.textContent = (reel.highlight && reel.title) || reel.username;
@@ -1573,8 +1568,9 @@ Object.assign(Sinsta, (() => {
     raf = requestAnimationFrame(tick);
     const bar = bars.children[ii];
     if (!current || !shown || !bar) return;
-    const done = current.tagName !== 'VIDEO' ? 1 : current.duration ? current.currentTime / current.duration : 0;
-    bar.firstChild.style.width = `${Math.min(done, 1) * 100}%`;
+    const done = Math.min(current.tagName !== 'VIDEO' ? 1 : current.duration ? current.currentTime / current.duration : 0, 1);
+    bar.firstChild.style.width = `${done * 100}%`;
+    if (perStory && !scrolling && done !== played) rail.move(restAt, (played = done));
   }
 
   // Next or previous story, crossing into the neighbouring account at the ends.

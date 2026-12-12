@@ -21,6 +21,7 @@
         "favourites.js",
         "sending.js",
         "deck.js",
+        "rail.js",
         "stories.js",
         "seen.js",
         "feedback.js",

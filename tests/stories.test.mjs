@@ -644,6 +644,25 @@ test('A card per story: the checkbox gives each story a card, and scrolling goes
   assert.equal((await right())[0], '2001'); // a card per account
   await page.click('#sinsta-viewer .sv-mode input');
   assert.deepEqual((await right()).slice(0, 3), ['6002', '6003', '2001']);
+  // Above the stage, in place of its bars, the rail: a bar per account, a
+  // stretch per story, its middle over the stage's; the label of the account
+  // on stage, and of the others. A side card shows its account's picture only
+  // where the account changes.
+  const rail = () => page.evaluate(() => {
+    const v = document.querySelector('#sinsta-viewer');
+    const mid = (e) => { const r = e.getBoundingClientRect(); return Math.round(r.x + r.width / 2); };
+    const tags = [...v.querySelectorAll('.sv-rail-tag:not([hidden])')];
+    return {
+      bars: !!v.querySelector('.sv-bars').offsetParent,
+      segs: [...v.querySelectorAll('.sv-rail-seg')].map((s) => s.offsetWidth),
+      at: tags.filter((t) => !t.classList.contains('sv-rail-other')).map((t) => t.textContent),
+      others: tags.filter((t) => t.classList.contains('sv-rail-other')).map((t) => t.textContent),
+      centred: Math.abs(mid(v.querySelector('.sv-rail-mark')) - mid(v.querySelector('.sv-stage'))) <= 1,
+      labelled: [...v.querySelectorAll('.sv-peek:not(.sv-peek-off)')].filter((c) => c.querySelector('.sv-peek-label').offsetParent)
+        .map((c) => c.querySelector('.sv-peek-img').getAttribute('src').match(/(\d+)\.jpg/)?.[1]),
+    };
+  });
+  assert.deepEqual(await rail(), { bars: false, segs: [72, 24], at: ['dan'], others: ['carol'], centred: true, labelled: ['2001'] });
   // A notch of a mouse wheel (Firefox: lines), then wait for it to settle.
   const notch = async (dy, path) => {
     await page.evaluate((dy) => document.querySelector('#sinsta-viewer .sv-stage')
@@ -654,6 +673,13 @@ test('A card per story: the checkbox gives each story a card, and scrolling goes
   assert.deepEqual((await right()).slice(0, 2), ['6003', '2001']);
   await notch(3, '/stories/dan/6003/');
   await notch(3, '/stories/carol/2001/');
+  assert.deepEqual(await rail(), { bars: false, segs: [72, 24], at: ['carol'], others: ['dan'], centred: true, labelled: ['6003'] });
+  // A mouse or trackball whose driver scrolls smoothly: pixels, up and down.
+  await page.mouse.move(20, 300);
+  await page.mouse.wheel(0, -100);
+  await page.waitForFunction(() => location.pathname === '/stories/dan/6003/' && !document.querySelector('#sinsta-viewer.sv-scrolling'));
+  await page.mouse.wheel(0, 100);
+  await page.waitForFunction(() => location.pathname === '/stories/carol/2001/' && !document.querySelector('#sinsta-viewer.sv-scrolling'));
   // And back: dan's last story, then the one before.
   await notch(-3, '/stories/dan/6003/');
   await notch(-3, '/stories/dan/6002/');
@@ -664,6 +690,7 @@ test('A card per story: the checkbox gives each story a card, and scrolling goes
   await page.keyboard.press('c');
   assert.equal(await page.evaluate(() => document.querySelector('#sinsta-viewer .sv-mode input').checked), false);
   assert.equal((await right())[0], '2001');
+  assert.equal((await rail()).bars, true);
 });
 
 test('A story photo slow to load goes on stage as it loads, over the story before, which stays under it until it is in', async () => {
