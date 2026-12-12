@@ -25,7 +25,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - **Favourites:** only the accounts you starred, newest first, with their stories on top.
 - **Algo:** Instagram's suggestions, kept apart, for when you want them.
 - **Explore** sits beside Algo: older, popular posts where Algo has recent ones from smaller accounts, and it keeps going where Algo runs out.
-- **One person at a time**, if you like (in the settings): Following and Favourites show one account's posts at a time, beside a column of accounts with how many posts of each you haven't seen.
+- **One person at a time**, if you like (in the settings): Following and Favourites show one account's posts at a time, beside a column of the accounts, with how many of their loaded posts you haven't seen.
 - Opening Instagram returns to the view you were last on. Ads are hidden everywhere.
 - Don't want a tab? Untick it in the settings (the gear in the tab bar).
 
@@ -41,21 +41,20 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 - Carousels swipe and scroll natively; in the grid, moving the pointer across one flips through it.
 
 **Stories where you want them**
-- Following and Favourites get a stories row, which Instagram doesn't show on those views. Following's row has the accounts Instagram picks for it (up to 120), so it can miss some. The Favourites row asks for your favourites' stories directly; one who hasn't posted in a while may be missing until a post or profile card of theirs comes by.
+- Following and Favourites get a stories row (with one person at a time, in its column), which Instagram doesn't show on those views. Following's row has the accounts Instagram picks for it (up to 120), so it can miss some. The Favourites row asks for your favourites' stories directly; one who hasn't posted in a while may be missing until a post or profile card of theirs comes by.
 - Start on an unwatched account and the viewer stops after the last unwatched story, instead of rolling on into ones you've already seen.
 - Nothing moves on by itself: a photo stays until you click on, and a video loops.
 - The accounts before and after the current one fan out on either side. Swipe or scroll to turn through them; hover one to flip through its stories.
-- Or a card per story (in the settings): scrolling goes story by story, with a rail above showing where you are.
 - Or give every story its own card (in the settings, or press C), and scroll story by story across accounts, with a rail above showing where you are.
 - On your own story, a pill counts viewers, likes and replies; click it to see who.
 - Replying, reacting, liking and sending all still work.
 
 **Small things**
-- The gear at the end of the tab bar holds the settings: list or grid, which tabs show, one person at a time, a card per story.
+- The gear at the end of the tab bar holds the settings: list or grid and columns, which tabs show, one person at a time, a card per story, and Feedback.
 - Rest the pointer on a name for its profile card: counts, nine of its posts, Follow (Unfollow asks first) and a star that adds or removes Favourites.
 - Save posts from the list or the player (or press S), straight into one of your collections or a new one; saved posts show a bookmark in the grid.
 - Send a post or story to people in your DMs, with a message if you like.
-- See who is tagged in a photo, each name at its spot.
+- See who is tagged in a photo, each name at its spot and listed in the photo's corner.
 - Saved gets its own place in the main menu, and Search is just a search box.
 - Gentle on Instagram: feed pages load at a scrolling pace, and if Instagram pushes back, the extension stops asking for a while instead of retrying.
 
@@ -84,7 +83,7 @@ It collects no data (`data_collection_permissions.required = ["none"]`), so no p
 
 Captions, in order:
 
-1. `1-following.png`: Following shows the accounts you follow, newest first, with their stories on top. Here as a grid; a list is one click away.
+1. `1-following.png`: Following shows the accounts you follow, newest first, with their stories on top. Here as a grid; a list is a setting away.
 2. `2-stories.png`: Stories play in order, with the accounts before and after fanned out on either side. Hover one to peek at its stories.
 3. `3-reels-grid.png`: Reels as a grid. Pick from 1 to 8 columns, and hover to preview.
 4. `4-reels-player.png`: Play any view in order, with likes and comments beside the post.
@@ -100,13 +99,13 @@ Captions, in order:
 
 ### 2.4.0
 
-- One person at a time: a setting that shows Following and Favourites one account at a time instead of everyone together. A column lists the accounts by their newest post, with how many of their posts you haven't seen; click one, or use ← and →. An account with a story has a ring round its picture, which plays it.
-- Settings: a gear at the end of the tab bar opens them: List or Grid and the number of columns, which tabs show in the bar, one person at a time, a card per story, and Feedback.
-- Stories: with a card per story (in the settings, or C in the viewer), scrolling goes story by story, on across accounts, with a rail above the story showing where you are. Each side card shows its account's picture, and smooth-scrolling mice turn the cards too.
+- One person at a time: a setting that shows Following and Favourites one account at a time instead of everyone together. A column lists the accounts with posts loaded, by their newest post, with how long ago it was and how many of those posts you haven't seen; click one, or use ← and →. Stories move into the column: an account with one has a ring round its picture, which plays it.
+- Settings: a gear at the end of the tab bar. List / Grid, the number of columns and Feedback have moved there from the bar (G, - and + still work). It also picks which tabs show in the bar, one person at a time, and a card per story.
+- Stories: a card per story, new in the settings (or C in the viewer): scrolling goes story by story, on across accounts, with a rail above the story showing where you are. Scrolling up and down with a smooth-scrolling mouse or trackball turns the cards too.
 - Tagged people lists the names in the corner as well as at their spots, as Instagram's spots are sometimes off.
 - Home: on one of the extension's tabs, Instagram's Home link scrolls back to the top; elsewhere it opens the tab you were last on.
-- Grid: a hovered video plays on without freezing.
-- Fixes: a story no longer opens over a post opened while it was loading; Back and Forward keep up with Instagram changing page; videos stop under the story viewer; the grid lines up with the sidebar after it narrows.
+- Grid: a hovered video freezes much less on slow connections.
+- Fixes: a story no longer opens over a post opened while it was loading; closing a post, or going Back, just as Instagram changes page no longer leaves the wrong page or post showing (Firefox 147 and later); videos stop under the story viewer; the grid lines up with the sidebar after it narrows.
 
 ### 2.3.0
 

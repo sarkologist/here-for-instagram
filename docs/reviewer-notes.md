@@ -15,7 +15,8 @@ Paste the section below into "Notes to reviewer" when uploading a version.
 **Permissions.** Only `storage`, for the seen lists, favourites and settings above. There is no background script and there are no host permissions. The content scripts match `*://www.instagram.com/*` only.
 
 **Testing.** This needs a signed-in Instagram account, ideally one that follows a few accounts. To try it:
-1. Home shows the switcher (Algo / Following / Favourites).
+1. Home shows the tab bar (Following / Favourites / Algo / Explore / Reels).
 2. Hide seen is on by default.
 3. Switch between List and Grid in the settings (the gear at the end of the tab bar), and click a post to open the player. Explore (a tab beside Algo), Reels, search results and a profile's tabs work the same way.
 4. Click a story in Following to open the extension's viewer.
+5. In the settings, choose One person at a time and open Following.
