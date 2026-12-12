@@ -183,7 +183,7 @@
 
   let cur = null; // the view on screen
   let active = false; // whether the surface is up
-  let shown = []; // the current view's items on screen, in feed order
+  let shown = []; // the current view's items, in the order the player goes through them
   let shownKey = '';
   let queued = false;
   let measuredAt = 0;
@@ -224,6 +224,11 @@
   // What it says under the view (status.js).
   const { say, caughtUpButtons } = Sinsta.feedStatus({ status, home, cur: () => cur, RUN_LIMIT, seenRun: (v) => seenRun(v), hidingSeen: (v) => hidingSeen(v),
     syncStatus: () => syncStatus(), fill: () => fill(), loadMore: () => loadMore(), setExploreMode: (m) => setExploreMode(m), isSearch: (v) => isSearch(v), isPost: (v) => isPost(v), inline: () => inline() });
+  // Following and Favourites one person at a time (people.js).
+  const people = Sinsta.people({ root, content, header, status, viewBox, home, feed, go, cur: () => cur, on: () => active && !inline(), isGrid: () => isGrid(),
+    render: () => render(), fill: () => fill(), syncStatus: () => syncStatus(), markTile: (a) => markTile(a), caughtUpButtons,
+    more: () => ((autoPages = 0), loadMore(cur)), redraw: () => ((shownKey = statusKey = ''), newer.hide(), schedule()) });
+  let drawn = []; // what's drawn of shown: all of it, or one person's posts
   // Holds the tab bar over Instagram's own Reels player.
   const float = el('div', { id: 'sinsta-float' });
 
@@ -352,6 +357,7 @@
 
   function syncSeen(node, it) {
     if (!node || !it) return;
+    people.sync();
     node.classList.toggle('sf-seen', seenBefore(cur, it));
     const mark = node.querySelector('.sf-mark');
     if (!mark) return;
@@ -734,13 +740,17 @@
   function render(force) {
     if (!cur) return;
     const f = feed(cur);
-    const list = f.items.filter((it) => visible(cur, it));
-    const key = `${cur}|${prefs.layout}|${cols()}|${list.map((it) => it.pk).join(',')}`;
+    const all = f.items.filter((it) => visible(cur, it));
+    const by = people.arrange(all);
+    const list = by ? by.draw : all;
+    shown = by ? by.shown : all;
+    const head = `${cur}|${prefs.layout}|${cols()}|${by ? by.head : ''}`;
+    const key = head + list.map((it) => it.pk).join(',');
     if (!force && key === shownKey) return;
-    const same = !force && shownKey && shownKey.startsWith(`${cur}|${prefs.layout}|${cols()}|`);
+    const same = !force && shownKey && shownKey.startsWith(head);
     // Posts only added at the end: append them rather than redrawing.
-    const grows = same && list.length > shown.length && shown.every((it, i) => list[i] === it);
-    const fresh = grows ? list.slice(shown.length) : list;
+    const grows = same && list.length > drawn.length && drawn.every((it, i) => list[i] === it);
+    const fresh = grows ? list.slice(drawn.length) : list;
     shownKey = key;
     // Posts gone from the view (an account unfollowed, a favourite removed,
     // seen ones hidden) redraw it where it was, not at its top.
@@ -755,6 +765,7 @@
       gridWatch.disconnect();
       redraw = new Map([...content.querySelectorAll('.sf-cell')].map((c) => [...c.querySelectorAll(':scope > img')].reverse() // its photo, else the one behind it
         .find((i) => i.complete && i.naturalWidth && slideOfImg.has(i))).filter(Boolean).map((i) => [slideOfImg.get(i), i]));
+      if (by && by.swap) people.keep();
       content.replaceChildren();
       content.className = 'sf-content ' + (isGrid() ? 'sf-grid' : 'sf-list');
       columns = [];
@@ -768,7 +779,7 @@
         content.style.maxWidth = '';
       }
     }
-    shown = list;
+    drawn = list;
     const grown = grows && oneList.growing();
     if (isGrid()) for (const it of fresh) place(it);
     else for (const it of fresh) {
@@ -780,6 +791,7 @@
     if (grown) grown();
     if (held) held();
     newer.reached();
+    if (by && by.swap) people.release();
   }
 
   // Where the posts on screen are; the function it returns scrolls the first
@@ -1188,7 +1200,7 @@
       if (inline()) window.scrollTo(0, at);
       else root.scrollTop = at;
     }
-    if (f.newer.size && view === cur && active) newer.show(f.newer); // (it goes at once if none is above)
+    if (f.newer.size && view === cur && active && !people.on()) newer.show(f.newer); // (it goes at once if none is above)
     openLinkedPost();
     if (view === cur) syncStatus();
     fill();
@@ -1245,6 +1257,7 @@
     const hidden = count > 0;
     // Redrawing it would wake the MutationObserver, which runs this again.
     const waiting = !f.loading && !f.failed && !f.ended && paused() && run < f.runLimit;
+    if (people.status(f, run, hidden, waiting)) return;
     const key = [cur, f.loading, f.failed, f.ended, run, f.runLimit, hidden, waiting].join('|');
     if (key === statusKey) return;
     statusKey = key;
@@ -1256,13 +1269,13 @@
   // AUTO_PAGES without the reader moving (seen posts hidden, or Algo skipping
   // followed accounts, leave few posts per page), wait for them to scroll;
   // but till the screen is full there's nothing to scroll: up to FILL_PAGES.
-  const below = () => content.getBoundingClientRect().bottom - viewBox().bottom; // < 0: the screen isn't full
+  const below = () => people.below() ?? content.getBoundingClientRect().bottom - viewBox().bottom; // < 0: the screen isn't full
   const paused = () => autoPages >= FILL_PAGES || (autoPages >= AUTO_PAGES && below() > 0);
   function fill() {
     if (!active || !cur) return;
     const f = feed(cur);
     if (f.loading || f.ended || f.failed || f.unavailable || seenRun(cur) >= f.runLimit) return;
-    if (below() >= viewBox().height * 1.5) return;
+    if (below() >= (people.height() ?? viewBox().height) * 1.5) return;
     if (paused()) {
       syncStatus();
       return;
@@ -1327,6 +1340,7 @@
     set popped(v) {
       popped = v;
     },
+    land: (it) => people.land(it), // (closing on another person's post)
     home, feed, button, content, root, isPost, schedule, save, render, loadMore, toInstagram, syncSeen, visible,
     link, compact, others, richText, slideOf, trackOf, cellAt, fillCells, syncDots, watchTracks, listVideos, stopListVideo, nodeOf,
     previews, stopPreview, unload, toggleLike, syncEverywhere, plainClick,
@@ -1361,6 +1375,7 @@
       if (isGrid()) setColumns(cols() + (e.key === '-' ? -1 : 1));
       return;
     }
+    if (people.key(e)) return take();
     const it = hovered && hovered.isConnected ? itemOf(hovered) : null;
     if (it && (e.key === 'l' || e.key === 'L')) {
       take();
@@ -1603,6 +1618,7 @@
       statusKey = '';
       restore = true;
       newer.hide();
+      people.drop();
       setWatchRoot(inline() ? null : root);
     }
     syncSearch();

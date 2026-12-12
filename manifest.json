@@ -37,6 +37,7 @@
         "newer.js",
         "list.js",
         "status.js",
+        "people.js",
         "feed.js"
       ],
       "css": [
@@ -49,6 +50,7 @@
         "list.css",
         "feedback.css",
         "settings.css",
+        "people.css",
         "deck.css"
       ],
       "run_at": "document_start"

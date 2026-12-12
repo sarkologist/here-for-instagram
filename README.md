@@ -17,11 +17,12 @@ Opening instagram.com reopens whichever of the first three you were last on.
 The gear at the end of the bar opens the settings:
 
 - **Layout:** List or Grid, and the number of columns, for the view you're on (see [List and grid](#list-and-grid)).
+- **Following and Favourites:** newest first, or one person at a time (see [One person at a time](#one-person-at-a-time)).
 - **Tabs:** untick the ones you don't want in the bar; at least one stays. A tab left out still works at its address, but Home's links no longer land on it: instagram.com reopens the last of the first three you were on if it's still in the bar, else Algo, or with Algo out too, the first tab left.
 - **A card per story:** in the story viewer (below), a card per story rather than per account; `C` flips it there too.
 - **Feedback** (see [Feedback](#feedback)).
 
-Tabs and card per story are kept for every Instagram tab: a change shows in all of them.
+Tabs, one person at a time and card per story are kept for every Instagram tab: a change shows in all of them.
 
 The extension draws these views itself, from the feeds Instagram's own pages load, as a list or a grid (see below). Algo is Instagram's home feed keeping only posts from accounts you don't follow (about half of it); Following and Favourites are Instagram's chronological feeds, with favourites taken out of Following and a stories row added. Ads are left out everywhere.
 
@@ -67,6 +68,15 @@ Each post the player shows, and each story the viewer shows, gets its own addres
 The tab's title says what's in it: the view (Following, Explore, Search), a search's query, the post in the player (its author and the caption's first line) or the story in the viewer. A profile keeps the title Instagram gives it (the name and @handle), though Instagram itself soon drops it for just "Instagram". A post's own page keeps Instagram's.
 
 The player doesn't report views to Instagram, so watching here doesn't tune its feeds the way its own pages do.
+
+## One person at a time
+
+With **One person at a time** in the settings, Following and Favourites show one account's posts at a time instead of everyone's together. A column on the left lists the accounts with posts loaded, the one with the newest post first, each with how long ago they last posted and how many of their posts you haven't seen. Click one to see theirs (newest first, in the list or the grid); `←` and `→` go to the one before and after, and under their posts are "Next" and "All their posts" (their profile).
+
+- Stories go into the column in place of the stories row: an account with a story has the usual ring round its picture, and clicking the picture plays that account's story alone; clicking the rest of the row shows their posts. Accounts with a story and no post loaded are listed last, under "Only stories"; clicking one plays the story.
+- Moving on to another account in the grid counts its tiles wholly on screen as seen, as a person's few posts often leave nothing to scroll past. In the list, posts count as seen as usual.
+- The player still goes through everyone's posts, account after account; closing it shows the account of the post it was on.
+- More of the feed loads as you scroll the column near its end, at the usual pace, so an account's older posts and further accounts come in as you go.
 
 ## Hide seen
 

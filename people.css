@@ -1,0 +1,228 @@
+/* One person at a time (people.js): the column of people beside the posts
+   of the one picked, in place of the stories row. */
+
+#sinsta-surface {
+  --sf-people-w: 272px;
+}
+
+#sinsta-surface[data-sf-people] {
+  left: calc(var(--sr-left, 72px) + var(--sf-people-w));
+}
+
+#sinsta-surface[data-sf-people] .sinsta-stories {
+  display: none !important;
+}
+
+.sf-people {
+  position: fixed;
+  top: 0;
+  bottom: var(--sr-bottom, 0);
+  left: var(--sr-left, 72px);
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--sf-people-w);
+  padding: 12px 8px 24px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-right: 1px solid rgb(var(--ig-separator, 219, 219, 219));
+  background: rgb(var(--ig-primary-background, 255, 255, 255));
+  color: rgb(var(--ig-primary-text, 0, 0, 0));
+}
+
+.sf-people-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sf-person {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.sf-person:hover {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.sf-person[aria-current] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+#sinsta-surface .sf-person button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sf-person-face {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+
+.sf-person-face .sinsta-ring {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Only someone with a story has a ring. */
+.sf-person-face:not(.sf-ringed) .sinsta-ring {
+  padding: 0;
+  background: none;
+}
+
+.sf-person-face .sinsta-ring img {
+  border-width: 2px;
+}
+
+.sf-person-face:not(.sf-ringed) .sinsta-ring img {
+  border: 0;
+}
+
+.sf-person-face.sf-ringed:hover {
+  filter: brightness(1.08);
+}
+
+.sf-person-pick {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.sf-person-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-person-when {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.sf-person-when:empty {
+  display: none;
+}
+
+.sf-person.sf-done .sf-person-name {
+  font-weight: 400;
+}
+
+.sf-person.sf-done .sf-person-pick {
+  opacity: 0.6;
+}
+
+/* How many of theirs you haven't seen, in the blue of the newer posts' dot. */
+.sf-person-n {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 20px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgb(0, 149, 246);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-person-n[hidden] {
+  display: none;
+}
+
+.sf-people-head {
+  margin: 14px 10px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.55;
+}
+
+.sf-people-foot {
+  padding: 12px 10px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.sf-people-foot p {
+  margin: 0 0 8px;
+  opacity: 0.7;
+}
+
+.sf-people-foot:empty {
+  display: none;
+}
+
+/* Under their posts: on to the next person. */
+.sf-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sf-next img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.sf-next-n {
+  opacity: 0.6;
+}
+
+/* The posts that showed, over the next person's till those are in (see
+   keepOld in feed.js). */
+.sf-hold {
+  position: fixed;
+  z-index: 2;
+  box-sizing: border-box;
+  max-width: none !important;
+  margin: 0 !important;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgb(var(--ig-primary-background, 255, 255, 255));
+}
+
+/* Narrow: pictures and counts only (names in the tooltips). */
+@media (max-width: 900px) {
+  #sinsta-surface {
+    --sf-people-w: 84px;
+  }
+
+  .sf-people {
+    padding: 8px 6px 16px;
+  }
+
+  .sf-person {
+    justify-content: center;
+    padding: 6px;
+  }
+
+  .sf-person-pick,
+  .sf-people-head {
+    display: none;
+  }
+
+  .sf-person-n {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+  }
+}

@@ -914,6 +914,7 @@ const SinstaPlayer = (surface) => {
     // Land the view on the post the player stopped at.
     const it = list()[pi];
     playing = [];
+    if (surface.land) surface.land(it);
     render();
     const n = it && root.isConnected && nodeOf(it.pk);
     if (n) {

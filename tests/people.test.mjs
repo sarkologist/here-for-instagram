@@ -1,0 +1,170 @@
+// One person at a time (the byPerson setting, people.js): Following and
+// Favourites as a column of people beside the posts of the one picked.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ORIGIN, accounts, media, page, freshContext, logIn, settled, storedSeen } from './stand-in.mjs';
+
+const BY = { 'sinsta-settings': { hiddenTabs: [], cardPerStory: false, byPerson: true } };
+const GRID = { 'sinsta-surface': { layout: 'grid' } };
+
+// bob's newest post is the feed's first; carol has two; alice one. carol
+// and fav_of_a have stories in the tray (alice's is watched).
+function feed() {
+  accounts['111'].feeds.following = [
+    media('Cbob1', 'bob', { ago: 600 }),
+    media('Ccarol1', 'carol', { ago: 1200 }),
+    media('Cbob2', 'bob', { ago: 1800 }),
+    media('Calice1', 'alice', { ago: 2400 }),
+    media('Ccarol2', 'carol', { ago: 3000 }),
+  ];
+}
+
+async function open(storage = {}) {
+  await freshContext({ ...BY, ...storage });
+  await logIn('111');
+  feed();
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('.sf-people .sf-person');
+}
+
+const people = () => page.evaluate(() => [...document.querySelectorAll('.sf-people .sf-person')].map((r) => ({
+  user: r.dataset.user,
+  on: r.hasAttribute('aria-current'),
+  ring: r.querySelector('.sf-person-face').classList.contains('sf-ringed'),
+  n: r.querySelector('.sf-person-n').hidden ? 0 : Number(r.querySelector('.sf-person-n').textContent),
+})));
+const posts = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-content [data-code], #sinsta-surface .sf-content .sf-tile')]
+  .map((n) => n.dataset.code || n.getAttribute('href').split('/')[2]));
+
+test('Off by default: the feed is all together, newest first, with no column', async () => {
+  await freshContext({ ...GRID });
+  await logIn('111');
+  feed();
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('.sf-tile');
+  assert.equal(await page.$('.sf-people'), null);
+  await settled(posts);
+  assert.deepEqual((await posts()).sort(), ['Calice1', 'Cbob1', 'Cbob2', 'Ccarol1', 'Ccarol2']);
+});
+
+test('The column lists people by their newest post; the first one picked shows only theirs', async () => {
+  await open(GRID);
+  await settled(posts);
+  const ps = await people();
+  assert.deepEqual(ps.filter((p) => !p.storyOnly).map((p) => p.user).slice(0, 3), ['bob', 'carol', 'alice']);
+  assert.equal(ps[0].on, true);
+  assert.deepEqual(await posts(), ['Cbob1', 'Cbob2']);
+  assert.equal(ps[0].n, 2);
+  assert.equal(ps.find((p) => p.user === 'carol').ring, true, "carol's story rings her picture");
+  assert.equal(ps.find((p) => p.user === 'bob').ring, false);
+  // The stories row is hidden: the column has them.
+  assert.equal(await page.evaluate(() => !!document.querySelector('.sinsta-stories')?.getClientRects().length), false);
+});
+
+test('Picking someone shows their posts; → and ← go to the next and the one before', async () => {
+  await open(GRID);
+  await settled(posts);
+  await page.click('.sf-person[data-user="carol"] .sf-person-pick');
+  await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
+  await settled(posts);
+  assert.deepEqual(await posts(), ['Ccarol1', 'Ccarol2']);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'alice');
+  await settled(posts);
+  assert.deepEqual(await posts(), ['Calice1']);
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
+});
+
+test('Moving on from someone in the grid counts their tiles on screen as seen', async () => {
+  await open(GRID);
+  await settled(posts);
+  await page.click('.sf-person[data-user="carol"] .sf-person-pick');
+  await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
+  const seen = await storedSeen();
+  assert.ok('Cbob1' in seen && 'Cbob2' in seen, JSON.stringify(seen));
+  assert.equal((await people()).find((p) => p.user === 'bob').n, 0);
+});
+
+test('Under their posts: on to the next person', async () => {
+  await open(GRID);
+  await settled(posts);
+  await page.click('.sf-next');
+  await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
+});
+
+test("A ringed picture plays that person's story alone; the rest of the row picks them", async () => {
+  await open(GRID);
+  await settled(posts);
+  await page.click('.sf-person[data-user="carol"] .sf-person-face');
+  await page.waitForSelector('#sinsta-viewer');
+  // Only hers.
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-viewer .sinsta-viewer-card, #sinsta-viewer [data-reel]').length <= 1), true);
+});
+
+test('The setting switches back to all together', async () => {
+  await open(GRID);
+  await settled(posts);
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.click('#sinsta-settings label:has-text("Newest first") input');
+  await page.waitForFunction(() => !document.querySelector('.sf-people'));
+  await settled(posts);
+  assert.equal((await posts()).length, 5);
+});
+
+for (const layout of ['grid', 'list']) test(`${layout}: picking someone, the posts showing stay until the next person's on screen are in`, async () => {
+  await freshContext({ ...BY, 'sinsta-surface': { layout } });
+  await logIn('111');
+  feed();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  let go;
+  const held = new Promise((r) => { go = r; });
+  await page.route('**/test/pic/**', async (route) => {
+    if (/\/Ccarol/.test(route.request().url())) await held;
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('.sf-person');
+  await page.waitForFunction(() => [...document.querySelectorAll('.sf-cell > img')].every((i) => i.complete));
+  // What shows on screen: the hold's posts, over the content's.
+  const showing = () => page.evaluate(() => {
+    const hold = document.querySelector('.sf-hold');
+    const from = (hold || document.querySelector('.sf-content')).querySelectorAll('.sf-tile, .sf-post');
+    return [...from].filter((n) => n.getBoundingClientRect().top < innerHeight).map((n) => n.querySelector('.sf-user')?.textContent || n.getAttribute('href').split('/')[2]).sort();
+  });
+  const bob = await showing();
+  assert.ok(bob.length && bob.every((c) => /^(Cbob|bob$)/.test(c)), bob);
+  await page.click('.sf-person[data-user="carol"] .sf-person-pick');
+  await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
+  await page.waitForTimeout(500);
+  assert.deepEqual(await showing(), bob, "bob's stay while carol's are held back");
+  go();
+  await page.waitForFunction(() => !document.querySelector('.sf-hold'));
+  const carol = await showing();
+  assert.ok(carol.length && carol.every((c) => /^(Ccarol|carol$)/.test(c)), carol);
+});
+
+test("The player goes on from one person's posts to the next's; closing there shows theirs", async () => {
+  await open(GRID);
+  await settled(posts);
+  await page.click('.sf-tile[href="/p/Cbob2/"]');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => location.pathname === '/p/Ccarol1/');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
+  await settled(posts);
+  assert.deepEqual((await posts()).sort(), ['Ccarol1', 'Ccarol2']);
+});
+
+test('Someone with a story and no post is listed last, under Only stories; their row plays it', async () => {
+  await open(GRID);
+  await settled(posts);
+  const rows = await page.evaluate(() => [...document.querySelectorAll('.sf-people-list > *')].map((n) => n.dataset.user || n.textContent));
+  assert.deepEqual(rows.slice(-2), ['Only stories', 'fav_of_a']);
+  await page.click('.sf-person[data-user="fav_of_a"] .sf-person-pick');
+  await page.waitForSelector('#sinsta-viewer');
+  assert.equal(await page.evaluate(() => document.querySelector('.sf-person[aria-current]')?.dataset.user), 'bob', 'nobody else is picked');
+});
