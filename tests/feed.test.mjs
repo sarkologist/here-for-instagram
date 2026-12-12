@@ -5,6 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser, shareGroup, newTab, storedSeen } from './stand-in.mjs';
 
 const LIST = { 'sinsta-surface': { layout: 'list' } };
@@ -191,6 +192,41 @@ test('Off the bar\'s tabs, Instagram\'s Home link opens the last tab, Explore as
   await clickHome();
   await page.waitForSelector('#sinsta-surface .sf-tile[href*="/p/Ex0/"]', { timeout: 5000 });
   assert.equal(await page.evaluate(() => history.length), entries);
+});
+
+test('Instagram\'s Home link clicked before the last tab is read opens it once it is', async () => {
+  for (const [lastTab, path, search, to] of [
+    ['explore', '/alice/', false, '/explore/'],
+    ['explore', '/explore/', true, '/explore/'], // (Search: the grid, in place)
+    [undefined, '/alice/', false, '/'], // (Algo: left to Instagram)
+  ]) {
+    const label = `${lastTab} from ${path}`;
+    await freshContext({ ...GRID, 'sinsta-prefs': lastTab ? { lastTab } : {} });
+    await logIn('111');
+    accounts['111'].posts = { alice: [media('Pa1', 'alice'), media('Pa2', 'alice')] };
+    accounts['111'].explore = Array.from({ length: 8 }, (_, i) => media(`Ex${i}`, `user${i}`, { following: false }));
+    feeds111();
+    if (search) await page.addInitScript(() => sessionStorage.setItem('sinsta-explore-mode', 'search'));
+    // The state waits on the seen marks: they're held until released.
+    await page.route('**/test/ext/seen.js', async (route) => {
+      await route.fulfill({ contentType: 'text/javascript', body: `${readFileSync(new URL('../seen.js', import.meta.url), 'utf8')}
+;{ const load = Sinsta.seenStore.load; let release; const held = new Promise((r) => { release = r; });
+  window.__release = release; Sinsta.seenStore.load = () => held.then(load); }` });
+    });
+    await page.goto(ORIGIN + path);
+    await page.waitForFunction(() => typeof Sinsta === 'object' && Sinsta.home && Sinsta.home.ready && document.querySelector('nav a[href="/"]'));
+    const entries = await page.evaluate(() => { window.stillHere = true; return history.length; });
+    await clickHome();
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => location.pathname + location.search), path, label);
+    await page.evaluate(() => window.__release());
+    await page.waitForFunction((h) => location.pathname + location.search === h, to, { timeout: 3000 });
+    if (lastTab === 'explore') {
+      await page.waitForSelector('#sinsta-surface .sf-tile[href*="/p/Ex0/"]', { timeout: 5000 });
+      assert.equal(await page.evaluate(() => window.stillHere), true, label);
+      if (search) assert.equal(await page.evaluate(() => history.length), entries, label);
+    }
+  }
 });
 
 test('Algo: Hide seen leaves out suggestions seen before this visit', async () => {

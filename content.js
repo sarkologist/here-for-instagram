@@ -740,18 +740,40 @@
 
   // Instagram's Home links (sidebar item, logo): on a tab of the bar, its top
   // (Instagram's click would scroll its page, or open Algo); elsewhere, the
-  // last tab. Algo is left to Instagram but on the surface.
+  // last tab. Algo is left to Instagram but on the surface. Clicked before
+  // the last tab is read (Instagram's link would open Algo), it opens once it
+  // is, Algo too, unless the page has moved on by then.
+  let stateRead = false;
+  let homeHeld = false;
+  const here = () => nav.here().pathname + nav.here().search;
+  const lastTab = () => [prefs.lastTab, prefs.lastView].find((id) => viewById(id) && shown(id)) || homeView();
+  function openTab(to) {
+    if (to === 'explore' && Sinsta.surface) Sinsta.surface.exploreGrid(); // (on Search, that's all)
+    if (here() !== viewById(to).href) go(viewById(to).href);
+  }
   document.addEventListener('click', (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (!e.target.closest || !e.target.closest('a[href="/"]') || bar.contains(e.target)) return;
     const on = tabView();
-    const to = on || [prefs.lastTab, prefs.lastView].find((id) => viewById(id) && shown(id)) || homeView();
+    if (!on && !stateRead) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (homeHeld) return;
+      homeHeld = true;
+      const at = here();
+      const open = () => {
+        homeHeld = false;
+        if (here() === at) openTab(lastTab());
+      };
+      Sinsta.home.ready.then(open, open);
+      return;
+    }
+    const to = on || lastTab();
     if (to === 'algo' && !(on && Sinsta.surface && Sinsta.surface.active())) return;
     e.preventDefault();
     e.stopPropagation();
     if (on) return toTop();
-    if (to === 'explore' && Sinsta.surface) Sinsta.surface.exploreGrid(); // (on Search, that's all)
-    if (nav.here().pathname + nav.here().search !== viewById(to).href) go(viewById(to).href);
+    openTab(to);
   }, true);
 
   // The bar's tab the page is on, if any (under the player's or viewer's own
@@ -1682,5 +1704,6 @@
   new MutationObserver(schedule).observe(document, { childList: true, subtree: true });
   window.addEventListener('popstate', schedule);
   Sinsta.home.ready = loadState(); // (feed.js waits for it: Hide seen sizes its first page)
+  Sinsta.home.ready.then(() => { stateRead = true; }, () => { stateRead = true; });
   window.addEventListener('load', () => setTimeout(checkBadge, 2000));
 })();
