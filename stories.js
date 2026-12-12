@@ -9,7 +9,7 @@ Object.assign(Sinsta, (() => {
   const {
     gql, forgetTokens, heldBack, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     go, nav, title, el, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
-    deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, storyRail, settings,
+    deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, storyRail, settings, stickersOf, stickerPlaceholder: placeholder,
   } = Sinsta;
 
   // The persisted GraphQL queries Instagram's own story viewer uses. If
@@ -525,50 +525,6 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  // Clickable stickers: what each points to and where it sits, as fractions
-  // of the media (x, y are its centre; rotation is in turns), largest first
-  // so smaller ones lying on top stay clickable.
-  function stickersOf(it) {
-    const out = [];
-    const add = (stickers, target) => {
-      for (const s of stickers || []) {
-        const t = s && s.width && s.height && !placeholder(s) && target(s);
-        if (t) out.push({ ...t, x: s.x, y: s.y, w: s.width, h: s.height, rot: s.rotation || 0 });
-      }
-    };
-    const mention = (username) => username && { href: `/${username}/`, title: `@${username}` };
-    add(it.story_bloks_stickers, (s) => {
-      const data = s.bloks_sticker && s.bloks_sticker.sticker_data;
-      return data && data.ig_mention && mention(data.ig_mention.username);
-    });
-    add(it.reel_mentions, (s) => s.user && mention(s.user.username));
-    add(it.story_locations, (s) => s.location && s.location.pk
-      && { href: `/explore/locations/${s.location.pk}/`, title: 'Open location' });
-    add(it.story_hashtags, (s) => s.hashtag && s.hashtag.name
-      && { href: `/explore/tags/${encodeURIComponent(s.hashtag.name)}/`, title: `#${s.hashtag.name}` });
-    add(it.story_link_stickers, (s) => s.story_link && /^https:\/\//.test(s.story_link.url)
-      && { href: s.story_link.url, title: linkTarget(s.story_link.url), external: true });
-    return out.sort((a, b) => b.w * b.h - a.w * a.h);
-  }
-
-  // Shared posts, and the mention of their author, are placed at the middle
-  // quarter whatever their real size: as a clickable area they would swallow
-  // taps meant to advance, so they get links in the header instead.
-  function placeholder(s) {
-    return s.x === 0.5 && s.y === 0.5 && s.width === 0.5 && s.height === 0.5;
-  }
-
-  // Link stickers go through Instagram's redirect; show where they lead.
-  function linkTarget(url) {
-    try {
-      const u = new URL(url);
-      const real = u.hostname === 'l.instagram.com' ? u.searchParams.get('u') : url;
-      return real ? new URL(real).hostname.replace(/^www\./, '') : url;
-    } catch (_) {
-      return url;
-    }
-  }
-
   // One request for several accounts' stories. Since November 2026 this
   // query needs /api/graphql and the session tokens: /graphql/query
   // answers it with an HTML page.
@@ -881,6 +837,22 @@ Object.assign(Sinsta, (() => {
     const starting = []; // new cards, and where they go once started out
     const hand = handAt();
     if (perStory) rail.move(p, scrolling ? 0.5 : played);
+    // A card whose stop has gone (its account's stories came in since it had
+    // one card, or C switched): it becomes that of a stop of its account
+    // that has none, nearest the stage first, showing what it did until that
+    // stop's picture is in (no flash of empty). Any left over go.
+    const keys = new Set(track.map(keyOf));
+    const spare = new Map(); // account id -> cards
+    for (const [key, card] of peeks) {
+      if (keys.has(key)) continue;
+      peeks.delete(key);
+      spare.set(card.reel.id, [...(spare.get(card.reel.id) || []), card]);
+    }
+    const reuse = new Map(); // key -> card
+    for (const [id, cards] of spare) {
+      const free = track.filter((st) => list[st.k].id === id && !peeks.has(keyOf(st))).sort((a, b) => Math.abs(a.pos - pos) - Math.abs(b.pos - pos));
+      cards.forEach((card, x) => (free[x] ? reuse.set(keyOf(free[x]), card) : card.remove()));
+    }
     for (let i = Math.max(0, c - n - 2); i <= Math.min(track.length - 1, c + n + 2); i++) {
       const stop = track[i];
       const reel = list[stop.k];
@@ -890,6 +862,12 @@ Object.assign(Sinsta, (() => {
       keep.add(key);
       if (!media.has(reel.id) && !pending.has(reel.id) && !peekAsked.has(reel.id)) missing.push(reel.id);
       let card = peeks.get(key);
+      if (!card && reuse.has(key)) {
+        card = reuse.get(key);
+        reuse.delete(key);
+        Object.assign(card, { j: stop.j, key });
+        peeks.set(key, card);
+      }
       const fresh = !card;
       if (fresh) {
         card = peekCard(stop);
@@ -930,6 +908,7 @@ Object.assign(Sinsta, (() => {
       view.getBoundingClientRect();
       for (const [card, transform, opacity] of starting) Object.assign(card.style, { transform, opacity });
     }
+    for (const card of reuse.values()) card.remove(); // out of range
     for (const [key, card] of peeks) {
       if (keep.has(key)) continue;
       card.remove();
@@ -951,8 +930,6 @@ Object.assign(Sinsta, (() => {
     root.classList.toggle('sv-per-story', on);
     if (!open) return;
     dropPeek();
-    for (const c of peeks.values()) c.remove();
-    peeks.clear();
     if (shownStop) shownStop.j = on && ii >= 0 ? ii : null;
     syncScroll();
     renderDeck();
@@ -1080,7 +1057,7 @@ Object.assign(Sinsta, (() => {
   let arriving = false; // turned to a story that hasn't loaded yet
   let turnTimer = 0;
   let shownStop = null; // what was last put on stage: { reel, j } (j as in track)
-  const TURN_MS = 400; // as the transitions in content.css
+  const TURN_MS = 400; // as the transitions in deck.css
 
   // From stop `pi` on stage (-1: not in the track) to stop `ni`, `delta`
   // places along.
@@ -1163,7 +1140,7 @@ Object.assign(Sinsta, (() => {
   let wheelTimer = 0;
   let wheelFrom = 0;
   let wheelTo = 0;
-  let wheelAt = -Infinity; // the last wheel event's time
+  let wheelAt = -Infinity; // the last wheel event's time, in pixels
   let upDown = false; // its gesture goes up and down
 
   function buildTrack() {
@@ -1266,8 +1243,15 @@ Object.assign(Sinsta, (() => {
     if (!open || e.ctrlKey || e.metaKey || Sinsta.zoomed()) return; // zoom; zoomed in, it pans
     if (e.target.closest && e.target.closest('.sv-viewers, .sd-sheet')) return; // scrolls the list, or the send sheet's
     const mode = e.deltaMode;
-    if (e.timeStamp - wheelAt > WHEEL_SETTLE_MS) upDown = Math.abs(e.deltaY) > Math.abs(e.deltaX); // a new gesture
-    wheelAt = e.timeStamp;
+    if (mode === 0) {
+      // A gesture in pixels goes the way it starts (up and down: a smooth
+      // mouse or trackball); one clearly sideways hands it to the scroller.
+      const dx = Math.abs(e.deltaX);
+      const dy = Math.abs(e.deltaY);
+      if (e.timeStamp - wheelAt > WHEEL_SETTLE_MS) upDown = dy > dx;
+      else if (dx > 2 * dy) upDown = false;
+      wheelAt = e.timeStamp;
+    }
     if (mode === 0 && !upDown) {
       if (wheelTimer) {
         // A trackpad takes over from the wheel: snap again.

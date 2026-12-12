@@ -129,10 +129,11 @@ Object.assign(Sinsta, (() => {
   // Show `src` on a card (`pic`: a profile picture, drawn blurred).
   function cardPicture(card, src, pic) {
     const { img } = card.parts;
-    const put = () => {
+    // `ready`: decoded already, so it shows the one before until it's in.
+    const put = (ready) => {
       if (card.want !== src) return;
       img.src = src;
-      card.classList.toggle('sv-peek-wait', !img.complete);
+      card.classList.toggle('sv-peek-wait', !ready && !img.complete);
       card.classList.toggle('sv-peek-pic', pic);
     };
     if (card.want === src) return;
@@ -146,8 +147,8 @@ Object.assign(Sinsta, (() => {
     else if (pic || card.classList.contains('sv-peek-pic')) {
       const next = new Image();
       next.src = src;
-      if (next.complete) put();
-      else next.decode().catch(() => {}).then(put);
+      if (next.complete) put(true);
+      else next.decode().then(() => put(true), () => put());
     } else {
       const shown = img.complete && img.naturalWidth ? img : card.behind;
       const still = shown && stillOf(shown, img);

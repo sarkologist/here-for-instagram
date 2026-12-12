@@ -23,6 +23,7 @@
         "sending.js",
         "deck.js",
         "rail.js",
+        "stickers.js",
         "stories.js",
         "seen.js",
         "feedback.js",

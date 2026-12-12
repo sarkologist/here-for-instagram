@@ -728,6 +728,42 @@ test('A card per story: the accounts either side of the one on stage keep their 
   assert.deepEqual([before && before.inside && before.apart, after && after.inside && after.apart], [true, true]);
 });
 
+test('A card per story: an account whose stories come in after its card went up keeps its picture there until its story\'s is in', async () => {
+  await freshContext({ 'sinsta-settings': { cardPerStory: true } });
+  await logIn('111');
+  accounts['111'].tray = [reel('2', 'carol', { ago: 300 }), reel('6', 'dan', { ago: 600 }), reel('7', 'erin', { ago: 900 })];
+  accounts['111'].favourites = [];
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=', 'base64');
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/test/pic/**', async (route) => {
+    if (route.request().url().endsWith('/2001.jpg')) await held;
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  assert.deepEqual(await row('following'), ['carol', 'dan', 'erin']);
+  await page.click('.sinsta-story[title="dan"]');
+  await page.waitForSelector('#sinsta-viewer .sv-peek');
+  // Every look of the cards left of the stage: their picture, and whether black.
+  await page.evaluate(() => {
+    window.looks = [];
+    const v = document.querySelector('#sinsta-viewer');
+    const look = () => {
+      const mid = v.querySelector('.sv-stage').getBoundingClientRect();
+      const left = [...v.querySelectorAll('.sv-peek:not(.sv-peek-off):not(.sv-peek-centre)')]
+        .filter((c) => { const r = c.getBoundingClientRect(); return r.width && r.x + r.width / 2 < mid.x + mid.width / 2; })
+        .map((c) => `${(c.querySelector('.sv-peek-img').getAttribute('src') || '').split('/').pop()}${c.classList.contains('sv-peek-wait') ? ' black' : ''}`).join();
+      if (window.looks.at(-1) !== left) window.looks.push(left);
+    };
+    look();
+    new MutationObserver(look).observe(v, { subtree: true, attributes: true, childList: true });
+  });
+  await page.waitForTimeout(1500); // carol's stories are in by now; her story's picture isn't
+  assert.deepEqual(await page.evaluate(() => window.looks), ['2.jpg']);
+  letGo();
+  await page.waitForFunction(() => window.looks.at(-1) === '2001.jpg');
+  assert.deepEqual(await page.evaluate(() => window.looks.filter((l) => l.includes('black'))), []);
+});
+
 test('A story photo slow to load goes on stage as it loads, over the story before, which stays under it until it is in', async () => {
   await freshContext();
   await logIn('111');

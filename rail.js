@@ -39,7 +39,7 @@ Object.assign(Sinsta, (() => {
         const had = old.get(reel.id);
         const seg = (had && had.seg) || el('span', { className: 'sv-rail-seg' });
         const tag = (had && had.tag) || el('span', { className: 'sv-rail-tag' },
-          el('img', { alt: '', src: reel.pic || '', decoding: 'async', draggable: false }), el('b', {}, reel.username));
+          el('img', { alt: '', src: reel.pic || '', decoding: 'async', draggable: false }), el('b', {}, (reel.highlight && reel.title) || reel.username));
         seg.style.width = `${r.n * RAIL.story}px`;
         return { ...r, id: reel.id, seg, tag };
       });

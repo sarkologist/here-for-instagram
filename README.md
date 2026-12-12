@@ -17,7 +17,7 @@ Opening instagram.com reopens whichever of the first three you were last on.
 The gear at the end of the bar opens the settings:
 
 - **Layout:** List or Grid, and the number of columns, for the view you're on (see [List and grid](#list-and-grid)).
-- **Tabs:** untick the ones you don't want in the bar; at least one stays. A tab left out still works at its address, but Home's links no longer land on it, and with Algo out, instagram.com opens the first tab left.
+- **Tabs:** untick the ones you don't want in the bar; at least one stays. A tab left out still works at its address, but Home's links no longer land on it: instagram.com reopens the last of the first three you were on if it's still in the bar, else Algo, or with Algo out too, the first tab left.
 - **A card per story:** in the story viewer (below), a card per story rather than per account; `C` flips it there too.
 - **Feedback** (see [Feedback](#feedback)).
 
@@ -110,7 +110,7 @@ A video story has a seekbar above the reply box, with its time; dragging or clic
 
 Scrolling only moves between accounts; clicks move between an account's stories. The carousel turns as you swipe, with the trackpad's momentum, and comes to rest on an account; a mouse wheel turns it smoothly and settles on the nearest account when you stop. Scrolling up and down turns it too, for mice and trackballs that scroll smoothly.
 
-With **a card per story** (in the settings, or `C`), every story has its own card, and scrolling goes through them one story at a time, on across accounts, with a little more space where the account changes. Each side card shows its account's picture; the dots, only on an account's card nearest the stage. In place of the progress bars, a rail above the stage has a bar per account and a stretch per story, sliding under a fixed tick as you go, white for what's behind and for how much of the current story has played, with each account's picture and name over its part. The accounts either side of the current one always keep theirs.
+With **a card per story** (in the settings, or `C`), every story has its own card, and scrolling goes through them one story at a time, on across accounts, with a little more space where the account changes. Hovering a card still fans the deck open, but doesn't flip through stories, as each has its own card. Each side card shows its account's picture; the dots, only on an account's card nearest the stage. In place of the progress bars, a rail above the stage has a bar per account and a stretch per story, sliding under a fixed tick as you go, white for what's behind and for how much of the current story has played, with each account's picture and name over its part. The accounts either side of the current one always keep theirs.
 
 Stickers work as on Instagram: @mentions, hashtags and locations open their page, and links open in a new tab (the story pauses while the pointer is over one). Tapping the middle of a shared post, reel or story shows Instagram's bubble ("View reel", or the original poster's name), which opens it; the next tap elsewhere dismisses it. The same links sit under the account name ("View post" or "View reel", and "from @…"), beside the title of any song.
 

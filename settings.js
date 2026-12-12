@@ -15,7 +15,8 @@ Object.assign(Sinsta, (() => {
   const { el, icon, onTop } = Sinsta;
   const KEY = 'sinsta-settings';
   const OLD_PER_STORY = 'storyCardPerStory'; // before there were settings
-  const ext = typeof browser === 'object' && browser.storage && browser.storage.local;
+  const store = typeof browser === 'object' && browser.storage;
+  const ext = store && store.local;
   const GEAR = [
     'M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
     'M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z',
@@ -28,6 +29,14 @@ Object.assign(Sinsta, (() => {
     values = { ...values, ...(got || {}) };
     tell();
   };
+  // What this tab wrote, in order, as JSON: its own writes come back as
+  // changes, which would undo a quicker change made since.
+  const mine = [];
+  const hear = (got) => {
+    const at = mine.indexOf(JSON.stringify(got));
+    if (at >= 0) mine.splice(0, at + 1);
+    else take(got);
+  };
 
   const ready = (async () => {
     try {
@@ -39,8 +48,8 @@ Object.assign(Sinsta, (() => {
         }
         if (got[OLD_PER_STORY] !== undefined) ext.remove(OLD_PER_STORY);
         take(got[KEY]);
-        ext.onChanged.addListener((changes, area) => {
-          if (area === 'local' && changes[KEY]) take(changes[KEY].newValue);
+        store.onChanged.addListener((changes, area) => {
+          if (area === 'local' && changes[KEY]) hear(changes[KEY].newValue);
         });
       } else {
         take(JSON.parse(localStorage.getItem(KEY) || 'null'));
@@ -61,8 +70,10 @@ Object.assign(Sinsta, (() => {
     set(k, v) {
       values = { ...values, [k]: v };
       try {
-        if (ext) ext.set({ [KEY]: values });
-        else localStorage.setItem(KEY, JSON.stringify(values));
+        if (ext) {
+          mine.push(JSON.stringify(values));
+          ext.set({ [KEY]: values }).catch(() => {});
+        } else localStorage.setItem(KEY, JSON.stringify(values));
       } catch (_) {}
       tell();
     },
@@ -117,6 +128,7 @@ Object.assign(Sinsta, (() => {
         for (const t of g.children) t.hidden = !tabShown(t.dataset.view);
         g.hidden = ![...g.children].some((t) => !t.hidden);
       }
+      if (!panel.hidden) place(); // the gear moves with the tabs
     });
 
     // Under the gear, its right edge in line with the gear's, kept on screen.
@@ -148,8 +160,11 @@ Object.assign(Sinsta, (() => {
       show(false);
       gear.focus();
     }, true);
-    window.addEventListener('resize', () => !panel.hidden && place());
-    window.addEventListener('scroll', () => show(false), { passive: true });
+    // It stays by the gear as the window changes or the page scrolls (as
+    // the layout controls can scroll it, on profiles).
+    const follow = () => !panel.hidden && place();
+    window.addEventListener('resize', follow);
+    document.addEventListener('scroll', follow, { capture: true, passive: true });
     return gear;
   }
 

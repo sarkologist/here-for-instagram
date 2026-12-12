@@ -1,7 +1,7 @@
 // The Feedback link, at the foot of the settings (settings.js): a plain link to a form on Tally, opened in a
 // new tab. The address carries nothing, not even the extension's version, so
 // that the extension collects no data, as its manifest says: the form has an
-// optional field for the version, which the button's tooltip shows. noreferrer
+// optional field for the version, which the link's tooltip shows. noreferrer
 // keeps Instagram's address from the form.
 Object.assign(Sinsta, (() => {
   'use strict';

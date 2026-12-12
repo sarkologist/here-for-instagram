@@ -1735,14 +1735,18 @@ test('The tab bar stays on one line, giving up spacing, then labels, as the wind
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
-test('Space on a focused button scrolls rather than pressing it', async () => {
+test('Space on a focused button in the bar scrolls rather than pressing it; in the settings, it presses', async () => {
   await open('following', GRID);
   await settled(() => page.evaluate(() => document.querySelectorAll('.sf-tile').length));
-  await page.click('#sinsta-bar .sinsta-gear'); // (List / Grid and the columns are in the settings)
-  await page.focus('.sf-step[title^="More"]');
+  await page.focus('#sinsta-bar .sinsta-gear');
+  await page.keyboard.press(' ');
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-settings')?.getClientRects().length), false);
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.focus('#sinsta-settings .sf-step[title^="More"]');
   await page.keyboard.press(' ');
   await page.waitForTimeout(200);
-  assert.equal(await page.textContent('.sf-count'), '3');
+  assert.equal(await page.textContent('#sinsta-settings .sf-count'), '4');
 });
 
 test('Caught up at the end of the feed: no going back to its start', async () => {
