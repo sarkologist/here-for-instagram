@@ -693,6 +693,36 @@ test('A card per story: the checkbox gives each story a card, and scrolling goes
   assert.equal((await rail()).bars, true);
 });
 
+test('A card per story: the accounts either side of the one on stage keep their labels on the rail, however long their names', async () => {
+  await freshContext();
+  await logIn('111');
+  const long = ['bartholomew_the_wanderer_of_long_names', 'cy', 'dorothea_has_an_even_longer_name_than_that', 'ed'];
+  accounts['111'].tray = long.map((name, i) => reel(String(i + 2), name, { ago: 600 + i * 100 }));
+  accounts['111'].favourites = [];
+  assert.deepEqual(await row('following'), long);
+  await page.click('.sinsta-story');
+  await page.waitForFunction(() => location.pathname === '/stories/bartholomew_the_wanderer_of_long_names/2001/');
+  await page.click('#sinsta-viewer .sv-mode input');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => location.pathname === '/stories/cy/3001/' && !document.querySelector('#sinsta-viewer.sv-scrolling'));
+  // Each account's label: shown, with its name or its picture only, inside the
+  // rail and clear of the others.
+  const tags = () => settled(() => page.evaluate(() => {
+    const rail = document.querySelector('#sinsta-viewer .sv-rail').getBoundingClientRect();
+    const all = [...document.querySelectorAll('#sinsta-viewer .sv-rail-tag')];
+    const box = (t) => t.getBoundingClientRect();
+    return all.map((t) => t.hidden ? null : {
+      name: !t.classList.contains('sv-rail-pic'),
+      inside: box(t).left >= rail.left - 0.5 && box(t).right <= rail.right + 0.5,
+      apart: all.every((u) => u === t || u.hidden || box(t).right <= box(u).left || box(t).left >= box(u).right),
+    });
+  }), 3000);
+  const [before, at, after] = await tags();
+  // cy's own, with its name; the long names either side, there, moved aside.
+  assert.deepEqual(at, { name: true, inside: true, apart: true });
+  assert.deepEqual([before && before.inside && before.apart, after && after.inside && after.apart], [true, true]);
+});
+
 test('A story photo slow to load goes on stage as it loads, over the story before, which stays under it until it is in', async () => {
   await freshContext();
   await logIn('111');

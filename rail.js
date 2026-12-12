@@ -79,23 +79,38 @@ Object.assign(Sinsta, (() => {
     }
 
     // Every account's label over the middle of what shows of its part, kept
-    // in view; one that would overlap a label nearer the current account's is
-    // left out.
+    // in view. The accounts either side of the current one's always show: one
+    // that would overlap the current one's moves out, away from it, to its
+    // picture alone if its name won't fit. Any other that would overlap a
+    // label nearer the current account's is left out.
     function label(cur, span) {
       const order = parts.map((_, a) => a).sort((a, b) => Math.abs(a - cur) - Math.abs(b - cur));
       const taken = [];
+      const clear = (lo, hi) => !taken.some(([p, q]) => lo < q && hi > p);
       for (const a of order) {
         const { tag } = parts[a];
+        const near = Math.abs(a - cur) === 1;
         const l = Math.max(span[a][0], 0);
         const r = Math.min(span[a][1], w);
-        tag.hidden = r <= l && a !== cur;
+        tag.hidden = r <= l && a !== cur && !near;
         if (tag.hidden) continue;
         tag.classList.toggle('sv-rail-other', a !== cur);
-        const tw = tag.offsetWidth;
-        const x = Math.min(Math.max((l + r) / 2, tw / 2), w - tw / 2);
-        const lo = x - tw / 2 - RAIL.space;
-        const hi = x + tw / 2 + RAIL.space;
-        tag.hidden = taken.some(([p, q]) => lo < q && hi > p);
+        let x;
+        let half;
+        for (const pic of near ? [false, true] : [false]) {
+          tag.classList.toggle('sv-rail-pic', pic);
+          half = tag.offsetWidth / 2;
+          x = Math.min(Math.max((l + r) / 2, half), w - half);
+          if (near && !clear(x - half - RAIL.space, x + half + RAIL.space)) {
+            const [p, q] = taken[0]; // the current account's
+            x = a < cur ? p - half - RAIL.space : q + half + RAIL.space;
+          }
+          if (x >= half && x <= w - half) break;
+        }
+        x = Math.min(Math.max(x, half), w - half); // a rail too narrow even for that: over the current one's
+        const lo = x - half - RAIL.space;
+        const hi = x + half + RAIL.space;
+        tag.hidden = !near && !clear(lo, hi);
         if (tag.hidden) continue;
         taken.push([lo, hi]);
         tag.style.left = `${x}px`;

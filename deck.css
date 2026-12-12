@@ -233,6 +233,10 @@
   opacity: 0.55;
 }
 
+.sv-rail-pic b {
+  display: none;
+}
+
 .sv-rail-tag img {
   width: 16px;
   height: 16px;
