@@ -36,6 +36,7 @@
         "stored.js",
         "newer.js",
         "list.js",
+        "status.js",
         "feed.js"
       ],
       "css": [
