@@ -1,0 +1,263 @@
+/* The cards beside the story viewer's stage, placed by deck.js and stories.js.
+   When the carousel turns, the stage flies in from a card's place (see
+   beginTurn), so it moves and dims exactly like the cards. */
+
+.sv-peek {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.4s;
+}
+
+.sv-peek.sv-peek-off {
+  pointer-events: none;
+}
+
+/* Put in place at once, without transitions. */
+.sv-snap,
+.sv-snap * {
+  transition: none !important;
+}
+
+/* Cards have no background of their own, and only the picture is clipped
+   to the rounded corners: a background under the picture, or a clip around
+   the dim, makes Firefox draw a tilted card again whole whenever its dim
+   changes, which is every frame while the carousel turns (with 20-odd
+   cards, frames run late). Only while its picture loads does a card need
+   one, so the cards behind don't show through. */
+.sv-peek-wait {
+  background: #000;
+}
+
+.sv-peek-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.sv-peek-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Stories not loaded yet: the profile picture, blurred to fill the card. */
+.sv-peek-pic .sv-peek-img {
+  filter: blur(24px) brightness(0.7);
+  transform: scale(1.2);
+}
+
+.sv-peek-dim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #000;
+  opacity: var(--dim, 0.3);
+  transition: opacity 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.sv-peek:not(.sv-peek-centre):hover .sv-peek-dim {
+  opacity: 0.1;
+}
+
+.sv-peek-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 15px;
+}
+
+/* Hidden on the card under the stage, at once (the stage is see-through
+   until its story loads), and fading back in as the account you leave slides
+   aside. While scrolling, every card shows it. */
+.sv-peek-label {
+  transition: opacity 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.sv-peek-centre .sv-peek-label {
+  opacity: 0;
+  transition: none;
+}
+
+/* Peeking at a card (see handAt in stories.js): the deck fans open a little
+   quicker than it turns, and only the card's outer part shows, so its label
+   moves there. */
+.sv-hand .sv-peek {
+  transition-duration: 0.25s;
+}
+
+.sv-peek-open-r .sv-peek-label,
+.sv-peek-open-l .sv-peek-label {
+  box-sizing: border-box;
+  width: var(--open, 100%);
+}
+
+.sv-peek-open-r .sv-peek-label {
+  left: auto;
+  align-items: flex-end;
+}
+
+.sv-peek-open-l .sv-peek-label {
+  right: auto;
+  align-items: flex-start;
+}
+
+/* Placed in proportion to the part that shows, so it scales with the deck:
+   its middle 40% of the way in from the card's outer edge, kept within. */
+.sv-peek-open-r .sv-peek-label > *,
+.sv-peek-open-l .sv-peek-label > * {
+  margin: 0 clamp(0px, calc(0.4 * var(--open, 100px) - var(--avatar) / 2), max(0px, calc(var(--open, 100px) - var(--avatar))));
+}
+
+/* The account's profile picture, and under it a dot per story. It spans
+   49% of the part of the card that shows, so the space either side of it
+   keeps its proportion at any window size; cards not peeked at take the
+   nearest card's (--open-rest, set by layoutDeck). */
+.sv-peek-label {
+  --avatar: calc(0.49 * var(--open-rest, 160px));
+}
+
+.sv-peek-open-r .sv-peek-label,
+.sv-peek-open-l .sv-peek-label {
+  --avatar: calc(0.49 * var(--open, 160px));
+}
+
+.sv-peek-avatar {
+  width: var(--avatar);
+  height: var(--avatar);
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+.sv-peek-dots {
+  display: flex;
+  flex-wrap: wrap; /* many stories: further rows */
+  justify-content: center;
+  gap: 4px;
+  width: var(--avatar);
+}
+
+.sv-peek-dots i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
+}
+
+.sv-peek-dots .sv-dot-new {
+  background: #e1306c;
+}
+
+.sv-peek-dots .sv-dot-me {
+  background: #fff;
+}
+
+/* The rail (rail.js), above the stage with a card per story, in place of the
+   stage's own bars. */
+.sv-rail {
+  position: absolute;
+  z-index: 101;
+  display: none;
+  pointer-events: none;
+}
+
+.sv-per-story .sv-rail {
+  display: block;
+}
+
+.sv-per-story .sv-bars {
+  display: none;
+}
+
+.sv-rail-tags {
+  position: relative;
+  height: 22px;
+}
+
+.sv-rail-tag {
+  position: absolute;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #ddd;
+  transform: translateX(-50%);
+}
+
+.sv-rail-tag[hidden] {
+  display: none;
+}
+
+.sv-rail-other {
+  opacity: 0.55;
+}
+
+.sv-rail-pic b {
+  display: none;
+}
+
+.sv-rail-tag img {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.sv-rail-win {
+  position: relative;
+  height: 12px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+}
+
+.sv-rail-in {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px; /* RAIL.gap in rail.js */
+}
+
+.sv-rail-seg {
+  flex: none;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff var(--fill, 0), #555 var(--fill, 0));
+}
+
+.sv-rail-mark {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #fff;
+}
+
+/* With a card per story, every side card has its account's picture, and
+   only where the account changes (the card nearest the stage of each account
+   beside it) its dots. */
+.sv-per-story .sv-peek:not(.sv-peek-edge) .sv-peek-dots {
+  display: none;
+}

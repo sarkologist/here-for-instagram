@@ -619,6 +619,151 @@ test('Scrubbing a side card to a story whose picture isn\'t in yet keeps the one
   await page.waitForFunction((s) => !document.querySelector(`${s} canvas`), card);
 });
 
+test('A card per story: C gives each story a card, and scrolling goes through them, across accounts', async () => {
+  await freshContext();
+  await logIn('111');
+  const dan = reel('6', 'dan', { ago: 600 });
+  for (const n of ['002', '003']) {
+    dan.items.push({ ...dan.items[0], pk: `6${n}`, id: `6${n}`, image_versions2: { candidates: [{ width: 1080, height: 1920, url: `${ORIGIN}/test/pic/6${n}.jpg` }] } });
+  }
+  accounts['111'].tray = [dan, reel('2', 'carol', { ago: 900 })];
+  accounts['111'].favourites = [];
+  assert.deepEqual(await row('following'), ['dan', 'carol']);
+  await page.click('.sinsta-story');
+  await page.waitForFunction(() => location.pathname === '/stories/dan/6001/');
+  await page.waitForSelector('#sinsta-viewer .sv-peek:not(.sv-peek-off)');
+  // The pictures on the cards to the right of the stage, nearest first.
+  const right = () => settled(() => page.evaluate(() => {
+    const mid = document.querySelector('#sinsta-viewer .sv-stage').getBoundingClientRect();
+    return [...document.querySelectorAll('#sinsta-viewer .sv-peek:not(.sv-peek-off)')]
+      .map((c) => [c.getBoundingClientRect(), c.querySelector('.sv-peek-img').getAttribute('src') || ''])
+      .filter(([r]) => r.x + r.width / 2 > mid.x + mid.width / 2)
+      .sort(([a], [b]) => a.x - b.x)
+      .map(([, src]) => src.match(/(\d+)\.jpg/)?.[1]);
+  }), 3000);
+  assert.equal((await right())[0], '2001'); // a card per account
+  await page.keyboard.press('c');
+  assert.deepEqual((await right()).slice(0, 3), ['6002', '6003', '2001']);
+  // Above the stage, in place of its bars, the rail: a bar per account, a
+  // stretch per story, its middle over the stage's; the label of the account
+  // on stage, and of the others. Every side card shows its account's picture;
+  // its dots, only where the account changes.
+  const rail = () => page.evaluate(() => {
+    const v = document.querySelector('#sinsta-viewer');
+    const mid = (e) => { const r = e.getBoundingClientRect(); return Math.round(r.x + r.width / 2); };
+    const tags = [...v.querySelectorAll('.sv-rail-tag:not([hidden])')];
+    return {
+      bars: !!v.querySelector('.sv-bars').offsetParent,
+      segs: [...v.querySelectorAll('.sv-rail-seg')].map((s) => s.offsetWidth),
+      at: tags.filter((t) => !t.classList.contains('sv-rail-other')).map((t) => t.textContent),
+      others: tags.filter((t) => t.classList.contains('sv-rail-other')).map((t) => t.textContent),
+      centred: Math.abs(mid(v.querySelector('.sv-rail-mark')) - mid(v.querySelector('.sv-stage'))) <= 1,
+      pictured: [...v.querySelectorAll('.sv-peek:not(.sv-peek-off):not(.sv-peek-centre) .sv-peek-avatar')].every((a) => a.offsetParent),
+      dotted: [...v.querySelectorAll('.sv-peek:not(.sv-peek-off)')].filter((c) => c.querySelector('.sv-peek-dots').offsetParent)
+        .map((c) => c.querySelector('.sv-peek-img').getAttribute('src').match(/(\d+)\.jpg/)?.[1]),
+    };
+  });
+  assert.deepEqual(await rail(), { bars: false, segs: [72, 24], at: ['dan'], others: ['carol'], centred: true, pictured: true, dotted: ['2001'] });
+  // A notch of a mouse wheel (Firefox: lines), then wait for it to settle.
+  const notch = async (dy, path) => {
+    await page.evaluate((dy) => document.querySelector('#sinsta-viewer .sv-stage')
+      .dispatchEvent(new WheelEvent('wheel', { deltaY: dy, deltaMode: 1, bubbles: true, cancelable: true })), dy);
+    await page.waitForFunction((p) => location.pathname === p && !document.querySelector('#sinsta-viewer.sv-scrolling'), path);
+  };
+  await notch(3, '/stories/dan/6002/');
+  assert.deepEqual((await right()).slice(0, 2), ['6003', '2001']);
+  await notch(3, '/stories/dan/6003/');
+  await notch(3, '/stories/carol/2001/');
+  assert.deepEqual(await rail(), { bars: false, segs: [72, 24], at: ['carol'], others: ['dan'], centred: true, pictured: true, dotted: ['6003'] });
+  // A mouse or trackball whose driver scrolls smoothly: pixels, up and down.
+  await page.mouse.move(20, 300);
+  await page.mouse.wheel(0, -100);
+  await page.waitForFunction(() => location.pathname === '/stories/dan/6003/' && !document.querySelector('#sinsta-viewer.sv-scrolling'));
+  await page.mouse.wheel(0, 100);
+  await page.waitForFunction(() => location.pathname === '/stories/carol/2001/' && !document.querySelector('#sinsta-viewer.sv-scrolling'));
+  // And back: dan's last story, then the one before.
+  await notch(-3, '/stories/dan/6003/');
+  await notch(-3, '/stories/dan/6002/');
+  // The next story turns the deck too; C goes back to a card per account.
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => location.pathname === '/stories/dan/6003/');
+  assert.equal((await right())[0], '2001');
+  await page.keyboard.press('c');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-settings')).cardPerStory), false);
+  assert.equal((await right())[0], '2001');
+  assert.equal((await rail()).bars, true);
+});
+
+test('A card per story: the accounts either side of the one on stage keep their labels on the rail, however long their names', async () => {
+  await freshContext();
+  await logIn('111');
+  const long = ['bartholomew_the_wanderer_of_long_names', 'cy', 'dorothea_has_an_even_longer_name_than_that', 'ed'];
+  accounts['111'].tray = long.map((name, i) => reel(String(i + 2), name, { ago: 600 + i * 100 }));
+  accounts['111'].favourites = [];
+  assert.deepEqual(await row('following'), long);
+  // Set in the settings, from the tab bar's gear.
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.click('#sinsta-settings input[name="cardPerStory"]');
+  await page.keyboard.press('Escape');
+  await page.click('.sinsta-story');
+  await page.waitForFunction(() => location.pathname === '/stories/bartholomew_the_wanderer_of_long_names/2001/');
+  await page.waitForSelector('#sinsta-viewer.sv-per-story');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => location.pathname === '/stories/cy/3001/' && !document.querySelector('#sinsta-viewer.sv-scrolling'));
+  // Each account's label: shown, with its name or its picture only, inside the
+  // rail and clear of the others.
+  const tags = () => settled(() => page.evaluate(() => {
+    const rail = document.querySelector('#sinsta-viewer .sv-rail').getBoundingClientRect();
+    const all = [...document.querySelectorAll('#sinsta-viewer .sv-rail-tag')];
+    const box = (t) => t.getBoundingClientRect();
+    return all.map((t) => t.hidden ? null : {
+      name: !t.classList.contains('sv-rail-pic'),
+      inside: box(t).left >= rail.left - 0.5 && box(t).right <= rail.right + 0.5,
+      apart: all.every((u) => u === t || u.hidden || box(t).right <= box(u).left || box(t).left >= box(u).right),
+    });
+  }), 3000);
+  const [before, at, after] = await tags();
+  // cy's own, with its name; the long names either side, there, moved aside.
+  assert.deepEqual(at, { name: true, inside: true, apart: true });
+  assert.deepEqual([before && before.inside && before.apart, after && after.inside && after.apart], [true, true]);
+});
+
+test('A card per story: an account whose stories come in after its card went up keeps its picture there until its story\'s is in', async () => {
+  await freshContext({ 'sinsta-settings': { cardPerStory: true } });
+  await logIn('111');
+  accounts['111'].tray = [reel('2', 'carol', { ago: 300 }), reel('6', 'dan', { ago: 600 }), reel('7', 'erin', { ago: 900 })];
+  accounts['111'].favourites = [];
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=', 'base64');
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/test/pic/**', async (route) => {
+    if (route.request().url().endsWith('/2001.jpg')) await held;
+    route.fulfill({ contentType: 'image/png', body: png });
+  });
+  assert.deepEqual(await row('following'), ['carol', 'dan', 'erin']);
+  await page.click('.sinsta-story[title="dan"]');
+  await page.waitForSelector('#sinsta-viewer .sv-peek');
+  // Every look of the cards left of the stage: their picture, and whether black.
+  await page.evaluate(() => {
+    window.looks = [];
+    const v = document.querySelector('#sinsta-viewer');
+    const look = () => {
+      const mid = v.querySelector('.sv-stage').getBoundingClientRect();
+      const left = [...v.querySelectorAll('.sv-peek:not(.sv-peek-off):not(.sv-peek-centre)')]
+        .filter((c) => { const r = c.getBoundingClientRect(); return r.width && r.x + r.width / 2 < mid.x + mid.width / 2; })
+        .map((c) => `${(c.querySelector('.sv-peek-img').getAttribute('src') || '').split('/').pop()}${c.classList.contains('sv-peek-wait') ? ' black' : ''}`).join();
+      if (window.looks.at(-1) !== left) window.looks.push(left);
+    };
+    look();
+    new MutationObserver(look).observe(v, { subtree: true, attributes: true, childList: true });
+  });
+  await page.waitForTimeout(1500); // carol's stories are in by now; her story's picture isn't
+  assert.deepEqual(await page.evaluate(() => window.looks), ['2.jpg']);
+  letGo();
+  await page.waitForFunction(() => window.looks.at(-1) === '2001.jpg');
+  assert.deepEqual(await page.evaluate(() => window.looks.filter((l) => l.includes('black'))), []);
+});
+
 test('A story photo slow to load goes on stage as it loads, over the story before, which stays under it until it is in', async () => {
   await freshContext();
   await logIn('111');

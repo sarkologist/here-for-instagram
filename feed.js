@@ -1457,8 +1457,8 @@
       toggleSave(it, hovered.querySelector('[data-act="save"]'));
       return;
     }
-    // Inline, the keys scroll the page, as usual.
-    if (!SCROLL_KEYS.has(e.key) || inline() || oneList.key(e)) return;
+    // Inline, the keys scroll the page, as usual; in the settings, they press.
+    if (!SCROLL_KEYS.has(e.key) || (t.closest && t.closest('#sinsta-settings')) || inline() || oneList.key(e)) return;
     e.stopPropagation();
     // Scroll it here unless it has the focus itself, so that Space on a
     // focused button (the column count, a like) scrolls rather than presses.

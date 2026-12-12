@@ -1,7 +1,7 @@
-// The tab bar's Feedback button: a plain link to a form on Tally, opened in a
+// The Feedback link, at the foot of the settings (settings.js): a plain link to a form on Tally, opened in a
 // new tab. The address carries nothing, not even the extension's version, so
 // that the extension collects no data, as its manifest says: the form has an
-// optional field for the version, which the button's tooltip shows. noreferrer
+// optional field for the version, which the link's tooltip shows. noreferrer
 // keeps Instagram's address from the form.
 Object.assign(Sinsta, (() => {
   'use strict';
@@ -19,10 +19,7 @@ Object.assign(Sinsta, (() => {
     target: '_blank',
     rel: 'noopener noreferrer',
     title: `Feedback on Here for Instagram${version && ` ${version}`}: report a problem or suggest something (opens a form in a new tab)`,
-  }, icon(BUBBLE));
-  feedbackLink.setAttribute('aria-label', 'Feedback');
-  // The bar takes clicks on its links to go there in place: not this one.
-  feedbackLink.addEventListener('click', (e) => e.stopPropagation());
+  }, icon(BUBBLE), 'Feedback');
 
   return { feedbackLink };
 })());

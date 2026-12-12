@@ -8,7 +8,8 @@ Object.assign(Sinsta, (() => {
 
   const {
     gql, forgetTokens, heldBack, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
-    go, nav, title, el, stillOf, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
+    go, nav, title, el, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
+    deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, deckSpare, storyRail, settings, stickersOf, stickerPlaceholder: placeholder,
   } = Sinsta;
 
   // The persisted GraphQL queries Instagram's own story viewer uses. If
@@ -33,6 +34,7 @@ Object.assign(Sinsta, (() => {
   let current = null; // the <img> or <video> on stage
   let shown = false; // current media has actually loaded
   let raf = 0;
+  let played = 0; // of the story on stage, for the rail
   let muted = true;
   let speed = 1;
   let spacePaused = false;
@@ -119,10 +121,11 @@ Object.assign(Sinsta, (() => {
     toast,
     foot);
   const closeBtn = el('button', { className: 'sv-close', type: 'button', title: 'Close (Esc)' }, icon(['M6 6l12 12M18 6L6 18']));
-  // The viewer scrolls sideways, one snap point per account (see Scrolling
+  // The viewer scrolls sideways, one snap point per card (see Scrolling
   // the carousel): `view` stays put while `wide` gives it room to scroll.
-  const view = el('div', { className: 'sv-view' }, closeBtn, stage, viewersBox);
-  const stops = el('div'); // a snap point per account, placed by sizeScroller
+  const rail = storyRail(); // with a card per story
+  const view = el('div', { className: 'sv-view' }, closeBtn, rail.node, stage, viewersBox);
+  const stops = el('div'); // a snap point per card, placed by buildTrack
   const wide = el('div', { className: 'sv-wide' }, view, stops);
   const root = el('div', { id: 'sinsta-viewer' }, wide);
 
@@ -237,6 +240,7 @@ Object.assign(Sinsta, (() => {
       m: () => setMuted(!muted),
       l: toggleLike,
       v: () => showListing(!listing),
+      c: () => settings.set('cardPerStory', !perStory),
       '<': () => setSpeed(shiftSpeed(speed, -1)),
       '>': () => setSpeed(shiftSpeed(speed, 1)),
     };
@@ -521,50 +525,6 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  // Clickable stickers: what each points to and where it sits, as fractions
-  // of the media (x, y are its centre; rotation is in turns), largest first
-  // so smaller ones lying on top stay clickable.
-  function stickersOf(it) {
-    const out = [];
-    const add = (stickers, target) => {
-      for (const s of stickers || []) {
-        const t = s && s.width && s.height && !placeholder(s) && target(s);
-        if (t) out.push({ ...t, x: s.x, y: s.y, w: s.width, h: s.height, rot: s.rotation || 0 });
-      }
-    };
-    const mention = (username) => username && { href: `/${username}/`, title: `@${username}` };
-    add(it.story_bloks_stickers, (s) => {
-      const data = s.bloks_sticker && s.bloks_sticker.sticker_data;
-      return data && data.ig_mention && mention(data.ig_mention.username);
-    });
-    add(it.reel_mentions, (s) => s.user && mention(s.user.username));
-    add(it.story_locations, (s) => s.location && s.location.pk
-      && { href: `/explore/locations/${s.location.pk}/`, title: 'Open location' });
-    add(it.story_hashtags, (s) => s.hashtag && s.hashtag.name
-      && { href: `/explore/tags/${encodeURIComponent(s.hashtag.name)}/`, title: `#${s.hashtag.name}` });
-    add(it.story_link_stickers, (s) => s.story_link && /^https:\/\//.test(s.story_link.url)
-      && { href: s.story_link.url, title: linkTarget(s.story_link.url), external: true });
-    return out.sort((a, b) => b.w * b.h - a.w * a.h);
-  }
-
-  // Shared posts, and the mention of their author, are placed at the middle
-  // quarter whatever their real size: as a clickable area they would swallow
-  // taps meant to advance, so they get links in the header instead.
-  function placeholder(s) {
-    return s.x === 0.5 && s.y === 0.5 && s.width === 0.5 && s.height === 0.5;
-  }
-
-  // Link stickers go through Instagram's redirect; show where they lead.
-  function linkTarget(url) {
-    try {
-      const u = new URL(url);
-      const real = u.hostname === 'l.instagram.com' ? u.searchParams.get('u') : url;
-      return real ? new URL(real).hostname.replace(/^www\./, '') : url;
-    } catch (_) {
-      return url;
-    }
-  }
-
   // One request for several accounts' stories. Since November 2026 this
   // query needs /api/graphql and the session tokens: /graphql/query
   // answers it with an HTML page.
@@ -595,6 +555,7 @@ Object.assign(Sinsta, (() => {
       // While the story on stage loads, the rest waits for it (see show).
       if (open && storyIn) {
         preload();
+        restack();
         renderDeck();
       }
       return got ? got.reels_media || [] : null;
@@ -778,83 +739,47 @@ Object.assign(Sinsta, (() => {
     node.load();
   }
 
-  // ---- Neighbouring accounts ----------------------------------------------
+  // ---- Neighbouring cards -------------------------------------------------
 
-  // The accounts before and after the current one, as cards beside the stage;
-  // clicking one goes to the story it shows. The free room on each side is
-  // split by a geometric falloff: each card's visible share is DECK.ratio of
-  // the nearer one's, and cards whose share would be under DECK.minStrip
-  // stage widths are left out. A card's outer edge goes where its share ends
-  // and the nearer card covers the rest of it. Its scale and angle follow its
-  // share, so near cards are large and flat, far ones smaller and turned.
-  const DECK = { ratio: 0.91, scaleFar: 0.63, angleNear: 0, angleFar: 20, minStrip: 0.075, persp: 1.4, fade: 0.09, margin: 0.015 };
-  const peeks = new Map(); // reel id -> card element
+  // The accounts before and after the current one, as cards beside the stage
+  // (placed by deck.js); clicking one goes to the story it shows. With "A
+  // card per story" on, a card per story instead, a little farther apart
+  // where the account changes: the cards are the scroller's stops (track).
+  const peeks = new Map(); // card key (keyOf) -> card element
   const peekAsked = new Set(); // reel ids whose stories the cards asked for
-  let slots = []; // right-hand card placements, nearest first: { x, th, s, edge } (edge: where its share ends)
+  let slots = []; // right-hand card placements, nearest first (deckSlots)
   let deckW = 0;
   let deckH = 0;
 
+  const keyOf = (stop) => `${list[stop.k].id} ${stop.j}`;
+
   function layoutDeck() {
     const FW = root.clientWidth;
-    const FH = root.clientHeight;
-    const W = stage.offsetWidth;
-    const H = stage.offsetHeight;
-    deckW = W;
-    deckH = H;
-    slots = [];
-    const room = FW / 2 - DECK.margin * FW - W / 2;
-    if (!W || room <= 0) return sizeScroller(FW, W);
-    const d = DECK.persp * FH;
-    view.style.perspective = `${d}px`;
-    let n = 40;
-    let strips = [];
-    for (; n >= 1; n--) {
-      const sum = (1 - DECK.ratio ** n) / (1 - DECK.ratio);
-      strips = Array.from({ length: n }, (_, k) => (room * DECK.ratio ** k) / sum);
-      if (strips[n - 1] >= DECK.minStrip * W) break;
-    }
-    let edge = W / 2;
-    for (let k = 0; k < n; k++) {
-      edge += strips[k];
-      const u = strips[k] / strips[0];
-      const s = DECK.scaleFar + (1 - DECK.scaleFar) * u;
-      const th = DECK.angleNear + (DECK.angleFar - DECK.angleNear) * (1 - u);
-      // Turned with its outer edge toward the viewer, that edge projects to
-      // (x + half·cos θ) · d / (d − half·sin θ); put it at `edge`.
-      const r = (th * Math.PI) / 180;
-      const half = (W * s) / 2;
-      const x = (edge * (d - half * Math.sin(r))) / d - half * Math.cos(r);
-      slots.push({ x, th, s, edge });
-    }
+    deckW = stage.offsetWidth;
+    deckH = stage.offsetHeight;
+    const got = deckSlots(FW, root.clientHeight, deckW);
+    slots = got.slots;
+    view.style.perspective = `${got.d}px`;
     // Cards not peeked at size their labels as if they were the nearest one
     // (see .sv-peek-label).
-    if (slots.length) view.style.setProperty('--open-rest', `${openAt(1)}px`);
-    sizeScroller(FW, W);
+    if (slots.length) view.style.setProperty('--open-rest', `${deckOpen(slots, deckW, 1)}px`);
+    unit = Math.max(1, Math.round(slots.length ? slots[0].x : deckW + 16)); // px of scrolling per stop
+    view.style.width = `${FW}px`;
+    rail.place(stage.offsetLeft + deckW / 2, stage.offsetTop, FW);
+    deckFW = FW;
+    syncScroll();
   }
 
-  function peekCard(reel) {
-    const img = el('img', { className: 'sv-peek-img', alt: '', decoding: 'async', draggable: false, fetchPriority: 'low' });
-    const avatar = el('img', { className: 'sv-peek-avatar', alt: reel.username, title: reel.username, decoding: 'async', draggable: false });
-    if (reel.pic) avatar.src = reel.pic;
-    const dots = el('div', { className: 'sv-peek-dots' });
-    const label = el('div', { className: 'sv-peek-label' }, avatar, dots);
-    const card = el('div', { className: 'sv-peek' }, el('div', { className: 'sv-peek-clip' }, img), el('div', { className: 'sv-peek-dim' }), label);
-    card.parts = { img, dots };
-    card.reel = reel;
-    // Opaque until its picture is in (see .sv-peek-wait); one that fails
-    // stays black.
-    img.addEventListener('load', () => card.classList.remove('sv-peek-wait'));
-    // What it showed before, behind its picture until that is in (fillPeek).
-    const clearBehind = () => {
-      if (card.behind) card.behind.remove();
-      card.behind = null;
-    };
-    img.addEventListener('load', clearBehind);
-    img.addEventListener('error', clearBehind);
-    card.addEventListener('click', () => toReel(list.indexOf(reel), scrubId === reel.id ? scrubJ : null));
-    card.addEventListener('pointermove', (e) => scrub(reel, card, e));
+  // A card for a stop: an account (j null), or with a card per story, story j.
+  function peekCard(stop) {
+    const reel = list[stop.k];
+    const card = deckCard(reel);
+    card.j = stop.j;
+    card.key = keyOf(stop);
+    card.addEventListener('click', () => goTo(list.indexOf(reel), scrubId === reel.id ? scrubJ : card.j));
+    card.addEventListener('pointermove', (e) => scrub(card, e));
     card.addEventListener('pointerenter', (e) => {
-      if (e.pointerType !== 'touch') peekAt(reel); // a tap just turns
+      if (e.pointerType !== 'touch') peekAt(card); // a tap just turns
     });
     card.addEventListener('pointerleave', (e) => {
       // A stray leave with the pointer still on the card (as a click can
@@ -864,16 +789,16 @@ Object.assign(Sinsta, (() => {
       if (at && card.contains(at)) return;
       // Onto another card, that one's pointerenter takes over.
       const to = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.sv-peek');
-      if (peekId === reel.id && !(to && sideCard(to))) unpeek();
+      if (peekId === card.key && !(to && sideCard(to))) unpeek();
     });
     return card;
   }
 
-  // What a card shows, which is where going to it lands: for an account
-  // behind, the story you left it on (its last, unless you jumped away); for
-  // one ahead, its first unseen story; for the current one (hidden under the
-  // stage until it turns away), the story on stage. While an account's stories
-  // are unknown, its profile picture.
+  // What an account's card shows, which is where going to it lands: for an
+  // account behind, the story you left it on (its last, unless you jumped
+  // away); for one ahead, its first unseen story; for the current one
+  // (hidden under the stage until it turns away), the story on stage. While
+  // an account's stories are unknown, its profile picture.
   function storyAt(reel, items, off) {
     if (!off) {
       if (ii === START) return items[firstUnseen(reel, items)];
@@ -883,83 +808,68 @@ Object.assign(Sinsta, (() => {
     return items[reel.leftAt != null ? Math.min(reel.leftAt, items.length - 1) : items.length - 1];
   }
 
-  function fillPeek(card, reel, off) {
+  // `at`: the story to show instead (a card per story's own).
+  function fillPeek(card, reel, off, at = null) {
     const items = media.get(reel.id);
     const scrubbed = items && reel.id === scrubId && scrubJ != null;
-    const item = items && items.length ? (scrubbed ? items[Math.min(scrubJ, items.length - 1)] : storyAt(reel, items, off)) : null;
-    const { img, dots } = card.parts;
-    const src = (item && item.thumb) || reel.pic;
-    const pic = !item || !item.thumb;
-    const put = () => {
-      if (card.want !== src) return;
-      img.src = src;
-      card.classList.toggle('sv-peek-wait', !img.complete);
-      card.classList.toggle('sv-peek-pic', pic);
-    };
-    if (card.want !== src) {
-      card.want = src;
-      // A card already showing a picture keeps it until the next one is in
-      // (or fails), as scrubbing would otherwise flash the black of
-      // .sv-peek-wait between stories: behind the next, which comes in over
-      // it as it loads, blurry then sharp (Instagram's are progressive
-      // JPEGs). From or to the profile picture, drawn blurred, only once in.
-      if (!img.getAttribute('src') || card.classList.contains('sv-peek-wait')) put();
-      else if (pic || card.classList.contains('sv-peek-pic')) {
-        const next = new Image();
-        next.src = src;
-        if (next.complete) put();
-        else next.decode().catch(() => {}).then(put);
-      } else {
-        const shown = img.complete && img.naturalWidth ? img : card.behind;
-        const still = shown && stillOf(shown, img);
-        img.src = src;
-        if (still && !img.complete) {
-          if (card.behind) card.behind.replaceWith(still);
-          else img.before(still);
-          card.behind = still;
-        }
-      }
-    }
+    const j = scrubbed ? scrubJ : at;
+    const item = items && items.length ? (j != null ? items[Math.min(j, items.length - 1)] : storyAt(reel, items, off)) : null;
+    const { dots } = card.parts;
+    cardPicture(card, (item && item.thumb) || reel.pic, !item || !item.thumb);
     // A dot per story: the one it shows white, the rest pink while unwatched
     // and grey once watched. How old it is shows only on the stage.
-    const j = item ? items.indexOf(item) : -1;
-    const tones = item ? items.map((it, k) => (k === j ? 'me' : it.takenAt > reel.seenAt ? 'new' : '')).join() : '';
+    const me = item ? items.indexOf(item) : -1;
+    const tones = item ? items.map((it, k) => (k === me ? 'me' : it.takenAt > reel.seenAt ? 'new' : '')).join() : '';
     if (dots.dataset.tones !== tones) {
       dots.dataset.tones = tones;
-      dots.replaceChildren(...(item ? items.map((it, k) => el('i', { className: k === j ? 'sv-dot-me' : it.takenAt > reel.seenAt ? 'sv-dot-new' : '' })) : []));
+      dots.replaceChildren(...(item ? items.map((it, k) => el('i', { className: k === me ? 'sv-dot-me' : it.takenAt > reel.seenAt ? 'sv-dot-new' : '' })) : []));
     }
   }
 
   function renderDeck() {
-    if (!open) return;
+    if (!open || !track.length) return;
     const n = slots.length;
-    const pos = scrolling ? scrollPos : ri;
-    const lo = Math.max(0, Math.floor(pos) - n - 1);
-    const hi = Math.min(list.length - 1, Math.ceil(pos) + n + 1);
+    const p = scrolling ? scrollPos : restAt;
+    const pos = deckAt(p);
+    const c = Math.round(p);
     const keep = new Set();
     const missing = [];
     const starting = []; // new cards, and where they go once started out
     const hand = handAt();
-    for (let k = lo; k <= hi; k++) {
-      const reel = list[k];
-      const off = k - pos;
+    if (perStory) rail.move(p, scrolling ? 0.5 : played);
+    const reuse = deckSpare(peeks, track, keyOf, (st) => list[st.k].id, (st) => st.pos - pos); // no flash of empty
+    for (let i = Math.max(0, c - n - 2); i <= Math.min(track.length - 1, c + n + 2); i++) {
+      const stop = track[i];
+      const reel = list[stop.k];
+      const off = stop.pos - pos;
       const d = Math.abs(off);
-      keep.add(reel.id);
+      const key = keyOf(stop);
+      keep.add(key);
       if (!media.has(reel.id) && !pending.has(reel.id) && !peekAsked.has(reel.id)) missing.push(reel.id);
-      let card = peeks.get(reel.id);
+      let card = peeks.get(key);
+      if (!card && reuse.has(key)) {
+        card = reuse.get(key);
+        reuse.delete(key);
+        if (peekId === card.key) peekId = key;
+        Object.assign(card, { j: stop.j, key });
+        peeks.set(key, card);
+      }
       const fresh = !card;
       if (fresh) {
-        card = peekCard(reel);
-        peeks.set(reel.id, card);
+        card = peekCard(stop);
+        peeks.set(key, card);
         view.insertBefore(card, stage);
       }
-      fillPeek(card, reel, k - ri);
-      const { transform, dim } = placement(off, hand(k));
-      card.classList.toggle('sv-peek-open-r', hand.k === k && off > 0);
-      card.classList.toggle('sv-peek-open-l', hand.k === k && off < 0);
-      if (hand.k === k) card.style.setProperty('--open', `${hand.open}px`);
+      fillPeek(card, reel, stop.k - ri, stop.j);
+      card.off = off; // (see deckSpare)
+      const near = track[i - Math.sign(off)]; // toward the stage
+      card.classList.toggle('sv-peek-edge', !!off && (!near || near.k !== stop.k));
+      const { transform, dim } = deckPlace(slots, off, { push: hand(i), moving: scrolling, unit });
+      card.classList.toggle('sv-peek-open-r', hand.i === i && off > 0);
+      card.classList.toggle('sv-peek-open-l', hand.i === i && off < 0);
+      if (hand.i === i) card.style.setProperty('--open', `${hand.open}px`);
       // While scrolling, the stage is hidden and every card shows, the
-      // farthest fading out as it goes. After a turn, the new account's card
+      // farthest fading out as it goes. After a turn, the new stop's card
       // stays under the stage, which is see-through until its story has
       // loaded, so the picture is there from the start.
       const inView = scrolling ? d < (n || 1) + 1 : !!d && d <= n;
@@ -985,10 +895,11 @@ Object.assign(Sinsta, (() => {
       view.getBoundingClientRect();
       for (const [card, transform, opacity] of starting) Object.assign(card.style, { transform, opacity });
     }
-    for (const [id, card] of peeks) {
-      if (keep.has(id)) continue;
+    for (const card of reuse.values()) card.remove(); // out of range
+    for (const [key, card] of peeks) {
+      if (keep.has(key)) continue;
       card.remove();
-      peeks.delete(id);
+      peeks.delete(key);
     }
     for (let i = 0; i < missing.length; i += 10) {
       const ids = missing.slice(i, i + 10);
@@ -997,53 +908,45 @@ Object.assign(Sinsta, (() => {
     }
   }
 
-  // Where a card `off` places from the middle goes, and how dim it is. While
-  // the carousel scrolls, `off` is fractional: between two places, a card is
-  // part way from one to the other. `push` moves it outward, in px.
-  function placement(off, push = 0) {
-    const d = Math.abs(off);
-    const sign = Math.sign(off);
-    const n = slots.length;
-    if (!d) return { transform: 'none', dim: 0 };
-    if (!n && !scrolling) return { transform: 'none', dim: Math.min(0.85, 0.15 + d * DECK.fade) };
-    if (!n) {
-      // No room for cards beside the stage: while scrolling, they slide in
-      // from off screen.
-      return { transform: `translateX(${off * unit}px)`, dim: Math.min(d, 1) * 0.3 };
-    }
-    const k = Math.min(Math.floor(d), n);
-    const f = k === n ? 0 : d - k;
-    const a = k ? slots[k - 1] : { x: 0, th: 0, s: 1 };
-    const b = slots[Math.min(k, n - 1)];
-    const x = a.x + (b.x - a.x) * f + push;
-    const th = a.th + (b.th - a.th) * f;
-    const s = a.s + (b.s - a.s) * f;
-    const far = 0.15 + DECK.fade;
-    return {
-      transform: `translateX(${sign * x}px) rotateY(${-sign * th}deg) scale(${s})`,
-      dim: d < 1 ? d * far : Math.min(0.85, 0.15 + d * DECK.fade),
-    };
+  // "A card per story": a setting (settings.js), which C flips too.
+  let perStory = false;
+  settings.onChange((v) => v.cardPerStory !== perStory && setPerStory(!!v.cardPerStory));
+
+  function setPerStory(on) {
+    perStory = on;
+    root.classList.toggle('sv-per-story', on);
+    if (!open) return;
+    dropPeek();
+    if (shownStop) shownStop.j = on && ii >= 0 ? ii : null;
+    syncScroll();
+    renderDeck();
+  }
+
+  // Go to story j of account k (j null: where its card lands).
+  function goTo(k, j) {
+    if (k !== ri) return toReel(k, j);
+    if (j == null || j === ii) return;
+    ii = j;
+    show();
   }
 
   // ---- Peeking at a card -------------------------------------------------
 
   // Hovering a card beside the stage fans the deck open there, like a hand of
-  // cards: every other card on that side shows DECK.ratio as much of itself,
-  // as if one place further out, and the hovered card takes the room that
-  // frees. Not while the carousel moves; and a card that comes to rest under
-  // a still pointer waits for the pointer to move.
-  let peekId = null; // the account whose card is peeked at
+  // cards (deckFan). Not while the carousel moves; and a card that comes to
+  // rest under a still pointer waits for the pointer to move.
+  let peekId = null; // the key of the card peeked at
   let scrubId = null; // the account whose stories the pointer flips through
   let scrubJ = null; // the story it points at
   let peekRearm = null; // where the pointer was when the deck last moved
   let pointerX = -1;
   let pointerY = -1;
 
-  const sideCard = (card) => !card.classList.contains('sv-peek-off') && card.reel !== list[ri];
+  const sideCard = (card) => !card.classList.contains('sv-peek-off') && card.key !== keyOf(track[restAt]);
 
-  function peekAt(reel) {
-    if (!open || scrolling || turning || peekRearm || reel === list[ri] || peekId === reel.id) return;
-    peekId = reel.id;
+  function peekAt(card) {
+    if (!open || scrolling || turning || peekRearm || !sideCard(card) || peekId === card.key) return;
+    peekId = card.key;
     scrubId = scrubJ = null;
     root.classList.add('sv-hand');
     renderDeck();
@@ -1072,18 +975,19 @@ Object.assign(Sinsta, (() => {
     peekRearm = null;
     const hit = document.elementFromPoint(pointerX, pointerY);
     const card = hit && hit.closest('.sv-peek');
-    if (card && sideCard(card)) peekAt(card.reel);
+    if (card && sideCard(card)) peekAt(card);
   }, true);
 
-  // Across the part of a peeked card that shows, the pointer flips through
-  // its account's stories, and clicking lands on the one it shows.
-  function scrub(reel, card, e) {
-    if (e.pointerType === 'touch' || reel.id !== peekId) return;
+  // Across the part of a peeked account's card that shows, the pointer flips
+  // through its stories, and clicking lands on the one it shows.
+  function scrub(card, e) {
+    if (perStory || e.pointerType === 'touch' || card.key !== peekId) return;
+    const reel = card.reel;
     const items = media.get(reel.id);
     if (!items || !items.length) return;
     const k = list.indexOf(reel);
     const side = Math.sign(k - ri);
-    const over = Math.abs(k - ri) === 1 ? stage : peeks.get(list[k - side].id); // the card on top of it
+    const over = Math.abs(k - ri) === 1 ? stage : peeks.get(keyOf(track[k - side])); // the card on top of it
     if (!over) return;
     const r = card.getBoundingClientRect();
     const o = over.getBoundingClientRect();
@@ -1095,48 +999,21 @@ Object.assign(Sinsta, (() => {
     fillPeek(card, reel, k - ri);
   }
 
-  // How far (px, outward) the peek moves the card at index k, with `centre`
-  // in the middle; .k is the card peeked at, or -1.
-  function handAt(centre = ri) {
+  // How far (px, outward) the peek moves the card at stop i, with stop
+  // `centre` in the middle; .i is the stop peeked at, or -1.
+  function handAt(centre = restAt) {
     const none = () => 0;
-    none.k = -1;
-    const k = peekId && !scrolling ? list.findIndex((r) => r.id === peekId) : -1;
+    none.i = -1;
+    const i = peekId && !scrolling ? track.findIndex((s) => keyOf(s) === peekId) : -1;
     const n = slots.length;
-    const D = Math.abs(k - centre);
-    if (k < 0 || !D || D > n) return none;
-    const E = [deckW / 2, ...slots.map((t) => t.edge)]; // where each share ends; E[0] the stage's edge
-    const strip = (j) => E[j] - E[j - 1];
-    let gain = 0;
-    for (let j = 1; j <= n; j++) if (j !== D) gain += strip(j) * (1 - DECK.ratio);
-    const shift = [0];
-    let e = E[0];
-    for (let j = 1; j <= n; j++) {
-      e += j === D ? strip(j) + gain : strip(j) * DECK.ratio;
-      shift.push(e - E[j]);
-    }
-    const side = Math.sign(k - centre);
-    const hand = (i) => (Math.sign(i - centre) === side ? shift[Math.min(Math.abs(i - centre), n)] : 0);
-    hand.k = k;
-    hand.open = openAt(D);
+    const D = Math.abs(i - centre);
+    if (i < 0 || !D || D > n) return none;
+    const shift = deckFan(slots, deckW, D);
+    const side = Math.sign(i - centre);
+    const hand = (x) => (Math.sign(x - centre) === side ? shift[Math.min(Math.abs(x - centre), n)] : 0);
+    hand.i = i;
+    hand.open = deckOpen(slots, deckW, D);
     return hand;
-  }
-
-  // How much of the card D places out shows while it's peeked at, in its own
-  // px: its share, and what every other card on that side gives up.
-  function openAt(D) {
-    const E = [deckW / 2, ...slots.map((t) => t.edge)];
-    let open = E[D] - E[D - 1];
-    for (let j = 1; j < E.length; j++) if (j !== D) open += (E[j] - E[j - 1]) * (1 - DECK.ratio);
-    const t = slots[D - 1];
-    return open / (t.s * Math.cos((t.th * Math.PI) / 180));
-  }
-
-  // Apply styles at once, without transitions.
-  function snap(node, apply) {
-    node.classList.add('sv-snap');
-    apply();
-    node.getBoundingClientRect();
-    node.classList.remove('sv-snap');
   }
 
   function clearDeck() {
@@ -1151,26 +1028,28 @@ Object.assign(Sinsta, (() => {
     endScroll();
     landed = false;
     arrived();
-    shownReel = null;
+    shownStop = null;
     snap(stage, () => {
       stage.style.transform = '';
       stage.style.setProperty('--dim', '0');
     });
   }
 
-  // Changing account turns the carousel, as in a coverflow. The stage, already
-  // showing the new account with its controls, flies in from where that
-  // account's card was, brightening as it comes; the card itself moves in
-  // under it, standing in until the story has loaded. The account left behind
-  // becomes a card where the stage was and slides aside.
+  // Changing account (with a card per story, story) turns the carousel, as
+  // in a coverflow. The stage, already showing the new one with its controls,
+  // flies in from where its card was, brightening as it comes; the card
+  // itself moves in under it, standing in until the story has loaded. The one
+  // left behind becomes a card where the stage was and slides aside.
   let turning = false;
-  let arriving = false; // turned to an account whose story hasn't loaded yet
+  let arriving = false; // turned to a story that hasn't loaded yet
   let turnTimer = 0;
-  let shownReel = null; // the account last put on stage
-  const TURN_MS = 400; // as the transitions in content.css
+  let shownStop = null; // what was last put on stage: { reel, j } (j as in track)
+  const TURN_MS = 400; // as the transitions in deck.css
 
-  function beginTurn(prev, delta) {
-    const card = peeks.get(prev.id);
+  // From stop `pi` on stage (-1: not in the track) to stop `ni`, `delta`
+  // places along.
+  function beginTurn(pi, ni, delta) {
+    const card = pi >= 0 && peeks.get(keyOf(track[pi]));
     if (card) {
       snap(card, () => {
         card.classList.add('sv-peek-centre');
@@ -1179,7 +1058,7 @@ Object.assign(Sinsta, (() => {
         card.style.setProperty('--dim', '0');
       });
     }
-    const from = placement(delta, handAt(list.indexOf(prev))(ri)); // from where its card is, peeked or not
+    const from = deckPlace(slots, delta, { push: pi >= 0 ? handAt(pi)(ni) : 0 }); // from where its card is, peeked or not
     snap(stage, () => {
       stage.style.transform = from.transform;
       stage.style.setProperty('--dim', String(from.dim));
@@ -1219,39 +1098,84 @@ Object.assign(Sinsta, (() => {
 
   // ---- Scrolling the carousel ---------------------------------------------
 
-  // The viewer is a sideways scroller with a snap point per account, so a
+  // The viewer is a sideways scroller with a snap point per card, so a
   // trackpad turns the carousel natively: continuously, with the system's
-  // momentum, coming to rest on an account. A mouse wheel turns it
-  // continuously too (down = next), but without momentum: it scrolls
-  // smoothly as far as the wheel goes, then settles on the nearest account,
-  // at least one along. While it turns, the cards stand in for the stage;
-  // where it comes to rest is shown on the stage again.
-  const WHEEL_PER_LINE = 0.15; // accounts per line of mouse wheel scrolling (3 lines a notch)
+  // momentum, coming to rest on a card. A mouse wheel turns it continuously
+  // too (down = next), but without momentum: it scrolls smoothly as far as
+  // the wheel goes, then settles on the nearest card, at least one along.
+  // While it turns, the cards stand in for the stage; where it comes to rest
+  // is shown on the stage again.
+  //
+  // The stops (track): an account each; with a card per story, every story
+  // of the account on stage and of those behind it (going back goes through
+  // them all), of those ahead from the story going to it lands on (its first
+  // unseen), and while an account's stories are unknown, one stop. Each
+  // story is the same distance of scrolling; the deck moves GAP of a card
+  // further where the account changes. Made again at rest only, as moving
+  // stops would pull the scroller elsewhere.
+  const WHEEL_PER_LINE = 0.15; // stops per line of mouse wheel scrolling (3 lines a notch)
   const WHEEL_SETTLE_MS = 200; // ms after the wheel stops before settling
-  let unit = 1; // px of scrolling per account: from the middle to the first card
+  const GAP = 0.2; // cards
+  let unit = 1; // px of scrolling per stop: from the middle to the first card
   let scrolling = false;
-  let scrollPos = 0; // where the carousel is, in accounts
-  let landed = false; // the stage comes to an account the carousel turned to
+  let scrollPos = 0; // where the scroller is, in stops
+  let restAt = 0; // the stop it was put at
+  let track = []; // the stops: { k: account index, j: story index or null, pos: place in the deck, in cards }
+  let trackFrom = []; // account index -> its first stop
+  let deckFW = 0;
+  let landed = false; // the stage comes to a stop the carousel turned to
   let wheelTimer = 0;
   let wheelFrom = 0;
   let wheelTo = 0;
+  let wheelAt = -Infinity; // the last wheel event's time, in pixels
+  let upDown = false; // its gesture goes up and down
 
-  function sizeScroller(FW, W) {
-    unit = Math.max(1, Math.round(slots.length ? slots[0].x : W + 16));
-    view.style.width = `${FW}px`;
-    wide.style.width = `${(list.length - 1) * unit + FW}px`;
-    stops.replaceChildren(...list.map((_, k) => {
-      const stop = el('i', { className: 'sv-stop' });
-      stop.style.left = `${k * unit}px`;
-      return stop;
-    }));
-    syncScroll();
+  function buildTrack() {
+    track = [];
+    trackFrom = [];
+    const add = (k, j) => track.push({ k, j, pos: track.length + (perStory ? GAP * k : 0) });
+    list.forEach((reel, k) => {
+      trackFrom.push(track.length);
+      const items = media.get(reel.id);
+      if (!perStory || !items || !items.length || (k === ri && ii < 0)) return add(k, null);
+      for (let j = k > ri ? firstUnseen(reel, items) : 0; j < items.length; j++) add(k, j);
+    });
+    wide.style.width = `${(track.length - 1) * unit + deckFW}px`;
+    if (perStory) rail.build(track, list);
+    if (stops.childElementCount !== track.length) {
+      stops.replaceChildren(...track.map(() => el('i', { className: 'sv-stop' })));
+    }
+    [...stops.children].forEach((stop, i) => { stop.style.left = `${i * unit}px`; });
   }
 
-  // Put the scroller at the account on stage.
+  // The stop of story j of account k (its first, if j isn't one of them).
+  function stopOf(k, j) {
+    const from = trackFrom[k];
+    if (from == null) return 0;
+    const end = k + 1 < trackFrom.length ? trackFrom[k + 1] : track.length;
+    for (let i = from; i < end; i++) if (track[i].j === j) return i;
+    return from;
+  }
+
+  // Where the deck is, in cards, with the scroller at stop p.
+  function deckAt(p) {
+    p = Math.min(Math.max(p, 0), track.length - 1);
+    const i = Math.floor(p);
+    const next = track[Math.min(i + 1, track.length - 1)];
+    return track[i].pos + (next.pos - track[i].pos) * (p - i);
+  }
+
+  // Put the scroller at the story on stage, with the stops made again.
   function syncScroll() {
     endScroll();
-    if (Math.abs(root.scrollLeft - ri * unit) >= 1) root.scrollLeft = ri * unit;
+    buildTrack();
+    restAt = stopOf(ri, perStory && ii >= 0 ? ii : null);
+    if (Math.abs(root.scrollLeft - restAt * unit) >= 1) root.scrollLeft = restAt * unit;
+  }
+
+  // The same, unless it's moving: then the stops stay till it comes to rest.
+  function restack() {
+    if (!scrolling && !wheelTimer) syncScroll();
   }
 
   function endScroll() {
@@ -1268,7 +1192,7 @@ Object.assign(Sinsta, (() => {
     if (!open) return;
     const pos = root.scrollLeft / unit;
     if (!scrolling) {
-      if (Math.abs(pos - ri) < 0.01) return; // put there by syncScroll
+      if (Math.abs(pos - restAt) < 0.01) return; // put there by syncScroll
       scrolling = true;
       root.classList.add('sv-scrolling');
       if (typing) replyInput.blur(); // the stage, reply box included, hides
@@ -1279,33 +1203,43 @@ Object.assign(Sinsta, (() => {
     renderDeck();
   });
 
-  // Come to rest, on an account (a snap point; after the mouse wheel, where
+  // Come to rest, on a card (a snap point; after the mouse wheel, where
   // settle sent it).
   root.addEventListener('scrollend', () => {
     if (open && scrolling && !wheelTimer) rest();
   });
 
   function rest() {
-    const k = Math.min(Math.max(Math.round(root.scrollLeft / unit), 0), list.length - 1);
-    if (Math.abs(root.scrollLeft - k * unit) >= 1) {
-      root.scrollTo({ left: k * unit, behavior: 'smooth' });
+    const i = Math.min(Math.max(Math.round(root.scrollLeft / unit), 0), track.length - 1);
+    if (Math.abs(root.scrollLeft - i * unit) >= 1) {
+      root.scrollTo({ left: i * unit, behavior: 'smooth' });
       return;
     }
     endScroll();
-    if (k === ri) return renderDeck();
+    if (i === restAt) return syncScroll(), renderDeck();
     landed = true;
-    toReel(k);
+    goTo(track[i].k, track[i].j);
   }
 
   // Firefox reports a mouse wheel in lines and a trackpad (or Magic Mouse) in
   // pixels, but only to a listener that reads deltaMode before the deltas:
-  // read it first, ahead of Instagram's listeners. Pixels are left to the
-  // scroller.
+  // read it first, ahead of Instagram's listeners. Sideways pixels are left to
+  // the scroller; up and down ones (a trackpad's, or a mouse's or trackball's
+  // whose driver scrolls smoothly) turn it as a wheel does, a pixel a pixel.
   window.addEventListener('wheel', (e) => {
     if (!open || e.ctrlKey || e.metaKey || Sinsta.zoomed()) return; // zoom; zoomed in, it pans
     if (e.target.closest && e.target.closest('.sv-viewers, .sd-sheet')) return; // scrolls the list, or the send sheet's
     const mode = e.deltaMode;
     if (mode === 0) {
+      // A gesture in pixels goes the way it starts (up and down: a smooth
+      // mouse or trackball); one clearly sideways hands it to the scroller.
+      const dx = Math.abs(e.deltaX);
+      const dy = Math.abs(e.deltaY);
+      if (e.timeStamp - wheelAt > WHEEL_SETTLE_MS) upDown = dy > dx;
+      else if (dx > 2 * dy) upDown = false;
+      wheelAt = e.timeStamp;
+    }
+    if (mode === 0 && !upDown) {
       if (wheelTimer) {
         // A trackpad takes over from the wheel: snap again.
         clearTimeout(wheelTimer);
@@ -1315,13 +1249,13 @@ Object.assign(Sinsta, (() => {
       return;
     }
     e.preventDefault();
-    const lines = (e.deltaY || e.deltaX) * (mode === 2 ? 1 / WHEEL_PER_LINE : 1);
+    const px = mode === 0 ? e.deltaY : (e.deltaY || e.deltaX) * (mode === 2 ? 1 / WHEEL_PER_LINE : 1) * WHEEL_PER_LINE * unit;
     if (!wheelTimer) {
-      wheelFrom = scrolling ? Math.round(root.scrollLeft / unit) : ri;
+      wheelFrom = scrolling ? Math.round(root.scrollLeft / unit) : restAt;
       wheelTo = root.scrollLeft;
       root.classList.add('sv-free'); // no snapping until it settles
     }
-    wheelTo = Math.min(Math.max(wheelTo + lines * WHEEL_PER_LINE * unit, 0), (list.length - 1) * unit);
+    wheelTo = Math.min(Math.max(wheelTo + px, 0), (track.length - 1) * unit);
     root.scrollTo({ left: wheelTo, behavior: 'smooth' });
     clearTimeout(wheelTimer);
     wheelTimer = setTimeout(settle, WHEEL_SETTLE_MS);
@@ -1330,12 +1264,12 @@ Object.assign(Sinsta, (() => {
   function settle() {
     wheelTimer = 0;
     const pos = wheelTo / unit;
-    let k = Math.round(pos);
-    if (k === wheelFrom && Math.abs(pos - wheelFrom) > 0.05) k += Math.sign(pos - wheelFrom);
-    k = Math.min(Math.max(k, 0), list.length - 1);
+    let i = Math.round(pos);
+    if (i === wheelFrom && Math.abs(pos - wheelFrom) > 0.05) i += Math.sign(pos - wheelFrom);
+    i = Math.min(Math.max(i, 0), track.length - 1);
     // Snapping stays off until it comes to rest (endScroll), so it can't
     // pull the carousel elsewhere on the way.
-    if (Math.abs(root.scrollLeft - k * unit) >= 1) root.scrollTo({ left: k * unit, behavior: 'smooth' });
+    if (Math.abs(root.scrollLeft - i * unit) >= 1) root.scrollTo({ left: i * unit, behavior: 'smooth' });
     else if (scrolling) rest();
     else endScroll();
   }
@@ -1430,6 +1364,7 @@ Object.assign(Sinsta, (() => {
     current = null;
     seek.attach(null);
     shown = false;
+    played = 0;
     const reel = list[ri];
     avatar.src = reel.pic;
     userLink.textContent = (reel.highlight && reel.title) || reel.username;
@@ -1441,20 +1376,25 @@ Object.assign(Sinsta, (() => {
     foot.hidden = true;
     note.hidden = true;
     root.classList.add('sv-loading');
-    if (shownReel && shownReel !== reel) {
-      const from = list.indexOf(shownReel);
-      mediaBox.replaceChildren(); // the account's card stands in meanwhile
+    const known = media.get(reel.id);
+    const j = !perStory || !known || !known.length ? null
+      : Math.min(ii === START ? firstUnseen(reel, known) : ii === LAST ? known.length - 1 : ii, known.length - 1);
+    if (shownStop && (shownStop.reel !== reel || shownStop.j !== j)) {
+      mediaBox.replaceChildren(); // the card stands in meanwhile
       if (landed) {
         // The carousel already turned there: the card is in place under the stage.
         arriving = true;
         root.classList.add('sv-arriving');
       } else {
-        beginTurn(shownReel, from < 0 ? dir : ri - from);
+        const pk = list.indexOf(shownStop.reel);
+        const pi = pk < 0 ? -1 : stopOf(pk, shownStop.j);
+        const ni = stopOf(ri, j);
+        beginTurn(pi, ni, pi < 0 ? dir : track[ni].pos - track[pi].pos);
       }
       dropPeek();
     }
     landed = false;
-    shownReel = reel;
+    shownStop = { reel, j };
     syncScroll();
     renderDeck();
 
@@ -1486,6 +1426,8 @@ Object.assign(Sinsta, (() => {
     else if (ii === START) ii = firstUnseen(reel, items);
     else if (ii === LAST) ii = items.length - 1;
     ii = Math.min(Math.max(ii, 0), items.length - 1);
+    if (perStory && shownStop) shownStop.j = ii;
+    restack(); // the account's stories are known now
     const item = items[ii];
 
     bars.replaceChildren(...items.map((_, i) => {
@@ -1595,8 +1537,9 @@ Object.assign(Sinsta, (() => {
     raf = requestAnimationFrame(tick);
     const bar = bars.children[ii];
     if (!current || !shown || !bar) return;
-    const done = current.tagName !== 'VIDEO' ? 1 : current.duration ? current.currentTime / current.duration : 0;
-    bar.firstChild.style.width = `${Math.min(done, 1) * 100}%`;
+    const done = Math.min(current.tagName !== 'VIDEO' ? 1 : current.duration ? current.currentTime / current.duration : 0, 1);
+    bar.firstChild.style.width = `${done * 100}%`;
+    if (perStory && !scrolling && done !== played) rail.move(restAt, (played = done));
   }
 
   // Next or previous story, crossing into the neighbouring account at the ends.

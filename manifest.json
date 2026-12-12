@@ -18,8 +18,12 @@
       "js": [
         "api.js",
         "page.js",
+        "settings.js",
         "favourites.js",
         "sending.js",
+        "deck.js",
+        "rail.js",
+        "stickers.js",
         "stories.js",
         "seen.js",
         "feedback.js",
@@ -42,7 +46,9 @@
         "sending.css",
         "stored.css",
         "list.css",
-        "feedback.css"
+        "feedback.css",
+        "settings.css",
+        "deck.css"
       ],
       "run_at": "document_start"
     }
