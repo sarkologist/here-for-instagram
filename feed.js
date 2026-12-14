@@ -480,7 +480,7 @@
 
   // A carousel tile gets all its photos as it comes near the screen, so that
   // scrubbing through them (see scrub) has them loaded; they are decoded
-  // once the pointer is on it.
+  // as the pointer comes onto it and across it.
   const nearSeen = (entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
@@ -610,7 +610,7 @@
     // blurry, then sharp, over the last one rather than over the empty tile.
     const img = t.children[j].querySelector(PHOTO);
     const flip = () => {
-      if (scrub && scrub.node === node && scrub.want === j && !scrub.swiped) t.scrollLeft = j * t.clientWidth;
+      if (scrub && scrub.node === node && scrub.want === j) t.scrollLeft = j * t.clientWidth;
     };
     if (img && img.complete && img.naturalWidth) return void decoded(img).then(flip);
     if (img && !img.complete) putBehind(t.children[j], img, t.children[cellAt(t)]);
@@ -619,7 +619,7 @@
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
   content.addEventListener('wheel', (e) => {
-    if (scrub && !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) && scrub.node.contains(e.target)) scrub.swiped = true;
+    if (scrub && !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) && scrub.node.contains(e.target)) Object.assign(scrub, { swiped: true, want: -1 }); // (want: no flip waiting on a decode)
   }, { passive: true });
 
   function endScrub() {
@@ -1001,7 +1001,7 @@
     if (a === previewTile) return;
     stopPreview();
     if (!a) return;
-    nearCells(a, true); // (all its photos decoded, for a scrub or a swipe across them)
+    nearCells(a);
     if (e.pointerType !== 'touch') startPreview(a);
   });
 
