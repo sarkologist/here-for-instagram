@@ -580,11 +580,17 @@
     }
   }
 
-  // `img` decoded: a promise, asked for once.
-  const decodes = new WeakMap(); // photo -> its decode()
+  // `img` decoded: a promise. Asked for again once settled, as Firefox
+  // drops what it decoded of a photo not drawn for a while, and a new size
+  // may load another of its files (asking again of one decoded answers
+  // within a frame).
+  const decodes = new WeakMap(); // photo -> its decode() under way
   function decoded(img) {
     let p = decodes.get(img);
-    if (!p) decodes.set(img, (p = img.decode ? img.decode().catch(() => {}) : Promise.resolve()));
+    if (!p) {
+      p = (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(() => decodes.delete(img));
+      decodes.set(img, p);
+    }
     return p;
   }
 
@@ -677,7 +683,7 @@
     // blurry, then sharp, over the last one rather than over the empty tile.
     const img = t.children[j].querySelector(PHOTO);
     const flip = () => {
-      if (scrub && scrub.node === node && scrub.want === j) t.scrollLeft = j * t.clientWidth;
+      if (scrub && scrub.node === node && scrub.want === j && !scrub.swiped) t.scrollLeft = j * t.clientWidth;
     };
     if (img && img.complete && img.naturalWidth) return void decoded(img).then(flip);
     if (img && !img.complete) putBehind(t.children[j], img, t.children[cellAt(t)]);
@@ -1068,7 +1074,7 @@
     if (a === previewTile) return;
     stopPreview();
     if (!a) return;
-    nearCells(a);
+    nearCells(a, true); // (all its photos decoded, for a scrub or a swipe across them)
     if (e.pointerType !== 'touch') startPreview(a);
   });
 

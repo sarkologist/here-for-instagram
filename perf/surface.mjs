@@ -497,6 +497,7 @@ async function opened(page, run, prefs) {
   };
 }
 
+let soaked = false;
 const SCENARIOS = {
   // Opening Following in the grid: from navigation to the first post, and
   // to the whole first screen, showing their pictures.
@@ -772,7 +773,8 @@ const SCENARIOS = {
   // the tab's content process's resident memory, and what the page holds,
   // every SOAK_EVERY flicks, for --minutes. Needs --posts in the thousands.
   async 'grid-soak'(page, run) {
-    if (!ONLY || !ONLY.includes('grid-soak')) return null;
+    if (!ONLY || !ONLY.includes('grid-soak') || soaked) return null;
+    soaked = true; // (once, whatever --runs)
     await page.open(run, 'algo', GRID);
     await pause(page, 1500);
     const end = Date.now() + Number(opt('minutes', 3)) * 60000;
@@ -791,15 +793,17 @@ const SCENARIOS = {
   },
 };
 
-// The largest resident memory (MB) among the browser's child processes: the tab's.
+// The largest resident memory (MB) among the browser's child processes: the
+// tab's, as a rule (the GPU process may be larger on a real display).
 function contentRss() {
   try {
+    const BROWSER_PID = execSync(`pgrep -f -o -- '${PROFILE}'`).toString().trim().split(/\s+/)[0];
     const kids = execSync(`pgrep -P ${BROWSER_PID}`).toString().trim().split(/\s+/);
     const rss = execSync(`ps -o rss= -p ${kids.join(',')}`).toString().trim().split(/\s+/).map(Number);
     return Math.round(Math.max(...rss) / 1024);
   } catch { return '?'; }
 }
-let BROWSER_PID = 0;
+let PROFILE = '';
 
 // ---- Stats --------------------------------------------------------------------
 
@@ -828,7 +832,7 @@ async function main() {
     ignoreDefaultArgs: ['-foreground'],
     firefoxUserPrefs: { 'media.volume_scale': '0.0', 'general.smoothScroll': true, 'layout.frame_rate': -1, 'privacy.reduceTimerPrecision': false },
   });
-  BROWSER_PID = Number(execSync(`pgrep -f -o -- '${profile}'`).toString().trim().split(/\s+/)[0]);
+  PROFILE = profile;
   await context.addCookies([{ name: 'ds_user_id', value: ME, domain: 'www.instagram.com', path: '/', secure: true }]);
   const page = context.pages()[0] || await context.newPage();
   page.on('pageerror', (e) => console.error('page error:', e.message));
