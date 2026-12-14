@@ -1577,17 +1577,10 @@
     const main = input && input.closest('main');
     let row = input;
     while (row && row.parentElement && row.parentElement !== main && row.parentElement.getBoundingClientRect().height < 120) row = row.parentElement;
-    // (Once it shows, as a hidden box can't take the focus; one try then.
-    // Another field taking it first means the cursor was put there.)
-    if (input && focusSearch) {
-      const at = document.activeElement;
-      const other = !!at && at !== input && (at.matches('input, textarea, select') || at.isContentEditable);
-      const shows = getComputedStyle(input).visibility === 'visible';
-      if (!other && shows) input.focus();
-      if (other || shows) {
-        focusSearch = false;
-        store('search');
-      }
+    if (input && focusSearch && getComputedStyle(input).visibility === 'visible') { // (once a box can take it)
+      focusSearch = false;
+      store('search');
+      input.focus();
     }
     const searching = !!input && (document.activeElement === input || !!input.value || !!row.querySelector('svg[aria-label="Back"]'));
     const keep = input && !searching ? row : null;
