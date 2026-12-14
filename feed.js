@@ -1577,13 +1577,14 @@
     const main = input && input.closest('main');
     let row = input;
     while (row && row.parentElement && row.parentElement !== main && row.parentElement.getBoundingClientRect().height < 120) row = row.parentElement;
-    // (Only once it shows: a hidden box can't take the focus. Another
-    // field taking it first means the cursor was put there.)
+    // (Once it shows, as a hidden box can't take the focus; one try then.
+    // Another field taking it first means the cursor was put there.)
     if (input && focusSearch) {
       const at = document.activeElement;
       const other = !!at && at !== input && (at.matches('input, textarea, select') || at.isContentEditable);
-      if (!other && getComputedStyle(input).visibility === 'visible') input.focus();
-      if (other || document.activeElement === input) {
+      const shows = getComputedStyle(input).visibility === 'visible';
+      if (!other && shows) input.focus();
+      if (other || shows) {
         focusSearch = false;
         store('search');
       }
