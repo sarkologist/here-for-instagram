@@ -44,6 +44,7 @@
       ],
       "css": [
         "content.css",
+        "tile.css",
         "carousel.css",
         "zoom.css",
         "details.css",
