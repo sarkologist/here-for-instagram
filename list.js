@@ -117,6 +117,7 @@ Sinsta.list = (surface) => {
     count,
     // (Inline, the surface is as tall as its posts: all would be near.)
     watch: (art) => !inline() && near.observe(art),
+    unwatch: (art) => near.unobserve(art), // (a redraw: else it keeps the post)
     // A scrolling key moves a post; false leaves it to the surface.
     key(e) {
       const by = e.key === ' ' ? (e.shiftKey ? -1 : 1) : BY[e.key];

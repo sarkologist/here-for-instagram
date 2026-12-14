@@ -705,7 +705,7 @@
       stopPreview(), ahead.clear();
       for (const art of content.querySelectorAll('.sf-post')) {
         stopListVideo(art);
-        listWatch.unobserve(art);
+        listWatch.unobserve(art), oneList.unwatch(art);
       }
       nearWatch.disconnect();
       gridWatch.disconnect();
@@ -1612,7 +1612,7 @@
       closePlayer();
       for (const art of content.querySelectorAll('.sf-post')) {
         stopListVideo(art);
-        listWatch.unobserve(art);
+        listWatch.unobserve(art), oneList.unwatch(art);
       }
       content.replaceChildren();
       shownKey = '';
