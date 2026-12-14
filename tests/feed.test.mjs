@@ -1501,36 +1501,49 @@ test('Grid: the heart and bookmark on a tile like and save it, keeping the photo
   const tile = '.sf-tile[href="/p/Ccarol1/"]';
   const pk = await page.$eval(tile, (t) => t.dataset.pk);
   const heart = `${tile} [data-act="like"]`;
-  // A tap where the buttons are, the overlay not showing, opens the post.
+  // A tap where the buttons are (the overlay shows on hover only) opens the post.
   await page.mouse.move(0, 0);
-  await page.$eval(heart, (b) => b.click());
+  await page.$eval(heart, (b) => {
+    b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    b.click();
+  });
   await page.waitForSelector('#sinsta-reel-player .sr-cuser');
   assert.deepEqual(likes, []);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
 
+  // A mouse press on it likes it however far the overlay has faded in (a
+  // mouse can only reach it on hover): here not at all.
+  await page.$eval(heart, (b) => {
+    b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
+    b.click();
+  });
+  assert.deepEqual(await page.$eval(heart, (b) => [b.hasAttribute('data-on'), b.textContent, b.title]), [true, '13', 'Unlike (L)']);
+  assert.equal(await page.$('#sinsta-reel-player'), null);
+
   // On the first photo of the carousel, then along to the heart: still the first.
   await page.hover(tile, { position: { x: 4, y: 4 } });
-  await page.waitForFunction((t) => getComputedStyle(document.querySelector(`${t} .sf-tinfo`)).opacity === '1', tile);
   await page.click(heart);
-  assert.deepEqual(await page.$eval(heart, (b) => [b.hasAttribute('data-on'), b.textContent, b.title]), [true, '13', 'Unlike (L)']);
+  assert.deepEqual(await page.$eval(heart, (b) => [b.hasAttribute('data-on'), b.textContent, b.title]), [false, '12', 'Like (L)']);
   assert.equal(await page.$eval(`${tile} .sf-track`, (t) => t.scrollLeft), 0);
-  assert.equal(await page.$('#sinsta-reel-player'), null);
-  await page.click(heart);
-  assert.deepEqual(await page.$eval(heart, (b) => [b.hasAttribute('data-on'), b.textContent]), [false, '12']);
   const sent = async (calls, n) => {
     for (let i = 0; calls.length < n && i < 100; i++) await page.waitForTimeout(20);
   };
   await sent(likes, 2);
   assert.deepEqual(likes, [[true, pk], [false, pk]]);
 
-  // The bookmark saves it, and opens the collections beside it.
+  // The bookmark saves it, and opens the collections above it, which stay
+  // open as the pointer goes up to them over the photos (flipping them).
   await page.click(`${tile} [data-act="save"]`);
   await page.waitForSelector(`${tile} [data-act="save"][data-on]`);
   await page.waitForSelector('.sf-saveto');
   await sent(saveCalls, 1);
   assert.equal(saveCalls[0].kind, 'save');
   assert.equal(await page.$('#sinsta-reel-player'), null);
+  const box = await page.$eval('.sf-saveto', (n) => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await page.mouse.move(box.x, box.y, { steps: 12 });
+  await page.waitForTimeout(400);
+  assert.ok(await page.$('.sf-saveto'));
 });
 
 test('Grid: tiles in columns; clicking one opens the player with the caption beside it', async () => {

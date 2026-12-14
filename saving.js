@@ -167,7 +167,7 @@ const SinstaSaving = (surface) => {
     let top = r.top - h - 8;
     if (top < 8) top = Math.min(r.bottom + 8, window.innerHeight - h - 8);
     const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
-    const at = besideColumn(from, node) || { top: Math.max(8, top), left };
+    const at = besideColumn(from, node) || { top: Math.max(8, Math.min(top, window.innerHeight - h - 8)), left };
     node.style.setProperty('top', `${at.top}px`, 'important');
     node.style.setProperty('left', `${at.left}px`, 'important');
   }
@@ -293,12 +293,14 @@ const SinstaSaving = (surface) => {
   }
 
   // The collections close on a click elsewhere, a scroll, or another post.
+  // Not as a post's photos move along (a grid tile flips through them under
+  // the pointer on its way to the list), which leaves the button where it is.
   document.addEventListener('pointerdown', (e) => {
     if (saveTo && !saveTo.node.contains(e.target) && !saveTo.from.contains(e.target)) closeSaveTo();
   }, true);
   window.addEventListener('resize', closeSaveTo);
   window.addEventListener('scroll', (e) => {
-    if (saveTo && !saveTo.node.contains(e.target)) closeSaveTo();
+    if (saveTo && !saveTo.node.contains(e.target) && !(e.target.classList && e.target.classList.contains('sf-track'))) closeSaveTo();
   }, true);
 
   // Keys for the collections and the new collection's box: Escape closes
