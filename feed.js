@@ -449,7 +449,8 @@
     like.dataset.act = 'like';
     like.append(el('span', { className: 'sf-tcount' }));
     const keep = button('sf-tsaved', 'Save (S)', BOOKMARK);
-    keep.dataset.act = 'save'; // (no list of collections on hover: it would open in every corner rested on)
+    keep.dataset.act = 'save';
+    hoverSave(keep, () => itemOf(a) || it);
     const info = el('div', { className: 'sf-tinfo' },
       el('div', { className: 'sf-tcap' }, it.caption),
       el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), el('span', { className: 'sf-tuser' }, whose(el('span', {}, it.username), it), ...others(it, { links: false })), like, keep));
@@ -957,15 +958,17 @@
     closePlayer: () => closePlayer(),
   });
 
-  let tapped = false; // the last press was a finger's
-  content.addEventListener('pointerdown', (e) => (tapped = e.pointerType === 'touch'), true);
   content.addEventListener('click', (e) => {
     const node = e.target.closest('[data-pk]');
     const it = itemOf(node);
     if (!it) return;
     // A tile's overlay shows on hover only: a tap on where its buttons are
-    // opens the post, as anywhere else on the tile.
-    const act = tapped && e.target.closest('.sf-tinfo') ? null : e.target.closest('[data-act]');
+    // opens the post, as anywhere else on the tile; so does a pen's while
+    // the overlay isn't showing. (A mouse can only reach them on hover,
+    // however far the overlay has faded in; a key's click has no type.)
+    const info = e.target.closest('.sf-tinfo');
+    const unseen = info && (e.pointerType === 'touch' || (e.pointerType === 'pen' && Number(getComputedStyle(info).opacity) < 0.5));
+    const act = unseen ? null : e.target.closest('[data-act]');
     if (act) {
       e.preventDefault();
       e.stopPropagation();

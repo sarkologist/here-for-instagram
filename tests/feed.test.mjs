@@ -1501,12 +1501,17 @@ test('Grid: the heart and bookmark on a tile like and save it, keeping the photo
   const tile = '.sf-tile[href="/p/Ccarol1/"]';
   const pk = await page.$eval(tile, (t) => t.dataset.pk);
   const heart = `${tile} [data-act="like"]`;
-  // A tap where the buttons are (the overlay shows on hover only) opens the post.
+  // A tap's click where the buttons are (the overlay shows on hover only)
+  // opens the post. (A click of a tap's type: the tests have no touch.)
+  const press = (type) => page.$eval(heart, (b, pointerType) => b.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, button: 0, pointerType })), type);
   await page.mouse.move(0, 0);
-  await page.$eval(heart, (b) => {
-    b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
-    b.click();
-  });
+  await press('touch');
+  await page.waitForSelector('#sinsta-reel-player .sr-cuser');
+  assert.deepEqual(likes, []);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  // A pen's too, while the overlay isn't showing.
+  await press('pen');
   await page.waitForSelector('#sinsta-reel-player .sr-cuser');
   assert.deepEqual(likes, []);
   await page.keyboard.press('Escape');
@@ -1514,10 +1519,7 @@ test('Grid: the heart and bookmark on a tile like and save it, keeping the photo
 
   // A mouse press on it likes it however far the overlay has faded in (a
   // mouse can only reach it on hover): here not at all.
-  await page.$eval(heart, (b) => {
-    b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
-    b.click();
-  });
+  await press('mouse');
   assert.deepEqual(await page.$eval(heart, (b) => [b.hasAttribute('data-on'), b.textContent, b.title]), [true, '13', 'Unlike (L)']);
   assert.equal(await page.$('#sinsta-reel-player'), null);
 
