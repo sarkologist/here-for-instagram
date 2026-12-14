@@ -779,12 +779,20 @@ const SCENARIOS = {
     await pause(page, 1500);
     const end = Date.now() + Number(opt('minutes', 3)) * 60000;
     const t0 = Date.now();
+    // --pointer: the pointer rests over the grid as it scrolls (a trackpad),
+    // tiles passing under it (hovered: previews, videos made ready).
+    const vp = page.viewportSize() || { width: 1600, height: 1000 };
+    const at = { x: Math.round(vp.width * 0.45), y: Math.round(vp.height * 0.55) };
+    if (args.includes('--pointer')) await page.mouse.move(at.x, at.y);
     for (let i = 0; Date.now() < end; i++) {
       await flick(page, 1500);
+      if (args.includes('--pointer')) await page.mouse.move(at.x + (i % 2), at.y);
       await pause(page, 400);
       if (i % 10) continue;
       const dom = await page.evaluate(() => ({
         nodes: document.getElementsByTagName('*').length, imgs: document.images.length,
+        videos: [...document.querySelectorAll('video'), ...[...document.querySelectorAll('*')].filter((n) => n.shadowRoot).flatMap((n) => [...n.shadowRoot.querySelectorAll('video')])].filter((v) => v.getAttribute('src')).length,
+        canvases: document.querySelectorAll('canvas').length,
         tiles: document.querySelectorAll('.sf-tile').length, top: Math.round(document.getElementById('sinsta-surface').scrollTop),
       }));
       console.log(`${Math.round((Date.now() - t0) / 1000)}s  rss ${contentRss()} MB  ${JSON.stringify(dom)}`);
