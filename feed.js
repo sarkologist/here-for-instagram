@@ -705,7 +705,7 @@
       stopPreview(), ahead.clear();
       for (const art of content.querySelectorAll('.sf-post')) {
         stopListVideo(art);
-        listWatch.unobserve(art);
+        listWatch.unobserve(art), oneList.unwatch(art);
       }
       nearWatch.disconnect();
       gridWatch.disconnect();
@@ -1608,11 +1608,11 @@
     } else if (!want && (root.isConnected || active)) {
       // (Inline, Instagram may have taken the box away with its page.)
       if (cur && !restore) feed(cur).scroll = root.scrollTop;
-      stopPreview(), ahead.clear();
+      stopPreview(), ahead.clear(), nearWatch.disconnect(), gridWatch.disconnect();
       closePlayer();
       for (const art of content.querySelectorAll('.sf-post')) {
         stopListVideo(art);
-        listWatch.unobserve(art);
+        listWatch.unobserve(art), oneList.unwatch(art);
       }
       content.replaceChildren();
       shownKey = '';

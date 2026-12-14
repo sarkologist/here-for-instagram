@@ -779,29 +779,48 @@ const SCENARIOS = {
     await pause(page, 1500);
     const end = Date.now() + Number(opt('minutes', 3)) * 60000;
     const t0 = Date.now();
+    let top = 0; // the most the tab's process held (MB)
+    // --pointer: the pointer rests over the grid as it scrolls (a trackpad),
+    // tiles passing under it (hovered: previews, videos made ready).
+    const vp = page.viewportSize() || { width: 1600, height: 1000 };
+    const at = { x: Math.round(vp.width * 0.45), y: Math.round(vp.height * 0.55) };
+    if (args.includes('--pointer')) await page.mouse.move(at.x, at.y);
     for (let i = 0; Date.now() < end; i++) {
       await flick(page, 1500);
+      if (args.includes('--pointer')) await page.mouse.move(at.x + (i % 2), at.y);
       await pause(page, 400);
       if (i % 10) continue;
       const dom = await page.evaluate(() => ({
         nodes: document.getElementsByTagName('*').length, imgs: document.images.length,
+        videos: [...document.querySelectorAll('video'), ...[...document.querySelectorAll('*')].filter((n) => n.shadowRoot).flatMap((n) => [...n.shadowRoot.querySelectorAll('video')])].filter((v) => v.getAttribute('src')).length,
+        canvases: document.querySelectorAll('canvas').length,
         tiles: document.querySelectorAll('.sf-tile').length, top: Math.round(document.getElementById('sinsta-surface').scrollTop),
       }));
-      console.log(`${Math.round((Date.now() - t0) / 1000)}s  rss ${contentRss()} MB  ${JSON.stringify(dom)}`);
+      const rss = contentRss();
+      top = Math.max(top, rss.mb);
+      console.log(`${Math.round((Date.now() - t0) / 1000)}s  rss ${rss.mb} MB (pid ${rss.pid})  ${JSON.stringify(dom)}`);
     }
+    // --max-mb: fail past it (the nightly run).
+    if (opt('max-mb', null) && top > Number(opt('max-mb'))) throw new Error(`grid-soak: the tab reached ${top} MB, over --max-mb ${opt('max-mb')}`);
     return null;
   },
 };
 
-// The largest resident memory (MB) among the browser's child processes: the
-// tab's, as a rule (the GPU process may be larger on a real display).
+// The largest resident memory (MB) among the browser's processes, children
+// and their children (on Linux Firefox may start its tabs' through a fork
+// server): the tab's, as a rule (the GPU process may be larger on a real
+// display). { mb, pid }; throws if it can't be read.
 function contentRss() {
-  try {
-    const BROWSER_PID = execSync(`pgrep -f -o -- '${PROFILE}'`).toString().trim().split(/\s+/)[0];
-    const kids = execSync(`pgrep -P ${BROWSER_PID}`).toString().trim().split(/\s+/);
-    const rss = execSync(`ps -o rss= -p ${kids.join(',')}`).toString().trim().split(/\s+/).map(Number);
-    return Math.round(Math.max(...rss) / 1024);
-  } catch { return '?'; }
+  const pids = [execSync(`pgrep -f -o -- '${PROFILE}'`).toString().trim().split(/\s+/)[0]];
+  for (let i = 0; i < pids.length; i++) {
+    try {
+      pids.push(...execSync(`pgrep -P ${pids[i]}`).toString().trim().split(/\s+/).filter(Boolean));
+    } catch {} // (no children: pgrep exits 1)
+  }
+  const rows = execSync(`ps -o pid=,rss= -p ${pids.slice(1).join(',')}`).toString().trim().split('\n')
+    .map((l) => l.trim().split(/\s+/).map(Number));
+  const [pid, rss] = rows.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return { mb: Math.round(rss / 1024), pid };
 }
 let PROFILE = '';
 

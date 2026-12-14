@@ -1,0 +1,51 @@
+name: Nightly
+
+# What takes too long for every pull request: the fuzzer, which wanders the
+# app at random checking its rules (tests/fuzz.mjs), and the memory soak,
+# which scrolls a long grid and fails if the tab's memory passes a limit
+# (perf/surface.mjs --only grid-soak). A failure here doesn't block merging;
+# GitHub mails the repository's owner.
+
+on:
+  schedule:
+    - cron: '17 19 * * *' # 03:17 in Singapore
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.11.0
+      - run: npm ci
+      - run: npx playwright install --with-deps firefox
+      - run: node fuzz.mjs
+        env:
+          FUZZ_RUNS: '20'
+
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: perf
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.11.0
+      - run: npm ci
+      - run: npx playwright install --with-deps firefox
+      # 4000 posts, 5 minutes, the pointer over the grid. On the stand-in the
+      # tab stays under 1 GB (2026-12-14); before the decode fix (#132) it
+      # reached 1.85 GB.
+      - run: node surface.mjs --headless --only grid-soak --runs 1 --posts 4000 --minutes 5 --pointer --max-mb 1500
