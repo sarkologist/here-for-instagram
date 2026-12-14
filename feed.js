@@ -1577,10 +1577,16 @@
     const main = input && input.closest('main');
     let row = input;
     while (row && row.parentElement && row.parentElement !== main && row.parentElement.getBoundingClientRect().height < 120) row = row.parentElement;
+    // (Only once it shows: a hidden box can't take the focus. Another
+    // field taking it first means the cursor was put there.)
     if (input && focusSearch) {
-      focusSearch = false;
-      store('search');
-      input.focus();
+      const at = document.activeElement;
+      const other = !!at && at !== input && (at.matches('input, textarea, select') || at.isContentEditable);
+      if (!other && getComputedStyle(input).visibility === 'visible') input.focus();
+      if (other || document.activeElement === input) {
+        focusSearch = false;
+        store('search');
+      }
     }
     const searching = !!input && (document.activeElement === input || !!input.value || !!row.querySelector('svg[aria-label="Back"]'));
     const keep = input && !searching ? row : null;
@@ -1621,13 +1627,13 @@
       people.drop();
       setWatchRoot(inline() ? null : root);
     }
-    syncSearch();
     const want = wants(view);
     syncWait(view, want);
     const inl = want && inline();
     const html = document.documentElement;
     html.toggleAttribute('data-sinsta-surface', want && !inl);
     html.toggleAttribute('data-sinsta-inline', inl);
+    syncSearch(); // (with Instagram's page shown, for its box to take the cursor)
     // Between the surface and a profile, the same box moves.
     if (want && root.isConnected && root.classList.contains('sf-inline') !== inl) {
       root.remove();
