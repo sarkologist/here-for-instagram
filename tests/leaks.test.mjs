@@ -35,6 +35,9 @@ async function start(storage = GRID) {
   await page.addInitScript(PROBE);
   await page.goto(`${ORIGIN}/?variant=following`);
   await page.waitForSelector('#sinsta-surface .sf-tile');
+  // Started: its first timers run (a check at 2 s, Favourites' first fetch at
+  // 3 s), so what they leave counts before the rounds, not between them.
+  await page.waitForFunction(() => performance.now() > 4000 && window.__leaks.counts().fetching === 0, null, { timeout: 15000 });
 }
 
 // What the page holds once it has settled: short timers run out, requests

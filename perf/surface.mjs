@@ -797,8 +797,8 @@ const SCENARIOS = {
         tiles: document.querySelectorAll('.sf-tile').length, top: Math.round(document.getElementById('sinsta-surface').scrollTop),
       }));
       const rss = contentRss();
-      if (typeof rss === 'number') top = Math.max(top, rss);
-      console.log(`${Math.round((Date.now() - t0) / 1000)}s  rss ${rss} MB  ${JSON.stringify(dom)}`);
+      top = Math.max(top, rss.mb);
+      console.log(`${Math.round((Date.now() - t0) / 1000)}s  rss ${rss.mb} MB (pid ${rss.pid})  ${JSON.stringify(dom)}`);
     }
     // --max-mb: fail past it (the nightly run).
     if (opt('max-mb', null) && top > Number(opt('max-mb'))) throw new Error(`grid-soak: the tab reached ${top} MB, over --max-mb ${opt('max-mb')}`);
@@ -806,15 +806,21 @@ const SCENARIOS = {
   },
 };
 
-// The largest resident memory (MB) among the browser's child processes: the
-// tab's, as a rule (the GPU process may be larger on a real display).
+// The largest resident memory (MB) among the browser's processes, children
+// and their children (on Linux Firefox may start its tabs' through a fork
+// server): the tab's, as a rule (the GPU process may be larger on a real
+// display). { mb, pid }; throws if it can't be read.
 function contentRss() {
-  try {
-    const BROWSER_PID = execSync(`pgrep -f -o -- '${PROFILE}'`).toString().trim().split(/\s+/)[0];
-    const kids = execSync(`pgrep -P ${BROWSER_PID}`).toString().trim().split(/\s+/);
-    const rss = execSync(`ps -o rss= -p ${kids.join(',')}`).toString().trim().split(/\s+/).map(Number);
-    return Math.round(Math.max(...rss) / 1024);
-  } catch { return '?'; }
+  const pids = [execSync(`pgrep -f -o -- '${PROFILE}'`).toString().trim().split(/\s+/)[0]];
+  for (let i = 0; i < pids.length; i++) {
+    try {
+      pids.push(...execSync(`pgrep -P ${pids[i]}`).toString().trim().split(/\s+/).filter(Boolean));
+    } catch {} // (no children: pgrep exits 1)
+  }
+  const rows = execSync(`ps -o pid=,rss= -p ${pids.slice(1).join(',')}`).toString().trim().split('\n')
+    .map((l) => l.trim().split(/\s+/).map(Number));
+  const [pid, rss] = rows.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return { mb: Math.round(rss / 1024), pid };
 }
 let PROFILE = '';
 
