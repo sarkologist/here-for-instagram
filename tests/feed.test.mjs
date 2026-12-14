@@ -552,6 +552,62 @@ test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing beh
   await page.waitForFunction((s) => !document.querySelector(`${s} .sf-track canvas`), tile);
 });
 
+test('Grid: scrubbing a carousel to a photo in but not decoded keeps the one showing until it is', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  // Carol's last photo's decode is held until let go; the others' go at once.
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    window.__held = [];
+    HTMLImageElement.prototype.decode = function () {
+      if (!/Ccarol1-2\.jpg/.test(this.currentSrc || this.src)) return decode.call(this);
+      return new Promise((r) => window.__held.push(r));
+    };
+  });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=', 'base64');
+  await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png }));
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const tile = '.sf-tile[href="/p/Ccarol1/"]';
+  await page.waitForSelector(tile);
+  // Near the screen, its photos load, and none is decoded ahead.
+  await page.waitForFunction((s) => [...document.querySelectorAll(`${s} .sf-cell > img`)].filter((i) => i.complete && i.naturalWidth).length === 3, tile);
+  assert.equal(await page.evaluate(() => window.__held.length), 0);
+  const box = await page.locator(tile).boundingBox();
+  const shown = () => page.evaluate((s) => {
+    const t = document.querySelector(`${s} .sf-track`);
+    return Math.round(t.scrollLeft / t.clientWidth);
+  }, tile);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y); // the second photo
+  await page.waitForFunction((s) => document.querySelector(`${s} .sf-track`).scrollLeft > 0, tile);
+  await page.mouse.move(box.x + box.width - 2, y); // the third, its decode held
+  await page.waitForTimeout(300);
+  assert.equal(await shown(), 1);
+  await page.evaluate(() => window.__held.forEach((r) => r()));
+  await page.waitForFunction((s) => { const t = document.querySelector(`${s} .sf-track`); return Math.round(t.scrollLeft / t.clientWidth) === 2; }, tile);
+});
+
+test('Grid: a sideways swipe that goes nowhere, at a carousel\'s first photo, leaves the scrub working', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=', 'base64');
+  await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png }));
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const tile = '.sf-tile[href="/p/Ccarol1/"]';
+  await page.waitForSelector(tile);
+  await page.waitForFunction((s) => [...document.querySelectorAll(`${s} .sf-cell > img`)].filter((i) => i.complete && i.naturalWidth).length === 3, tile);
+  const box = await page.locator(tile).boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 4, y); // the first photo
+  await page.mouse.move(box.x + 8, y);
+  await page.mouse.wheel(-300, 0); // back, past the first: the track can't move
+  await page.waitForTimeout(300);
+  await page.mouse.move(box.x + box.width / 2, y); // the second photo
+  await page.waitForFunction((s) => document.querySelector(`${s} .sf-track`).scrollLeft > 0, tile, { timeout: 3000 });
+});
+
 test('Grid: a hovered video tile plays its video at once', async () => {
   await open('following', GRID);
   await settled(() => page.evaluate(() => document.querySelectorAll('.sf-tile').length));

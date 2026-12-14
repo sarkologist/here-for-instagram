@@ -40,6 +40,7 @@
         "status.js",
         "people.js",
         "belongs.js",
+        "tracks.js",
         "feed.js"
       ],
       "css": [

@@ -26,7 +26,6 @@
   const OLD_KEY = 'sinsta-reels'; // before Home was drawn here: { grid, columns }
   const MIN_COLS = 1;
   const MAX_COLS = 8;
-  const SETTLE_MS = 150; // ms without scrolling after which a carousel has come to rest
   const SEEN_MS = 1000; // as in content.js: on screen this long counts as seen
   const RUN_LIMIT = 120; // seen posts in a row before pausing, as in content.js
   // Feed pages come no faster than someone scrolling would ask for them:
@@ -308,6 +307,7 @@
   // ---- Which posts show -----------------------------------------------------
 
   const { belongs } = Sinsta; // (belongs.js)
+  const { trackOf, cellAt, fillCells, decoded, syncDots, watchTracks } = Sinsta.tracks; // (tracks.js)
 
   // Seen before this visit (see content.js), in the views that track it.
   function seenBefore(view, it) {
@@ -479,12 +479,13 @@
   }
 
   // A carousel tile gets all its photos as it comes near the screen, so that
-  // scrubbing through them (see scrub) has them ready.
+  // scrubbing through them (see scrub) has them loaded; they are decoded
+  // as the pointer comes onto it and across it.
   const nearSeen = (entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       nearWatch.unobserve(e.target);
-      nearCells(e.target, true);
+      nearCells(e.target, true, false);
     }
   };
   const NEAR = { rootMargin: '50% 0px' };
@@ -545,68 +546,14 @@
 
   const slideOf = (node) => Number(node.dataset.slide || 0);
 
-  // A post's photos side by side, in a track that scrolls sideways natively
-  // (a trackpad's two-finger swipe, a finger, Shift + mouse wheel), with
-  // momentum, coming to rest on a photo. A cell gets its photo once the track
-  // comes near it. After the cells comes what lies over them (.sf-over).
-  function trackOf(it, first) {
-    const t = el('div', { className: 'sf-track' }, ...it.slides.map(() => el('div', { className: 'sf-cell' })));
-    t.firstChild.append(first);
-    keepBehind(t.firstChild, first, laterBehind.get(first));
-    return t;
-  }
-
-  // The cell a track is (nearest to) showing.
-  const cellAt = (t) => Math.max(0, Math.min(t.children.length - 1, Math.round(t.scrollLeft / (t.clientWidth || 1))));
-
-  // Cell i and `span` cells either side get their photo, `make(slide)`,
-  // loaded and decoded now (lazily they would wait until scrolled into view,
-  // and show blank while they load).
-  function fillCells(t, it, i, make, span = 1) {
-    for (let j = Math.max(0, i - span); j <= Math.min(it.slides.length - 1, i + span); j++) {
-      const c = t.children[j];
-      if (c.querySelector(PHOTO)) continue; // (a cell may hold tags before its photo)
-      const img = make(it.slides[j]);
-      img.loading = 'eager';
-      c.append(img);
-      keepBehind(c, img, laterBehind.get(img));
-      if (img.decode) img.decode().catch(() => {});
-    }
-  }
-
-  function syncDots(dots, i, cls) {
-    if (dots) [...dots.children].forEach((d, k) => d.classList.toggle(cls, k === i));
-  }
-
-  // The carousels under `root`: `move(track, i)` as one scrolls, `land(track,
-  // i)` once it comes to rest on cell i.
-  function watchTracks(root, move, land) {
-    const timers = new WeakMap();
-    const isTrack = (t) => t.classList && t.classList.contains('sf-track');
-    const settle = (t) => {
-      clearTimeout(timers.get(t));
-      land(t, cellAt(t));
-    };
-    root.addEventListener('scroll', (e) => {
-      const t = e.target;
-      if (!isTrack(t)) return;
-      move(t, cellAt(t));
-      clearTimeout(timers.get(t));
-      timers.set(t, setTimeout(() => settle(t), SETTLE_MS));
-    }, true);
-    root.addEventListener('scrollend', (e) => {
-      if (isTrack(e.target)) settle(e.target);
-    }, true);
-  }
-
   // A list post's or grid tile's neighbouring photos, ready to swipe to;
   // once it is being swiped (`all`), every one, as a swipe can cross several.
-  function nearCells(node, all) {
+  function nearCells(node, all, decode = true) {
     const it = itemOf(node);
     const t = node && node.querySelector('.sf-track');
     if (!it || !t || it.slides.length < 2) return;
     const sizes = node.classList.contains('sf-tile') ? tileWidth() : oneList.width(it);
-    fillCells(t, it, cellAt(t), (sl) => picture(sl, sizes), all ? it.slides.length : 1);
+    fillCells(t, it, cellAt(t), (sl) => picture(sl, sizes), all ? it.slides.length : 1, decode);
   }
 
   // A list post or grid tile at rest on photo i: its video plays there.
@@ -653,20 +600,26 @@
     }
     const r = node.getBoundingClientRect();
     const j = Math.min(it.slides.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * it.slides.length)));
+    scrub.want = j;
     if (j === cellAt(t)) return;
     nearCells(node, true);
-    // A photo not in yet goes in over the one showing, which stays behind
-    // it until it is (or fails): Instagram's photos are progressive JPEGs,
-    // so it comes in blurry, then sharp, over the last one rather than over
-    // the empty tile.
+    // A photo in but not yet decoded shows once it is, if the pointer is
+    // still on it (else its first frame would be empty). One not in yet
+    // goes in over the one showing, which stays behind it until it is (or
+    // fails): Instagram's photos are progressive JPEGs, so it comes in
+    // blurry, then sharp, over the last one rather than over the empty tile.
     const img = t.children[j].querySelector(PHOTO);
+    const flip = () => {
+      if (scrub && scrub.node === node && scrub.want === j) t.scrollLeft = j * t.clientWidth;
+    };
+    if (img && img.complete && img.naturalWidth) return void decoded(img).then(flip);
     if (img && !img.complete) putBehind(t.children[j], img, t.children[cellAt(t)]);
-    t.scrollLeft = j * t.clientWidth;
+    flip();
   });
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
   content.addEventListener('wheel', (e) => {
-    if (scrub && !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) && scrub.node.contains(e.target)) scrub.swiped = true;
+    if (scrub && !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) && scrub.node.contains(e.target)) Object.assign(scrub, { swiped: true, want: -1 }); // (want: no flip waiting on a decode)
   }, { passive: true });
 
   function endScrub() {
