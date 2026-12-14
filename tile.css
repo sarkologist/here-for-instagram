@@ -1,5 +1,6 @@
-/* A grid tile's overlay: its caption, and a row with its author and its
-   likes, while the pointer is on it. */
+/* A grid tile's overlay: its caption, and a row with its author, its like
+   button with the likes counted and its save button, while the pointer is
+   on it. */
 .sf-tinfo {
   position: absolute;
   left: 0;
@@ -19,7 +20,8 @@
 }
 
 .sf-tile:hover .sf-tinfo,
-.sf-tile:focus-visible .sf-tinfo {
+.sf-tile:focus-visible .sf-tinfo,
+.sf-tile:has(:focus-visible) .sf-tinfo {
   opacity: 1;
 }
 
@@ -57,14 +59,31 @@
   text-overflow: ellipsis;
 }
 
-.sf-tlikes {
+.sf-tlikes,
+.sf-tsaved {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
+  margin: -4px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sf-tlikes {
   margin-left: auto;
 }
 
-.sf-tlikes svg {
+.sf-tsaved {
+  margin-left: -2px;
+}
+
+.sf-tlikes svg,
+.sf-tsaved svg {
   width: 14px;
   height: 14px;
   fill: none;
@@ -73,21 +92,17 @@
   stroke-linejoin: round;
 }
 
-/* Beside the likes when you've saved the post. */
-.sf-tsaved {
-  display: flex;
-  margin-left: 2px;
+.sf-tlikes:hover svg,
+.sf-tsaved:hover svg {
+  opacity: 0.7;
 }
 
-.sf-tsaved[hidden] {
-  display: none;
+/* Liked: the heart red, as on a list post; saved: the bookmark filled. */
+.sf-tlikes[data-on] svg {
+  fill: #ff3040;
+  stroke: #ff3040;
 }
 
-.sf-tsaved svg {
-  width: 14px;
-  height: 14px;
+.sf-tsaved[data-on] svg {
   fill: currentColor;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
 }

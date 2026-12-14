@@ -443,14 +443,30 @@
     a.append(...videoMark(it), ...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
     syncSeen(a, it);
     if (it.slides.length > 1) a.append(dotsOf(it));
-    const likes = el('span', { className: 'sf-tlikes' });
-    if (it.likes != null) likes.append(icon(HEART), compact(it.likes));
-    const kept = el('span', { className: 'sf-tsaved', title: 'Saved', hidden: !it.saved }, icon(BOOKMARK));
+    // Like and save, as on a list post: the heart with the count beside it,
+    // the bookmark filled once saved.
+    const like = button('sf-tlikes', 'Like (L)', HEART);
+    like.dataset.act = 'like';
+    like.append(el('span', { className: 'sf-tcount' }));
+    const keep = button('sf-tsaved', 'Save (S)', BOOKMARK);
+    keep.dataset.act = 'save';
+    hoverSave(keep, () => itemOf(a) || it);
     const info = el('div', { className: 'sf-tinfo' },
       el('div', { className: 'sf-tcap' }, it.caption),
-      el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), el('span', { className: 'sf-tuser' }, whose(el('span', {}, it.username), it), ...others(it, { links: false })), likes, kept));
+      el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), el('span', { className: 'sf-tuser' }, whose(el('span', {}, it.username), it), ...others(it, { links: false })), like, keep));
     a.querySelector('.sf-track').append(el('div', { className: 'sf-over' }, info));
+    syncTile(a, it);
     return a;
+  }
+
+  function syncTile(a, it) {
+    const like = a.querySelector('[data-act="like"]');
+    like.toggleAttribute('data-on', !!it.liked);
+    like.title = it.liked ? 'Unlike (L)' : 'Like (L)';
+    like.querySelector('.sf-tcount').textContent = it.likes != null ? compact(it.likes) : '';
+    const keep = a.querySelector('[data-act="save"]');
+    keep.toggleAttribute('data-on', !!it.saved);
+    keep.title = it.saved ? 'Remove from saved (S)' : 'Save (S)';
   }
 
   function place(it) {
@@ -624,6 +640,9 @@
 
   content.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;
+    // (Along the name and buttons, the photo stays: the like and save
+    // buttons at the right would otherwise always come with the last one.)
+    if (e.target.closest('.sf-trow')) return;
     const node = e.target.closest('.sf-tile');
     const it = itemOf(node);
     const t = node && node.querySelector('.sf-track');
@@ -925,8 +944,7 @@
   function syncEverywhere(it) {
     const art = nodeOf(it.pk);
     if (art && art.matches('.sf-post')) syncPost(art, it);
-    const kept = art && art.querySelector('.sf-tsaved');
-    if (kept) kept.hidden = !it.saved;
+    if (art && art.matches('.sf-tile')) syncTile(art, it);
     if (postPlayer.open && list()[postPlayer.pi] === it) syncActions();
   }
 
@@ -944,7 +962,10 @@
     const node = e.target.closest('[data-pk]');
     const it = itemOf(node);
     if (!it) return;
-    const act = e.target.closest('[data-act]');
+    // A tile's buttons only while its overlay shows: a tap (no hover first)
+    // on where they are opens the post, as anywhere else on the tile.
+    const info = e.target.closest('.sf-tinfo');
+    const act = info && Number(getComputedStyle(info).opacity) < 0.5 ? null : e.target.closest('[data-act]');
     if (act) {
       e.preventDefault();
       e.stopPropagation();
