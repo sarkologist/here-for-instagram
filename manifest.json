@@ -39,6 +39,7 @@
         "list.js",
         "status.js",
         "people.js",
+        "belongs.js",
         "feed.js"
       ],
       "css": [
