@@ -779,6 +779,7 @@ const SCENARIOS = {
     await pause(page, 1500);
     const end = Date.now() + Number(opt('minutes', 3)) * 60000;
     const t0 = Date.now();
+    let top = 0; // the most the tab's process held (MB)
     // --pointer: the pointer rests over the grid as it scrolls (a trackpad),
     // tiles passing under it (hovered: previews, videos made ready).
     const vp = page.viewportSize() || { width: 1600, height: 1000 };
@@ -795,8 +796,12 @@ const SCENARIOS = {
         canvases: document.querySelectorAll('canvas').length,
         tiles: document.querySelectorAll('.sf-tile').length, top: Math.round(document.getElementById('sinsta-surface').scrollTop),
       }));
-      console.log(`${Math.round((Date.now() - t0) / 1000)}s  rss ${contentRss()} MB  ${JSON.stringify(dom)}`);
+      const rss = contentRss();
+      if (typeof rss === 'number') top = Math.max(top, rss);
+      console.log(`${Math.round((Date.now() - t0) / 1000)}s  rss ${rss} MB  ${JSON.stringify(dom)}`);
     }
+    // --max-mb: fail past it (the nightly run).
+    if (opt('max-mb', null) && top > Number(opt('max-mb'))) throw new Error(`grid-soak: the tab reached ${top} MB, over --max-mb ${opt('max-mb')}`);
     return null;
   },
 };
