@@ -307,33 +307,7 @@
 
   // ---- Which posts show -----------------------------------------------------
 
-  // Whether a post belongs in the view. Following leaves out favourites, who
-  // have their own view; Algo keeps only posts from accounts you don't follow
-  // (Instagram's suggestions). Ads go nowhere. An account followed or
-  // unfollowed from its profile card since the page loaded goes by that.
-  // A collab post is there for any of its authors: Following and Favourites
-  // keep it while one of them still qualifies, Algo drops it once you follow
-  // one. Whether it's a favourite's (for Following to leave it out) goes by
-  // its owner, as Favourites may not have it for a collaborator.
-  function belongs(view, it) {
-    if (it.ad) return false;
-    const h = home();
-    const now = (u) => h && h.followed ? h.followed.get(u) : undefined;
-    // The owner is followed in those feeds unless unfollowed since; a
-    // collaborator, if the feed or a profile card says so.
-    const follows = (u, owner) => now(u.username) === undefined ? owner || u.following === true : now(u.username);
-    const authors = [{ username: it.username }, ...(it.coauthors || [])];
-    // A favourite, unless taken out since. The owner of a post on its own is
-    // taken to be one (Favourites has it); of a collab post, as the list
-    // of favourites says, once known.
-    const favs = h ? h.favNames : new Set();
-    const fav = (u, owner) => !(h && h.unfavved.has(u.username))
-      && (favs.has(u.username) || (owner && (authors.length === 1 || !favs.size)));
-    if (view === 'following') return authors.some((u, i) => follows(u, !i)) && !favs.has(it.username);
-    if (view === 'favorites') return authors.some((u, i) => follows(u, !i) && fav(u, !i));
-    if (view === 'algo') return it.following === false && !authors.some((u) => now(u.username) === true);
-    return true;
-  }
+  const { belongs } = Sinsta; // (belongs.js)
 
   // Seen before this visit (see content.js), in the views that track it.
   function seenBefore(view, it) {
@@ -469,14 +443,30 @@
     a.append(...videoMark(it), ...seenMark(), ...newer.mark(feed(cur).newer.has(it.pk)));
     syncSeen(a, it);
     if (it.slides.length > 1) a.append(dotsOf(it));
-    const likes = el('span', { className: 'sf-tlikes' });
-    if (it.likes != null) likes.append(icon(HEART), compact(it.likes));
-    const kept = el('span', { className: 'sf-tsaved', title: 'Saved', hidden: !it.saved }, icon(BOOKMARK));
+    // Like and save, as on a list post: the heart with the count beside it,
+    // the bookmark filled once saved.
+    const like = button('sf-tlikes', 'Like (L)', HEART);
+    like.dataset.act = 'like';
+    like.append(el('span', { className: 'sf-tcount' }));
+    const keep = button('sf-tsaved', 'Save (S)', BOOKMARK);
+    keep.dataset.act = 'save';
+    hoverSave(keep, () => itemOf(a) || it);
     const info = el('div', { className: 'sf-tinfo' },
       el('div', { className: 'sf-tcap' }, it.caption),
-      el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), el('span', { className: 'sf-tuser' }, whose(el('span', {}, it.username), it), ...others(it, { links: false })), likes, kept));
+      el('div', { className: 'sf-trow' }, avatar(it, 'sf-tpic'), el('span', { className: 'sf-tuser' }, whose(el('span', {}, it.username), it), ...others(it, { links: false })), like, keep));
     a.querySelector('.sf-track').append(el('div', { className: 'sf-over' }, info));
+    syncTile(a, it);
     return a;
+  }
+
+  function syncTile(a, it) {
+    const like = a.querySelector('[data-act="like"]');
+    like.toggleAttribute('data-on', !!it.liked);
+    like.title = it.liked ? 'Unlike (L)' : 'Like (L)';
+    like.querySelector('.sf-tcount').textContent = it.likes != null ? compact(it.likes) : '';
+    const keep = a.querySelector('[data-act="save"]');
+    keep.toggleAttribute('data-on', !!it.saved);
+    keep.title = it.saved ? 'Remove from saved (S)' : 'Save (S)';
   }
 
   function place(it) {
@@ -650,6 +640,9 @@
 
   content.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;
+    // (Along the name and buttons, the photo stays: the like and save
+    // buttons at the right would otherwise always come with the last one.)
+    if (e.target.closest('.sf-trow')) return;
     const node = e.target.closest('.sf-tile');
     const it = itemOf(node);
     const t = node && node.querySelector('.sf-track');
@@ -951,8 +944,7 @@
   function syncEverywhere(it) {
     const art = nodeOf(it.pk);
     if (art && art.matches('.sf-post')) syncPost(art, it);
-    const kept = art && art.querySelector('.sf-tsaved');
-    if (kept) kept.hidden = !it.saved;
+    if (art && art.matches('.sf-tile')) syncTile(art, it);
     if (postPlayer.open && list()[postPlayer.pi] === it) syncActions();
   }
 
@@ -970,7 +962,13 @@
     const node = e.target.closest('[data-pk]');
     const it = itemOf(node);
     if (!it) return;
-    const act = e.target.closest('[data-act]');
+    // A tile's overlay shows on hover only: a tap on where its buttons are
+    // opens the post, as anywhere else on the tile; so does a pen's while
+    // the overlay isn't showing. (A mouse can only reach them on hover,
+    // however far the overlay has faded in; a key's click has no type.)
+    const info = e.target.closest('.sf-tinfo');
+    const unseen = info && (e.pointerType === 'touch' || (e.pointerType === 'pen' && Number(getComputedStyle(info).opacity) < 0.5));
+    const act = unseen ? null : e.target.closest('[data-act]');
     if (act) {
       e.preventDefault();
       e.stopPropagation();

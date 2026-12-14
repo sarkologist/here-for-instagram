@@ -1467,22 +1467,85 @@ test('Save: resting on the button opens your collections, ticking the ones the p
     [['save', second, undefined], ['add', second, 'c1']]);
 });
 
-test('Grid: a saved post\'s tile shows a bookmark beside its likes; S on a tile saves it and adds one', async () => {
+test('Grid: a tile\'s overlay shows whether you liked and saved the post; S on a tile saves it', async () => {
   await freshContext(GRID);
   await logIn('111');
   feeds111();
-  accounts['111'].feeds.following[0] = media('Calice1', 'alice', { ago: 100, saved: true });
+  accounts['111'].feeds.following[0] = { ...media('Calice1', 'alice', { ago: 100, saved: true }), has_liked: true };
   await page.goto(`${ORIGIN}/?variant=following`);
   await settled(() => page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-tile').length));
   const marks = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#sinsta-surface .sf-tile')]
-    .map((t) => [t.getAttribute('href'), !t.querySelector('.sf-tsaved').hidden])));
-  assert.deepEqual(await marks(), { '/p/Calice1/': true, '/p/Ccarol1/': false, '/reel/Calice2/': false });
+    .map((t) => [t.getAttribute('href'), ['like', 'save'].map((a) => t.querySelector(`[data-act="${a}"]`).hasAttribute('data-on'))])));
+  assert.deepEqual(await marks(), { '/p/Calice1/': [true, true], '/p/Ccarol1/': [false, false], '/reel/Calice2/': [false, false] });
+  assert.equal(await page.$eval('.sf-tile[href="/p/Calice1/"] [data-act="like"]', (b) => getComputedStyle(b.querySelector('svg')).fill), 'rgb(255, 48, 64)');
   await page.hover('.sf-tile[href="/p/Ccarol1/"]');
   await page.keyboard.press('s');
-  await page.waitForSelector('.sf-tile[href="/p/Ccarol1/"] .sf-tsaved:not([hidden])');
+  await page.waitForSelector('.sf-tile[href="/p/Ccarol1/"] [data-act="save"][data-on]');
   assert.equal(saveCalls[0].kind, 'save');
-  // Shown with the rest of the overlay, on hover.
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.sf-tile[href="/p/Ccarol1/"] .sf-tsaved')).display), 'flex');
+});
+
+test('Grid: the heart and bookmark on a tile like and save it, keeping the photo it shows', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await settled(() => page.evaluate(() => document.querySelectorAll('#sinsta-surface .sf-tile').length));
+  const likes = [];
+  await page.route('**/api/graphql*', (route) => {
+    const form = new URLSearchParams(route.request().postData() || '');
+    const on = { '27182485238052618': true, '27345296031770102': false }[form.get('doc_id')];
+    if (on === undefined) return route.fallback();
+    likes.push([on, JSON.parse(form.get('variables')).input.media_id]);
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { done: { status: 'ok' } } }) });
+  });
+  const tile = '.sf-tile[href="/p/Ccarol1/"]';
+  const pk = await page.$eval(tile, (t) => t.dataset.pk);
+  const heart = `${tile} [data-act="like"]`;
+  // A tap's click where the buttons are (the overlay shows on hover only)
+  // opens the post. (A click of a tap's type: the tests have no touch.)
+  const press = (type) => page.$eval(heart, (b, pointerType) => b.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, button: 0, pointerType })), type);
+  await page.mouse.move(0, 0);
+  await press('touch');
+  await page.waitForSelector('#sinsta-reel-player .sr-cuser');
+  assert.deepEqual(likes, []);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  // A pen's too, while the overlay isn't showing.
+  await press('pen');
+  await page.waitForSelector('#sinsta-reel-player .sr-cuser');
+  assert.deepEqual(likes, []);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+
+  // A mouse press on it likes it however far the overlay has faded in (a
+  // mouse can only reach it on hover): here not at all.
+  await press('mouse');
+  assert.deepEqual(await page.$eval(heart, (b) => [b.hasAttribute('data-on'), b.textContent, b.title]), [true, '13', 'Unlike (L)']);
+  assert.equal(await page.$('#sinsta-reel-player'), null);
+
+  // On the first photo of the carousel, then along to the heart: still the first.
+  await page.hover(tile, { position: { x: 4, y: 4 } });
+  await page.click(heart);
+  assert.deepEqual(await page.$eval(heart, (b) => [b.hasAttribute('data-on'), b.textContent, b.title]), [false, '12', 'Like (L)']);
+  assert.equal(await page.$eval(`${tile} .sf-track`, (t) => t.scrollLeft), 0);
+  const sent = async (calls, n) => {
+    for (let i = 0; calls.length < n && i < 100; i++) await page.waitForTimeout(20);
+  };
+  await sent(likes, 2);
+  assert.deepEqual(likes, [[true, pk], [false, pk]]);
+
+  // The bookmark saves it, and opens the collections above it, which stay
+  // open as the pointer goes up to them over the photos (flipping them).
+  await page.click(`${tile} [data-act="save"]`);
+  await page.waitForSelector(`${tile} [data-act="save"][data-on]`);
+  await page.waitForSelector('.sf-saveto');
+  await sent(saveCalls, 1);
+  assert.equal(saveCalls[0].kind, 'save');
+  assert.equal(await page.$('#sinsta-reel-player'), null);
+  const box = await page.$eval('.sf-saveto', (n) => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await page.mouse.move(box.x, box.y, { steps: 12 });
+  await page.waitForTimeout(400);
+  assert.ok(await page.$('.sf-saveto'));
 });
 
 test('Grid: tiles in columns; clicking one opens the player with the caption beside it', async () => {

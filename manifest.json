@@ -39,10 +39,12 @@
         "list.js",
         "status.js",
         "people.js",
+        "belongs.js",
         "feed.js"
       ],
       "css": [
         "content.css",
+        "tile.css",
         "carousel.css",
         "zoom.css",
         "details.css",
