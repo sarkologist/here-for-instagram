@@ -2419,6 +2419,24 @@ test('Search, in Instagram\'s menu, is its search box alone: no Explore grid, ou
   assert.equal(exploreCalls(), 0);
 });
 
+test('Search, from the menu as Instagram changes the page in place, puts the cursor in its box', async () => {
+  await open('following', GRID);
+  await posts();
+  const exploreMain = await page.evaluate(async () => (await (await fetch('/explore/')).text()).match(/<main>[\s\S]*<\/main>/)[0]);
+  // Instagram's router: the address, then its page, with the surface still up.
+  await page.evaluate((h) => {
+    const a = document.querySelector('body > nav a[href="/explore/"]');
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      history.pushState({}, '', '/explore/');
+      document.querySelector('main').outerHTML = h;
+    });
+    a.click();
+  }, exploreMain);
+  await page.waitForFunction(() => document.activeElement === document.querySelector('main input'), null, { timeout: 3000 });
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), false);
+});
+
 test('Explore, from the tab bar, is the grid again after Search', async () => {
   await open('following', GRID);
   await posts();
