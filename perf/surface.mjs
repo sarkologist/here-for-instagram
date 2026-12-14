@@ -97,7 +97,7 @@ const LIMITS = {
 // ---- Synthetic data ---------------------------------------------------------
 
 const NOW = Math.floor(Date.now() / 1000);
-const POSTS = 160;
+const POSTS = Number(opt('posts', 160)); // per view (grid-soak: many more)
 const FAVS = ['fav_a', 'fav_b', 'fav_c'];
 const ME = '111';
 
@@ -767,7 +767,39 @@ const SCENARIOS = {
     if (did.length && args.includes('--verbose')) console.log(JSON.stringify(did, null, 1));
     return { ms };
   },
+
+  // Memory over a long scroll down Algo's grid (only with --only grid-soak):
+  // the tab's content process's resident memory, and what the page holds,
+  // every SOAK_EVERY flicks, for --minutes. Needs --posts in the thousands.
+  async 'grid-soak'(page, run) {
+    if (!ONLY || !ONLY.includes('grid-soak')) return null;
+    await page.open(run, 'algo', GRID);
+    await pause(page, 1500);
+    const end = Date.now() + Number(opt('minutes', 3)) * 60000;
+    const t0 = Date.now();
+    for (let i = 0; Date.now() < end; i++) {
+      await flick(page, 1500);
+      await pause(page, 400);
+      if (i % 10) continue;
+      const dom = await page.evaluate(() => ({
+        nodes: document.getElementsByTagName('*').length, imgs: document.images.length,
+        tiles: document.querySelectorAll('.sf-tile').length, top: Math.round(document.getElementById('sinsta-surface').scrollTop),
+      }));
+      console.log(`${Math.round((Date.now() - t0) / 1000)}s  rss ${contentRss()} MB  ${JSON.stringify(dom)}`);
+    }
+    return null;
+  },
 };
+
+// The largest resident memory (MB) among the browser's child processes: the tab's.
+function contentRss() {
+  try {
+    const kids = execSync(`pgrep -P ${BROWSER_PID}`).toString().trim().split(/\s+/);
+    const rss = execSync(`ps -o rss= -p ${kids.join(',')}`).toString().trim().split(/\s+/).map(Number);
+    return Math.round(Math.max(...rss) / 1024);
+  } catch { return '?'; }
+}
+let BROWSER_PID = 0;
 
 // ---- Stats --------------------------------------------------------------------
 
@@ -796,6 +828,7 @@ async function main() {
     ignoreDefaultArgs: ['-foreground'],
     firefoxUserPrefs: { 'media.volume_scale': '0.0', 'general.smoothScroll': true, 'layout.frame_rate': -1, 'privacy.reduceTimerPrecision': false },
   });
+  BROWSER_PID = Number(execSync(`pgrep -f -o -- '${profile}'`).toString().trim().split(/\s+/)[0]);
   await context.addCookies([{ name: 'ds_user_id', value: ME, domain: 'www.instagram.com', path: '/', secure: true }]);
   const page = context.pages()[0] || await context.newPage();
   page.on('pageerror', (e) => console.error('page error:', e.message));
@@ -810,7 +843,7 @@ async function main() {
 
   let run = 0;
   // Warm-up, unrecorded (shaders, fonts).
-  await SCENARIOS['grid-scroll'](page, 1000 + run++);
+  if (!ONLY || !ONLY.includes('grid-soak')) await SCENARIOS['grid-scroll'](page, 1000 + run++);
 
   const results = {};
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
