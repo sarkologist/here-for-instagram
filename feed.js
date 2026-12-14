@@ -479,12 +479,13 @@
   }
 
   // A carousel tile gets all its photos as it comes near the screen, so that
-  // scrubbing through them (see scrub) has them ready.
+  // scrubbing through them (see scrub) has them loaded; they are decoded
+  // once the pointer is on it.
   const nearSeen = (entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       nearWatch.unobserve(e.target);
-      nearCells(e.target, true);
+      nearCells(e.target, true, false);
     }
   };
   const NEAR = { rootMargin: '50% 0px' };
@@ -560,18 +561,31 @@
   const cellAt = (t) => Math.max(0, Math.min(t.children.length - 1, Math.round(t.scrollLeft / (t.clientWidth || 1))));
 
   // Cell i and `span` cells either side get their photo, `make(slide)`,
-  // loaded and decoded now (lazily they would wait until scrolled into view,
-  // and show blank while they load).
-  function fillCells(t, it, i, make, span = 1) {
+  // loaded now (lazily they would wait until scrolled into view, and show
+  // blank while they load), and, unless `decode` is false, decoded.
+  // Decoding is for what the reader is about to flip to: Firefox decodes at
+  // the photo's full size and keeps that, some 5–40 MB a photo, so every
+  // carousel in a long grid decoded ahead ran a tab out of memory.
+  function fillCells(t, it, i, make, span = 1, decode = true) {
     for (let j = Math.max(0, i - span); j <= Math.min(it.slides.length - 1, i + span); j++) {
       const c = t.children[j];
-      if (c.querySelector(PHOTO)) continue; // (a cell may hold tags before its photo)
-      const img = make(it.slides[j]);
-      img.loading = 'eager';
-      c.append(img);
-      keepBehind(c, img, laterBehind.get(img));
-      if (img.decode) img.decode().catch(() => {});
+      let img = c.querySelector(PHOTO); // (a cell may hold tags before its photo)
+      if (!img) {
+        img = make(it.slides[j]);
+        img.loading = 'eager';
+        c.append(img);
+        keepBehind(c, img, laterBehind.get(img));
+      }
+      if (decode) decoded(img);
     }
+  }
+
+  // `img` decoded: a promise, asked for once.
+  const decodes = new WeakMap(); // photo -> its decode()
+  function decoded(img) {
+    let p = decodes.get(img);
+    if (!p) decodes.set(img, (p = img.decode ? img.decode().catch(() => {}) : Promise.resolve()));
+    return p;
   }
 
   function syncDots(dots, i, cls) {
@@ -601,12 +615,12 @@
 
   // A list post's or grid tile's neighbouring photos, ready to swipe to;
   // once it is being swiped (`all`), every one, as a swipe can cross several.
-  function nearCells(node, all) {
+  function nearCells(node, all, decode = true) {
     const it = itemOf(node);
     const t = node && node.querySelector('.sf-track');
     if (!it || !t || it.slides.length < 2) return;
     const sizes = node.classList.contains('sf-tile') ? tileWidth() : oneList.width(it);
-    fillCells(t, it, cellAt(t), (sl) => picture(sl, sizes), all ? it.slides.length : 1);
+    fillCells(t, it, cellAt(t), (sl) => picture(sl, sizes), all ? it.slides.length : 1, decode);
   }
 
   // A list post or grid tile at rest on photo i: its video plays there.
@@ -653,15 +667,21 @@
     }
     const r = node.getBoundingClientRect();
     const j = Math.min(it.slides.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * it.slides.length)));
+    scrub.want = j;
     if (j === cellAt(t)) return;
     nearCells(node, true);
-    // A photo not in yet goes in over the one showing, which stays behind
-    // it until it is (or fails): Instagram's photos are progressive JPEGs,
-    // so it comes in blurry, then sharp, over the last one rather than over
-    // the empty tile.
+    // A photo in but not yet decoded shows once it is, if the pointer is
+    // still on it (else its first frame would be empty). One not in yet
+    // goes in over the one showing, which stays behind it until it is (or
+    // fails): Instagram's photos are progressive JPEGs, so it comes in
+    // blurry, then sharp, over the last one rather than over the empty tile.
     const img = t.children[j].querySelector(PHOTO);
+    const flip = () => {
+      if (scrub && scrub.node === node && scrub.want === j) t.scrollLeft = j * t.clientWidth;
+    };
+    if (img && img.complete && img.naturalWidth) return void decoded(img).then(flip);
     if (img && !img.complete) putBehind(t.children[j], img, t.children[cellAt(t)]);
-    t.scrollLeft = j * t.clientWidth;
+    flip();
   });
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
