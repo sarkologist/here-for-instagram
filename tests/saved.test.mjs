@@ -204,11 +204,12 @@ async function takeOut(code) {
   await press(code);
   accounts['111'].saved[''] = accounts['111'].saved[''].filter((m) => m.code !== code);
 }
-async function awayAndBack() {
+// `first`: the post to wait for once back.
+async function awayAndBack(first = '/reel/Va1/') {
   await nav(FOOD);
   await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
   await nav(ALL);
-  await page.waitForSelector('#sinsta-surface .sf-tile[href="/reel/Va1/"]');
+  await page.waitForSelector(`#sinsta-surface .sf-tile[href="${first}"]`);
 }
 
 test('A long list that loads again after a change keeps what was loaded past its first page, less what was taken out', async () => {
@@ -293,8 +294,7 @@ test('Loading again after one post moved to the end of the first page loses none
   const all = accounts['111'].saved[''];
   const moved = all.find((m) => m.code === 'Va15');
   accounts['111'].saved[''] = [...Array.from({ length: 11 }, (_, i) => media(`Vn${i}`, 'dan')), moved, ...all.filter((m) => m !== moved)];
-  await awayAndBack();
-  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vn0/"]');
+  await awayAndBack('/p/Vn0/');
   await page.mouse.move(640, 600);
   await page.waitForFunction(() => {
     window.scrollBy(0, 300);
