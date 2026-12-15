@@ -70,6 +70,8 @@ function fill(d, seed) {
   a.search = { cats: some('Sc', 14, ['other'], { following: false }), dogs: some('Sd', 4, ['third'], { following: false }) };
   a.posts = { alice: some('Pa', 26, ['alice']), carol: some('Pc', 3, ['carol']), nostory: some('Pn', 13, ['nostory']) };
   a.tabs = { alice: { reels: some('Ra', 14, ['alice'], { video: true, slides: 1 }), reposts: some('Rp', 3, ['carol']), tagged: some('Rt', 5, ['carol']) } };
+  a.collections = [{ id: '171', name: 'trips' }, { id: '172', name: 'food' }];
+  a.saved = { '': some('Va', 20, ['carol', 'other'], { saved: true }), 171: some('Vt', 5, ['alice'], { saved: true }), 172: [] };
   a.highlights = { alice: [highlight('77', 'alice', 'Trips', 3)] };
   for (const m of a.feeds.following.slice(0, 5)) commentsOf[m.pk] = [{ pk: `c${m.pk}`, text: 'nice', created_at: 1, user: { pk: 'u-other', username: 'other', profile_pic_url: `${ORIGIN}/test/pic/other.jpg` }, comment_like_count: 0, child_comment_count: 0 }];
   return [...a.feeds.following, ...a.feeds.home.map((x) => x.media || x.explore_story.media)].map((m) => m.code);
@@ -133,13 +135,13 @@ async function walk(seed, log, found) {
   // Pages the stand-in doesn't have (messages, a stranger's profile): as Home's, which the app then fills.
   await page.route((url) => url.origin === ORIGIN && !/^\/(test|api|graphql)\//.test(url.pathname), (route) => {
     const { pathname } = new URL(route.request().url());
-    const has = pathname === '/' || /^\/(explore\/(search\/keyword\/)?|reels\/.*|stories\/.*|([\w.]+\/)?(p|reel)\/[\w-]+\/|(alice|carol|nostory)\/((reels|reposts|tagged)\/)?)$/.test(pathname);
+    const has = pathname === '/' || /^\/(explore\/(search\/keyword\/)?|reels\/.*|stories\/.*|([\w.]+\/)?(p|reel)\/[\w-]+\/|(alice|carol|nostory)\/((reels|reposts|tagged)\/)?|me\/saved\/((all-posts|[\w-]+\/\d+)\/)?)$/.test(pathname);
     const slash = /^\/(alice|carol|nostory)$/.test(pathname);
     return route.fallback(has ? {} : { url: slash ? `${ORIGIN}${pathname}/` : `${ORIGIN}/` }).catch(() => {});
   });
   await page.addInitScript(`window.__fuzzOpts = ${JSON.stringify({ seed, sidebarLate })};\n${IN_PAGE}`);
   const paths = ['/', '/?variant=following', '/?variant=favorites', '/?variant=algo', '/explore/', '/explore/search/keyword/?q=cats', '/explore/search/keyword/?q=dogs', '/reels/', '/alice/', '/alice', '/carol/', '/nostory/',
-    '/alice/reels/', '/alice/tagged/', '/direct/inbox/', `/p/${codes[0]}/`, `/reel/${codes[3]}/`, '/stories/alice/1001/'];
+    '/alice/reels/', '/alice/tagged/', '/me/saved/', '/me/saved/all-posts/', '/me/saved/trips/171/', '/me/saved/food/172/', '/direct/inbox/', `/p/${codes[0]}/`, `/reel/${codes[3]}/`, '/stories/alice/1001/'];
   const start = d.pick(paths);
   log.push(`seed ${seed}: ${layout}, answers within ${slow} ms, ${failing * 100}% fail, sidebar after ${sidebarLate} ms`, `open ${start}`);
   await page.goto(ORIGIN + start);

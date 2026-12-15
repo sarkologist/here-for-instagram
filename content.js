@@ -901,11 +901,11 @@
     const view = tabView();
     document.documentElement.toggleAttribute('data-sinsta-favourites', view === 'favorites');
     document.documentElement.toggleAttribute('data-sinsta-following', view === 'following');
-    // A profile's Posts tab, when feed.js draws its grid: the bar (Hide
+    // A profile's tab, search results or saved posts, drawn by feed.js: the bar (Hide
     // seen and the layout controls) goes atop it. The visit is Home's, which
     // a look at a profile doesn't end.
     if (!view && Sinsta.surface && Sinsta.surface.inline()) {
-      mountBar('profile');
+      mountBar(Sinsta.surface.inline());
       return;
     }
     if (!view) return;

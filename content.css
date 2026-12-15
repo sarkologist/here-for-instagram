@@ -167,8 +167,8 @@ main a[href*="variant=home"] {
   visibility: hidden;
 }
 
-/* On a profile, Hide seen and the layout. */
-#sinsta-bar[data-view="profile"] .sinsta-tabs {
+/* On a profile, Hide seen and the settings; on saved posts, the settings. */
+#sinsta-bar[data-view="profile"] .sinsta-tabs, #sinsta-bar[data-view="saved"] :is(.sinsta-tabs, .sinsta-toggle) {
   display: none;
 }
 

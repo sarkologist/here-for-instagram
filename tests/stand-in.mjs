@@ -137,7 +137,8 @@ export const suggested = (m) => ({ explore_story: { media: m } });
 // feeds (`feeds[variant]`: edges, newest first; null makes the query fail;
 // Favourites, unset, has a post by each favourite in the tray), Explore's grid (`explore`: media, or
 // { ad: media }; null fails) and search results (`search[query]`: media;
-// missing fails). `searchCalls`: the variables of each search query.
+// missing fails), and saved posts (`saved['']`: media; `saved[id]`: a
+// collection's; missing fails). `searchCalls`: the variables of each search query.
 export const accounts = {};
 // As freshContext's storage: each account's favourites list, already started
 // (see favourites.js).
@@ -273,6 +274,20 @@ const SEARCH = (q) => PAGE.replace(/<main>.*<\/main>/, `<main><div class="serp" 
 <div><a href="/p/Snative2/"><img alt=""></a></div></div><div class="loader"></div></div>
 </div></main>`);
 
+// Your saved posts (/me/saved/all-posts/) or a collection of them
+// (/me/saved/<name>/<id>/), as Instagram renders them: in a narrow column, a
+// link back to your collections, a row with the name, then the grid, or,
+// with nothing saved, a note saying so. /me/saved/ lists the collections,
+// its link to itself being the profile's selected tab.
+const SAVED = (name, empty) => PAGE.replace(/<main>.*<\/main>/, `<main><div class="saved" style="max-width: 600px; margin: 0 auto; padding: 0 20px">
+<div><a href="/me/saved/"><div><svg aria-label="Back"></svg><div><span>Saved</span></div></div></a></div>
+<div class="head"><div><span>${name}</span></div><div></div></div>
+${empty ? '<div class="none"><h1>Start saving</h1></div>' : '<div class="grid"><div><a href="/p/Vnative/"><img alt=""></a></div></div>'}
+</div></main>`);
+const COLLECTIONS = (list) => PAGE.replace(/<main>.*<\/main>/, `<main><div class="profile"><header><section>me</section></header>
+<div class="tabs"><a role="link" aria-selected="false" href="/me/">posts</a><a role="link" aria-selected="true" href="/me/saved/">saved</a><a role="link" aria-selected="false" href="/me/tagged/">tagged</a></div>
+<div class="collections"><a href="/me/saved/all-posts/">All posts</a>${list.map((c) => `<a href="/me/saved/${c.name}/${c.id}/">${c.name}</a>`).join('')}</div></div></main>`);
+
 // Profiles there are pages for: alice and carol have stories, nostory doesn't.
 // What their Posts tabs hold is up to each account (`posts`).
 const PROFILES = { alice: '1', carol: '2', nostory: '9' };
@@ -403,6 +418,9 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
     if (path === '/explore/search/keyword/') return route.fulfill({ contentType: 'text/html', body: SEARCH(new URL(req.url()).searchParams.get('q') || '') });
     const profile = path.match(/^\/([\w.]+)\/((?:reels|reposts|tagged)\/)?$/);
     if (profile && PROFILES[profile[1]]) return route.fulfill({ contentType: 'text/html', body: PROFILE(PROFILES[profile[1]], profile[1], profile[2] || '', (acc && acc.highlights && acc.highlights[profile[1]]) || []) });
+    if (path === '/me/saved/') return route.fulfill({ contentType: 'text/html', body: COLLECTIONS((acc && acc.collections) || []) });
+    const savedAt = path.match(/^\/me\/saved\/(?:all-posts|([\w-]+)\/(\d+))\/$/);
+    if (savedAt) return route.fulfill({ contentType: 'text/html', body: SAVED(savedAt[1] || 'All posts', !((acc && acc.saved && acc.saved[savedAt[2] || '']) || [{}]).length) });
     const ext = path.match(/^\/test\/ext\/([\w.]+)$/);
     if (ext && installed) return route.fulfill({ body: '' });
     if (ext) return route.fulfill({ contentType: ext[1].endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(join(ROOT, ext[1])) });
@@ -437,6 +455,17 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
           has_liked: !!v.liked, reply_text: v.reply || '',
         })),
       });
+    }
+    const savedOf = path.match(/^\/api\/v1\/feed\/(?:saved|collection\/(\d+))\/posts\/$/);
+    if (savedOf) {
+      // Pages of 12, max_id being the index to start at, once `savedGate`
+      // (a promise, when set) lets them through.
+      if (acc.savedGate) await acc.savedGate;
+      const all = acc.saved && acc.saved[savedOf[1] || ''];
+      if (!all) return route.fulfill({ status: 500, body: '' });
+      const start = Number(new URL(req.url()).searchParams.get('max_id') || 0);
+      const more = start + 12 < all.length;
+      return json({ items: all.slice(start, start + 12).map((m) => ({ media: m })), more_available: more, ...(more ? { next_max_id: String(start + 12) } : {}), status: 'ok' });
     }
     if (path === '/api/v1/discover/web/explore_grid/') {
       if (!acc.explore) return route.fulfill({ status: 500, body: '' });

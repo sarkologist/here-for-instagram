@@ -5,7 +5,7 @@
 Sinsta.feedStatus = (surface) => {
   'use strict';
 
-  const { el, go } = Sinsta;
+  const { el, go, views: { isSaved } } = Sinsta;
   const { status, home } = surface;
 
   // At the end of the feed (which the query reports for sure) there is no
@@ -88,6 +88,7 @@ Sinsta.feedStatus = (surface) => {
           el('div', { className: 'sf-actions-row' }, exploreButton()));
       }
       else if (!surface.isPost(cur)) status.append(el('p', {}, cur === 'reels' || cur === 'explore' || surface.isSearch(cur) ? "That's all Instagram has for now."
+        : isSaved(cur) ? "That's everything saved here."
         : surface.inline() ? "That's all of their posts." : "That's as far back as this feed goes."));
     }
     // While Algo skips posts to find a suggestion (loading, between pages,

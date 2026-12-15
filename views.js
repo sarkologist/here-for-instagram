@@ -2,7 +2,8 @@
 // the tab's title for it. Home's are 'following', 'favorites' and 'algo',
 // beside 'reels' and 'explore'. A profile's Posts tab is
 // 'profile:<username>', its others 'profile:<username>/<tab>' (reels,
-// reposts, tagged); search results 'search:<query>'; a post's own page
+// reposts, tagged); search results 'search:<query>'; your saved posts
+// 'saved:', a collection of them 'saved:<id>'; a post's own page
 // 'post:<code>'.
 Sinsta.views = (() => {
   'use strict';
@@ -16,16 +17,22 @@ Sinsta.views = (() => {
     return { user, tab };
   };
   const isSearch = (view) => !!view && view.startsWith('search:');
-  // A profile's grid, and search results', sit in Instagram's page, which
-  // scrolls, rather than over it.
-  const isInline = (view) => isProfile(view) || isSearch(view);
+  const isSaved = (view) => !!view && view.startsWith('saved:');
+  // A saved view's collection, by id ('' for all your saved posts).
+  const collectionOf = (view) => view.slice('saved:'.length);
+  // A profile's grid, search results' and saved posts' sit in Instagram's
+  // page, which scrolls, rather than over it.
+  const isInline = (view) => isProfile(view) || isSearch(view) || isSaved(view);
   // A post's own page: that post alone, as a list, opened in the player
   // (and left when it closes).
   const isPost = (view) => !!view && view.startsWith('post:');
+  // Whether seen posts count there (marked, dimmed, left out by Hide seen):
+  // not in Reels, nor among saved posts, which you go back to on purpose.
+  const tracksSeen = (view) => view !== 'reels' && !isSaved(view);
   // Profiles share one column count, but for their Reels tabs, which share
-  // another; searches share one too.
+  // another; searches share one too, as do saved posts and collections.
   const colsKey = (view) => (isProfile(view) ? (profileOf(view).tab === 'reels' ? 'profile-reels' : 'profile')
-    : isSearch(view) ? 'search' : view);
+    : isSearch(view) ? 'search' : isSaved(view) ? 'saved' : view);
 
   // A post's or reel's own page (/p/<code>/, /reel/<code>/, /tv/<code>/,
   // also under its author's name): its code.
@@ -34,6 +41,11 @@ Sinsta.views = (() => {
   const PROFILE_PATH = /^\/([\w.]+)(?:\/(reels|reposts|tagged))?\/?$/;
   // Instagram's pages at a single name that aren't profiles.
   const NOT_PROFILES = new Set(['about', 'accounts', 'challenge', 'developer', 'direct', 'emails', 'explore', 'legal', 'notifications', 'reels', 'stories', 'web']);
+
+  // Your saved posts (/<you>/saved/all-posts/), or a collection of them
+  // (/<you>/saved/<name>/<id>/). Not /<you>/saved/, which lists the
+  // collections, nor your saved audio.
+  const SAVED_PATH = /^\/[\w.]+\/saved\/(?:all-posts|[^/]+\/(\d+))\/?$/;
 
   // The profile an address is, before Instagram's page shows it is one (by
   // its tab; see at).
@@ -55,6 +67,8 @@ Sinsta.views = (() => {
       const q = (new URLSearchParams(search).get('q') || '').trim();
       return q ? `search:${q}` : null;
     }
+    const saved = pathname.match(SAVED_PATH);
+    if (saved) return `saved:${saved[1] || ''}`;
     const [, user, tab] = pathname.match(PROFILE_PATH) || [];
     if (user && document.querySelector(`main a[href="/${user}/${tab ? `${tab}/` : ''}"][aria-selected="true"]`)) return `profile:${user}${tab ? `/${tab}` : ''}`;
     if (pathname !== '/') return null;
@@ -69,9 +83,10 @@ Sinsta.views = (() => {
     if (!view) return searchOnly ? 'Search' : null;
     if (TITLES[view]) return TITLES[view];
     if (isProfile(view)) return { user: profileOf(view).user };
+    if (isSaved(view)) return 'Saved';
     const q = isSearch(view) && view.slice('search:'.length);
     return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
   }
 
-  return { isProfile, profileOf, isSearch, isInline, isPost, colsKey, postCode, comingProfile, at, title };
+  return { isProfile, profileOf, isSearch, isSaved, collectionOf, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
 })();
