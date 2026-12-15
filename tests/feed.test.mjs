@@ -3174,6 +3174,7 @@ async function openSearch(q = '#sunset', storage = GRID) {
 test('Search results: the same tiles, in the page under the query, in place of Instagram\'s grid', async () => {
   await openSearch();
   await page.waitForFunction(() => document.querySelectorAll('main #sinsta-surface.sf-inline .sf-tile').length >= 6);
+  await page.waitForSelector('#sinsta-surface #sinsta-bar', { state: 'attached' }); // (a moment after)
   const got = await page.evaluate(() => ({
     first: [1, 2, 3, 4, 5, 6].every((n) => document.querySelector(`#sinsta-surface .sf-tile[href="/p/Ps${n}/"]`)),
     heading: !!document.querySelector('main .head span').offsetParent,
