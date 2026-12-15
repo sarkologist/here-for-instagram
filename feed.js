@@ -66,25 +66,9 @@
     comments: true,
   };
 
-  // A post's or reel's own page (/p/<code>/, /reel/<code>/, /tv/<code>/,
-  // also under its author's name): its code.
-  const postCode = (pathname) => (pathname.match(/^\/(?:[\w.]+\/)?(?:p|reel|tv)\/([\w-]+)\/?$/) || [])[1] || null;
-
-  // The view Home, Reels, Explore, search results, a profile's tab or a post
-  // is on, from the address (and, for a profile, its tabs: other pages have
-  // such addresses too). A profile's Posts tab is 'profile:<username>', its
-  // others 'profile:<username>/<tab>' (reels, reposts, tagged); search
-  // results' 'search:<query>'; a post's own page 'post:<code>'.
-  const PROFILE_PATH = /^\/([\w.]+)(?:\/(reels|reposts|tagged))?\/?$/;
-  // Instagram's pages at a single name that aren't profiles.
-  const NOT_PROFILES = new Set(['about', 'accounts', 'challenge', 'developer', 'direct', 'emails', 'explore', 'legal', 'notifications', 'reels', 'stories', 'web']);
-
-  // The profile an address is, before Instagram's page shows it is one (by
-  // its tab; see viewOf).
-  function comingProfile() {
-    const [, user, tab] = nav.here().pathname.match(PROFILE_PATH) || [];
-    return user && !NOT_PROFILES.has(user) ? `profile:${user}${tab ? `/${tab}` : ''}` : null;
-  }
+  // Which view is on, and what each is of (views.js).
+  const { isProfile, profileOf, isSearch, isInline, isPost, colsKey, postCode, comingProfile } = Sinsta.views;
+  const viewOf = () => Sinsta.views.at(exploreMode === 'search');
 
   // Instagram's menu has Search lead to /explore/: its search box over its
   // Explore grid. Here they're two views, one thing each: the Explore tab
@@ -130,34 +114,6 @@
       e.stopPropagation();
     }
   }, true);
-
-  function viewOf() {
-    const { pathname, search } = nav.here(); // under the player's or viewer's own address
-    if (/^\/reels(\/|$)/.test(pathname)) return 'reels';
-    if (/^\/explore\/?$/.test(pathname)) return exploreMode === 'search' ? null : 'explore';
-    const code = postCode(pathname);
-    if (code) return `post:${code}`;
-    if (/^\/explore\/search\/keyword\/?$/.test(pathname)) {
-      const q = (new URLSearchParams(search).get('q') || '').trim();
-      return q ? `search:${q}` : null;
-    }
-    const [, user, tab] = pathname.match(PROFILE_PATH) || [];
-    if (user && document.querySelector(`main a[href="/${user}/${tab ? `${tab}/` : ''}"][aria-selected="true"]`)) return `profile:${user}${tab ? `/${tab}` : ''}`;
-    if (pathname !== '/') return null;
-    const variant = new URLSearchParams(search).get('variant');
-    return variant === 'following' || variant === 'favorites' ? variant : 'algo';
-  }
-
-  // The tab's title for a view: null leaves it to Instagram (a post's own
-  // page, which its title names).
-  const VIEW_TITLES = { algo: 'Algo', following: 'Following', favorites: 'Favourites', explore: 'Explore', reels: 'Reels' };
-  function viewTitle(view) {
-    if (!view) return searchOnly() ? 'Search' : null;
-    if (VIEW_TITLES[view]) return VIEW_TITLES[view];
-    if (view.startsWith('profile:')) return { user: view.slice(8).split('/')[0] };
-    const q = view.startsWith('search:') && view.slice(7);
-    return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
-  }
 
   // Each view's feed survives leaving it (the script lives across Instagram's
   // in-page navigation), so coming back finds it as it was until the page
@@ -236,24 +192,7 @@
   fewer.addEventListener('click', () => setColumns(cols() - 1));
   more.addEventListener('click', () => setColumns(cols() + 1));
 
-  const isProfile = (view) => !!view && view.startsWith('profile:');
-  // A profile view's account and tab ('' for Posts).
-  const profileOf = (view) => {
-    const [user, tab = ''] = view.slice('profile:'.length).split('/');
-    return { user, tab };
-  };
-  const isSearch = (view) => !!view && view.startsWith('search:');
-  // A profile's grid, and search results', sit in Instagram's page, which
-  // scrolls, rather than over it.
-  const isInline = (view) => isProfile(view) || isSearch(view);
-  // A post's own page: that post alone, as a list, opened in the player
-  // (and left when it closes).
-  const isPost = (view) => !!view && view.startsWith('post:');
   const inline = () => isInline(cur);
-  // Profiles share one column count, but for their Reels tabs, which share
-  // another; searches share one too.
-  const colsKey = (view) => (isProfile(view) ? (profileOf(view).tab === 'reels' ? 'profile-reels' : 'profile')
-    : isSearch(view) ? 'search' : view);
   const cols = () => prefs.cols[colsKey(cur)] || 3;
   const isGrid = () => prefs.layout === 'grid' && !isPost(cur);
 
@@ -1547,7 +1486,7 @@
     queued = false;
     if (!loaded) return; // (see load)
     const view = viewOf();
-    setTitle('view', viewTitle(view));
+    setTitle('view', Sinsta.views.title(view, searchOnly()));
     // Arriving at /reels/<code>/ from elsewhere means a link to that reel.
     // Within the tab, Instagram's own player rewrites the path as it plays.
     const path = nav.here().pathname;

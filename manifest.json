@@ -41,6 +41,7 @@
         "people.js",
         "belongs.js",
         "tracks.js",
+        "views.js",
         "feed.js"
       ],
       "css": [
