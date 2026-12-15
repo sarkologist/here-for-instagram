@@ -3074,6 +3074,14 @@ test('A post linked from a post opened afresh: Escape twice at once goes to the 
   assert.equal(await where(), '/p/Calice1/');
 });
 
+// Whether an Escape gets to the page.
+const escapeHeard = () => page.evaluate(() => {
+  let heard = false;
+  document.body.addEventListener('keydown', () => { heard = true; }, { once: true });
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  return heard;
+});
+
 test('Escape closes a post again after one that had nowhere to go back to', async () => {
   await openPost('/reel/Calice2/');
   await playing('alice');
@@ -3083,6 +3091,9 @@ test('Escape closes a post again after one that had nowhere to go back to', asyn
   assert.equal(await page.evaluate(() => history.length), 1);
   await page.keyboard.press('Escape');
   await closed();
+  // With nothing on its way back, Escape is soon the page's again.
+  await page.waitForTimeout(1200);
+  assert.equal(await escapeHeard(), true);
   await page.click('#sinsta-surface .sf-post .sf-track');
   await playing('alice');
   await page.keyboard.press('Escape');
@@ -3111,6 +3122,22 @@ test('Escape in a search box is the box\'s, with a post still to come back', asy
   }));
   assert.deepEqual(heard, [1, false]);
   await page.waitForSelector('#sinsta-reel-player'); // (as without it)
+});
+
+test('Escape is the page\'s again when a post to come back hasn\'t for long', async () => {
+  media('Ccarol1', 'carol');
+  await openProfile();
+  await slowRouter({ '/p/Ccarol1/': POST_PAGE }, 4500);
+  await page.waitForSelector('main #sinsta-surface .sf-tile');
+  await page.click('.sf-tile');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.evaluate(() => window.__igVisit('/p/Ccarol1/'));
+  await playing('carol');
+  await page.waitForFunction(() => document.querySelector('main').dataset.page === '/p/Ccarol1/');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(3300);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-reel-player')), false);
+  assert.equal(await escapeHeard(), true);
 });
 
 test('"Open post" in the player goes to Instagram\'s own page for it', async () => {
