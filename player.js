@@ -64,6 +64,8 @@ const SinstaPlayer = (surface) => {
   let replaceEntry = false; // the player's first entry takes over Instagram's (openLinkedPost)
   let backOnClose = false; // closing goes Back, to the page the post was linked from
   let pendingPlayer = null; // an entry of the player's to show (restorePlayer)
+  let pendingSince = 0;
+  const PENDING_MS = 3000; // an Escape this soon is for the post on its way; later, its view may never come
   let pi = 0; // index into list()
   let si = 0; // slide of the post on screen
   let video = null;
@@ -961,7 +963,10 @@ const SinstaPlayer = (surface) => {
   function restorePlayer(d, later = true) {
     if (surface.cur !== d.view || !surface.active) {
       pendingPlayer = d;
-      if (later) schedule();
+      if (later) {
+        pendingSince = performance.now();
+        schedule();
+      }
       return;
     }
     pendingPlayer = null;
@@ -1004,7 +1009,8 @@ const SinstaPlayer = (surface) => {
   // key handlers, which could otherwise swallow the keys.
   window.addEventListener('keydown', (e) => {
     if (playerOpen && !onSaveKey(e)) onPlayerKey(e);
-    else if (!playerOpen && pendingPlayer && e.key === 'Escape') {
+    else if (!playerOpen && pendingPlayer && e.key === 'Escape' && performance.now() - pendingSince < PENDING_MS
+      && !e.target.closest?.('input, textarea, [contenteditable]')) {
       e.preventDefault();
       e.stopPropagation();
       closePending();

@@ -36,7 +36,7 @@ Object.assign(Sinsta, (() => {
     let known = location.href; // where Instagram's router last was
     let relaying = false;
     let writing = false; // one of ours is being written (see moved)
-    let going = null; // closed, and on the way back to what is under it (see back): the address it goes from
+    let going = null; // { from }: closed, and on the way back to what is under it, from that address (see back)
     let closes = 0; // Escapes pressed on that way
     const page = () => window.wrappedJSObject || window;
     const clone = (o) => (typeof cloneInto === 'function' ? cloneInto(o, window) : o);
@@ -74,6 +74,7 @@ Object.assign(Sinsta, (() => {
       try {
         const href = new URL(url, location.href).href;
         const cur = entry;
+        arrived(); // (it is open: Escapes are for it)
         if (cur && cur.s.owner === owner) {
           const same = how !== 'push' && (cur.href === href || cur.routed);
           write({ ...cur.s, depth: cur.s.depth + (same ? 0 : 1), data }, url, !same);
@@ -91,8 +92,11 @@ Object.assign(Sinsta, (() => {
     // Back, as something closed, to where it was opened from. That may be one
     // of ours, which shows again, but only once the browser is there: an
     // Escape pressed before that closes it too, as one just after would.
+    const BACK_MS = 1000; // at most: with nothing to go back to, no popstate says so
     function back(steps = 1) {
-      going = location.href;
+      const way = { from: location.href };
+      going = way;
+      setTimeout(() => { if (going === way) arrived(); }, BACK_MS);
       page().history.go(-steps);
     }
     window.addEventListener('keydown', (e) => {
@@ -165,17 +169,17 @@ Object.assign(Sinsta, (() => {
       const was = entry;
       if (s) {
         e.stopImmediatePropagation();
+        const left = closes;
+        arrived();
         if (was && was.s.owner !== s.owner) owners[was.s.owner].leave();
         entry = { s, href: location.href };
         if (!was && known !== s.base) route(s);
         // (Not if Instagram, told by route, went on elsewhere at once.)
-        if (!entry || entry.s !== s) return arrived();
+        if (!entry || entry.s !== s) return;
         owners[s.owner].restore(s.data);
-        going = null;
-        if (!closes) return;
-        closes--;
+        if (!left) return;
         owners[s.owner].close();
-        if (!going) closes = 0; // (none is left to close)
+        if (going) closes = left - 1; // (for what comes back next)
         return;
       }
       arrived();
@@ -190,7 +194,7 @@ Object.assign(Sinsta, (() => {
     // Instagram going on to another page while one of ours was current.
     function moved() {
       if (writing) return;
-      if (going && location.href !== going) arrived(); // (Instagram went on instead)
+      if (going && location.href !== going.from) arrived(); // (Instagram went on instead)
       if (entry && location.href !== entry.href) {
         const owner = entry.s.owner;
         entry = null;
