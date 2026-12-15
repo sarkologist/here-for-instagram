@@ -20,6 +20,9 @@ Sinsta.views = (() => {
   const isSaved = (view) => !!view && view.startsWith('saved:');
   // A saved view's collection, by id ('' for all your saved posts).
   const collectionOf = (view) => view.slice('saved:'.length);
+  // Whether a saved view still has the post: not once it's unsaved, or taken
+  // out of that collection.
+  const savedIn = (view, it) => it.saved && (!collectionOf(view) || it.inCollections.includes(collectionOf(view)));
   // A profile's grid, search results' and saved posts' sit in Instagram's
   // page, which scrolls, rather than over it.
   const isInline = (view) => isProfile(view) || isSearch(view) || isSaved(view);
@@ -88,5 +91,5 @@ Sinsta.views = (() => {
     return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
   }
 
-  return { isProfile, profileOf, isSearch, isSaved, collectionOf, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
+  return { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
 })();

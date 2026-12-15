@@ -889,7 +889,15 @@ const Sinsta = (() => {
     const path = collectionId ? `/api/v1/feed/collection/${collectionId}/posts/` : '/api/v1/feed/saved/posts/';
     const res = await api(after ? `${path}?max_id=${encodeURIComponent(after)}` : path);
     if (!res || !Array.isArray(res.items)) return null;
-    const items = res.items.map((e) => mediaItem(e && e.media)).filter(Boolean);
+    // One that can't be read (they go back years) is left out, not the page.
+    const read = (e) => {
+      try {
+        return mediaItem(e && e.media);
+      } catch {
+        return null;
+      }
+    };
+    const items = res.items.map(read).filter(Boolean);
     for (const it of items) {
       // Being here says so, whether the post does or not.
       it.saved = true;

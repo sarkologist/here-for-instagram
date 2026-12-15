@@ -132,7 +132,8 @@ for (const [ms, slow] of [[700, false], [2600, true]]) test(`From one collection
     const look = () => {
       const main = document.querySelector('main');
       const shows = main && getComputedStyle(main).visibility === 'visible';
-      const name = document.querySelector('main .head')?.textContent.trim();
+      const head = document.querySelector('main .head');
+      const name = head && head.getClientRects().length ? head.textContent.trim() : ''; // (hidden with its page once ours stands alone)
       const ours = [...document.querySelectorAll('#sinsta-surface .sf-tile')].map((a) => a.getAttribute('href'));
       // (The page before, whole, is fine for the frame till the next sync.)
       const whole = name === 'trips' ? '/p/Vt1/,/p/Vt2/' : '/p/Vf1/';
@@ -158,11 +159,11 @@ test('Saved posts come again after something was saved or taken out, those known
   await nav(ALL);
   await inline(12);
   assert.equal(asked('/feed/saved/posts/'), before);
-  // Taken out here, it stays, to put back.
+  // Taken out here, it goes.
   await page.hover('#sinsta-surface .sf-tile[href="/p/Va2/"]');
   await page.click('#sinsta-surface .sf-tile[href="/p/Va2/"] [data-act="save"]');
   await page.waitForFunction(() => /Removed from saved/.test(document.querySelector('.sf-toast')?.textContent || ''));
-  assert.ok((await hrefs()).includes('/p/Va2/'));
+  assert.ok(!(await hrefs()).includes('/p/Va2/'));
   accounts['111'].saved[''] = [media('Vnew', 'dan'), ...accounts['111'].saved[''].filter((m) => m.code !== 'Va2')];
   await page.mouse.move(5, 5);
   await nav(FOOD);
@@ -170,7 +171,7 @@ test('Saved posts come again after something was saved or taken out, those known
   let open;
   accounts['111'].savedGate = new Promise((r) => { open = r; });
   await nav(ALL);
-  await inline(12); // (those known, the answer still to come)
+  await inline(11); // (those known, the answer still to come)
   open();
   await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-tile').getAttribute('href') === '/p/Vnew/');
   assert.ok(!(await hrefs()).includes('/p/Va2/'));
@@ -198,6 +199,21 @@ async function press(code) {
   await page.click(`${tile} [data-act="save"]`);
   while (saveCalls.length === before) await page.waitForTimeout(20);
   await page.waitForTimeout(150);
+  await page.mouse.move(5, 5);
+}
+// Taken out and put back, in the player, which stays on it.
+async function outAndIn(code) {
+  await page.click(`#sinsta-surface .sf-tile[href="/p/${code}/"]`);
+  await page.waitForSelector('#sinsta-reel-player');
+  for (let i = 0; i < 2; i++) {
+    const before = saveCalls.length;
+    await page.keyboard.press('s');
+    while (saveCalls.length === before) await page.waitForTimeout(20);
+    await page.waitForTimeout(150);
+  }
+  await page.keyboard.press('Escape'); // (the collections)
+  if (await page.$('#sinsta-reel-player')) await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
   await page.mouse.move(5, 5);
 }
 async function takeOut(code) {
@@ -234,11 +250,10 @@ test('Loading again that fails keeps the posts known, and the next visit tries a
   accounts['111'].saved = { ...saved, '': null };
   await awayAndBack();
   await page.waitForTimeout(4500); // (three tries, 1 s and 2 s apart)
-  assert.ok((await hrefs()).length >= 12, 'the posts known stay');
+  assert.ok((await hrefs()).length >= 11, 'the posts known stay');
   accounts['111'].saved = saved;
   await awayAndBack();
-  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-tile[href="/p/Va2/"]'), null, { timeout: 5000 });
-  assert.ok((await hrefs()).length >= 12);
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length >= 12 && !document.querySelector('#sinsta-surface .sf-tile[href="/p/Va2/"]'), null, { timeout: 5000 });
 });
 
 test('Saved again from another view, whose copy says it isn\'t, a post stays in the collection it\'s in', async () => {
@@ -264,11 +279,10 @@ test('Saved again from another view, whose copy says it isn\'t, a post stays in 
   assert.ok(got.includes('/p/Vt18/'));
 });
 
-test('A post taken out while the list loads again stays out, though the answer says it\'s in, and can be put back', async () => {
+test('A post taken out while the list loads again stays out, though the answer says it\'s in', async () => {
   await openSaved();
   await inline(12);
-  await press('Va2');
-  await press('Va2');
+  await outAndIn('Va2');
   await nav(FOOD);
   await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
   let open;
@@ -279,18 +293,15 @@ test('A post taken out while the list loads again stays out, though the answer s
   await press('Va3');
   open();
   await page.waitForTimeout(1200);
-  const on = () => page.evaluate(() => document.querySelector('.sf-tile[href="/p/Va3/"] [data-act="save"]').hasAttribute('data-on'));
-  assert.equal(await on(), false);
-  await press('Va3');
-  assert.equal(await on(), true);
-  assert.deepEqual(saveCalls.map((c) => c.kind ?? c.doc), ['unsave', 'save']);
+  assert.ok(!(await hrefs()).includes('/p/Va3/'));
+  assert.ok((await hrefs()).includes('/p/Va2/'));
+  assert.deepEqual(saveCalls.map((c) => c.kind), ['unsave']);
 });
 
 test('Loading again after one post moved to the end of the first page loses none of those before it', async () => {
   await openSaved();
   await toTheEnd();
-  await press('Va15');
-  await press('Va15');
+  await outAndIn('Va15');
   const all = accounts['111'].saved[''];
   const moved = all.find((m) => m.code === 'Va15');
   accounts['111'].saved[''] = [...Array.from({ length: 11 }, (_, i) => media(`Vn${i}`, 'dan')), moved, ...all.filter((m) => m !== moved)];
@@ -379,7 +390,7 @@ test('The list coming again while a post is being taken out, or once on another 
     await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
     const open = gate('savedGate');
     await nav(ALL);
-    await inline(12);
+    await inline(11);
     saveCalls.length = 0;
     return open;
   };
@@ -388,9 +399,10 @@ test('The list coming again while a post is being taken out, or once on another 
   await press('Va3');
   open();
   await page.waitForTimeout(800);
+  assert.ok(!(await hrefs()).includes('/p/Va3/'), 'the list, asked for before, doesn\'t bring it back');
   done();
   await page.waitForFunction(() => /Removed from saved/.test(document.querySelector('.sf-toast')?.textContent || ''));
-  assert.equal(await on(), false);
+  assert.ok(!(await hrefs()).includes('/p/Va3/'));
 
   open = await again();
   await nav('/?variant=following');
@@ -400,4 +412,283 @@ test('The list coming again while a post is being taken out, or once on another 
   assert.equal(await on(), false); // (as that view's copy says)
   await press('Va3');
   assert.deepEqual([await on(), saveCalls.at(-1).kind], [true, 'save']);
+});
+
+// Instagram's own page for All posts may have no grid to take the place of:
+// it gives up on the whole list over one post it can't read.
+for (const [native, opened] of [['empty', false], ['empty', true], ['loading', false], ['loading', true], ['blank', false], ['blank', true], ['link', false], ['linkLoading', false]]) test(`All posts, where Instagram's page ${{ empty: 'says nothing is saved', loading: 'never stops loading', blank: 'is blank', link: 'has its link back alone', linkLoading: 'never stops loading under its link back' }[native]}${opened ? ', after a collection' : ''}: ours shows, alone`, async () => {
+  await openSaved(opened ? TRIPS : ALL, GRID, (a) => { a.savedNative = native; });
+  if (opened) {
+    await inline(2);
+    await nav(ALL);
+  }
+  await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-tile[href="/reel/Va1/"]'), null, { timeout: 6000 });
+  await page.waitForTimeout(2500); // (past when Instagram's page would be let show)
+  const got = await page.evaluate(() => {
+    const shown = (q) => [...document.querySelectorAll(q)].some((n) => n.getClientRects().length && getComputedStyle(n).visibility === 'visible');
+    return { tiles: shown('main #sinsta-surface .sf-tile'), note: shown('main .none'), loading: shown('main svg[aria-label="Loading..."]'), name: shown('main .head') };
+  });
+  assert.deepEqual(got, { tiles: true, note: false, loading: false, name: native === 'empty' });
+  assert.equal(await page.evaluate(async () => {
+    let n = 0;
+    const watch = new MutationObserver((r) => { n += r.length; });
+    watch.observe(document.querySelector('main'), { childList: true });
+    for (const e of document.querySelectorAll('main > *')) watch.observe(e, { childList: true });
+    await new Promise((r) => setTimeout(r, 500));
+    return n;
+  }), 0, 'it stays put');
+  // And it leaves with the page.
+  await nav(FOOD);
+  await page.waitForFunction(() => [...document.querySelectorAll('main #sinsta-surface .sf-tile')].map((a) => a.getAttribute('href')).join() === '/p/Vf1/');
+  assert.equal(await page.evaluate(() => document.querySelector('main .head').textContent.trim()), 'food');
+});
+
+test('All posts still loading in Instagram\'s page: ours moves under the name once that is in', async () => {
+  await openSaved(ALL, GRID, (a) => { a.savedNative = 'loading'; });
+  await inline(12);
+  accounts['111'].savedNative = null;
+  await page.evaluate(async (p) => {
+    const main = new DOMParser().parseFromString(await (await fetch(p)).text(), 'text/html').querySelector('main');
+    document.querySelector('main > :not(#sinsta-surface)').replaceWith(...main.children); // (React keeps <main>)
+  }, ALL);
+  await page.waitForFunction(() => document.querySelector('.head').nextElementSibling?.matches('#sinsta-surface, .grid')
+    && document.querySelector('.saved #sinsta-surface .sf-tile') && getComputedStyle(document.querySelector('main .grid')).display === 'none');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.head')).visibility + getComputedStyle(document.querySelector('.saved')).display), 'visibleblock');
+});
+
+test('Saved posts: one that can\'t be read is left out, and the rest show', async () => {
+  await openSaved(ALL, GRID, (a) => {
+    const odd = media('Vodd', 'ann', { slides: 2 });
+    odd.carousel_media[1] = null;
+    a.saved[''].splice(2, 0, odd);
+  });
+  await inline(11);
+  const got = await hrefs(); // (column by column)
+  assert.deepEqual(['/reel/Va1/', '/p/Va2/', '/p/Va3/', '/p/Vodd/'].map((h) => got.includes(h)), [true, true, true, false]);
+});
+
+// ---- Taken out: gone at once ----------------------------------------------
+
+const has = async (...codes) => {
+  const got = await hrefs();
+  return codes.map((c) => got.includes(`/p/${c}/`));
+};
+const kinds = () => saveCalls.map((c) => c.kind);
+
+test('A post unsaved goes from the grid at once, before Instagram answers, and comes back where it was if that fails', async () => {
+  await openSaved();
+  await inline(12);
+  const before = await hrefs();
+  let open;
+  accounts['111'].saveGate = new Promise((r) => { open = r; });
+  accounts['111'].saveFails = true;
+  await press('Va3');
+  assert.deepEqual(await has('Va2', 'Va3', 'Va4'), [true, false, true]);
+  open();
+  await page.waitForFunction(() => /Couldn't remove/.test(document.querySelector('.sf-toast')?.textContent || ''));
+  assert.deepEqual(await hrefs(), before);
+  accounts['111'].saveFails = false;
+  await press('Va3');
+  assert.deepEqual(await has('Va2', 'Va3', 'Va4'), [true, false, true]);
+});
+
+test('In the list too, the rest keeping its place', async () => {
+  await openSaved(ALL, { 'sinsta-surface': { layout: 'list', cols: { saved: 3 } } });
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length >= 5);
+  const pk = accounts['111'].saved[''][1].pk;
+  await page.hover(`#sinsta-surface .sf-post[data-pk="${pk}"]`);
+  await page.keyboard.press('s');
+  await page.waitForFunction((k) => !document.querySelector(`#sinsta-surface .sf-post[data-pk="${k}"]`), pk, { timeout: 2000 });
+  assert.deepEqual(kinds(), ['unsave']);
+});
+
+test('A double click on the bookmark, or S held down, takes out one post, not the next to move up too', async () => {
+  await openSaved();
+  await inline(12);
+  const tile = '#sinsta-surface .sf-tile[href="/p/Va2/"]';
+  await page.hover(tile);
+  const at = await (await page.$(`${tile} [data-act="save"]`)).boundingBox();
+  await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2);
+  await page.waitForTimeout(700);
+  assert.deepEqual(kinds(), ['unsave']);
+  assert.equal(await page.$('#sinsta-reel-player'), null);
+  assert.equal(await page.$('.sf-saveto'), null);
+  await page.mouse.move(5, 5);
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Va5/"]');
+  await page.keyboard.down('s');
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(80);
+    await page.keyboard.down('s'); // (again while down: a repeat)
+  }
+  await page.keyboard.up('s');
+  assert.deepEqual(kinds(), ['unsave', 'unsave']);
+});
+
+test('Taken out of the collection on the page, a post goes at once; its collections stay open, to move it to another', async () => {
+  await openSaved(TRIPS, GRID, (a) => { a.saved[171] = Array.from({ length: 12 }, (_, i) => media(`Vt${i + 1}`, `user${i}`)); });
+  await inline(12);
+  await page.mouse.move(640, 500);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(400);
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt8/"]');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt8/"] [data-act="save"]');
+  await page.waitForSelector('.sf-saveto-row');
+  const row = (name) => page.locator('.sf-saveto-row', { hasText: name });
+  await row('trips').click();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-tile[href="/p/Vt8/"]'), null, { timeout: 2000 });
+  await page.waitForTimeout(600);
+  await row('food').click();
+  await page.waitForFunction(() => /Saved to "food"/.test(document.querySelector('.sf-toast')?.textContent || ''));
+  assert.equal(saveCalls.length, 2);
+  assert.deepEqual(await has('Vt7', 'Vt8', 'Vt9'), [true, false, true]);
+  // Back in, it's there again.
+  await row('trips').click();
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vt8/"]');
+  // Another collection changed: it stays.
+  await row('food').click();
+  await page.waitForFunction(() => /Removed from "food"/.test(document.querySelector('.sf-toast')?.textContent || ''));
+  assert.deepEqual(await has('Vt8'), [true]);
+});
+
+test('Unsaved in the player: gone from the grid behind, the player stays on it, goes on to the next, and can put it back', async () => {
+  await openSaved();
+  await inline(12);
+  const before = await hrefs();
+  await page.click('#sinsta-surface .sf-tile[href="/p/Va3/"]');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.keyboard.press('s');
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-tile[href="/p/Va3/"]'));
+  assert.match(page.url(), /\/p\/Va3\/$/);
+  await page.waitForFunction(() => /Removed from saved/.test(document.querySelector('.sf-toast')?.textContent || '')); // (till then S does nothing)
+  await page.keyboard.press('ArrowDown');
+  await page.waitForURL(/\/p\/Va4\/$/);
+  await page.keyboard.press('ArrowUp');
+  await page.waitForURL(/\/p\/Va3\/$/);
+  await page.keyboard.press('s');
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Va3/"]', { state: 'attached' });
+  assert.deepEqual(await hrefs(), before);
+});
+
+test('The last post taken out of a collection: an empty page that says so, not Instagram\'s grid', async () => {
+  await openSaved(FOOD);
+  await inline(1);
+  await press('Vf1');
+  await page.waitForTimeout(500);
+  const got = await page.evaluate(() => ({
+    tiles: document.querySelectorAll('#sinsta-surface .sf-tile').length,
+    native: getComputedStyle(document.querySelector('main .grid')).display,
+    status: document.querySelector('#sinsta-surface .sr-status').textContent,
+  }));
+  assert.equal(got.tiles, 0);
+  assert.equal(got.native, 'none');
+  assert.match(got.status, /everything saved here/);
+});
+
+test('Closing the player on a post taken out lands on the next one, as far down', async () => {
+  await openSaved();
+  await toTheEnd();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.click('#sinsta-surface .sf-tile[href="/p/Va2/"]');
+  await page.waitForSelector('#sinsta-reel-player');
+  for (let i = 3; i <= 16; i++) {
+    await page.keyboard.press('ArrowDown');
+    await page.waitForURL(new RegExp(`/p/Va${i}/$`));
+  }
+  await page.keyboard.press('s');
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-tile[href="/p/Va16/"]'));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  const got = await page.evaluate(() => {
+    const r = document.querySelector('#sinsta-surface .sf-tile[href="/p/Va17/"]').getBoundingClientRect();
+    return [r.top >= -1 && r.bottom <= innerHeight + 1, document.activeElement.getAttribute('href')];
+  });
+  assert.deepEqual(got, [true, '/p/Va17/']);
+});
+
+test('The collections open by a post close as the page goes to another', async () => {
+  await openSaved(TRIPS);
+  await inline(2);
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt1/"]');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt1/"] [data-act="save"]');
+  await page.waitForSelector('.sf-saveto-row');
+  await page.locator('.sf-saveto-row').first().hover();
+  await page.waitForTimeout(400);
+  assert.ok(await page.$('.sf-saveto'));
+  await nav(ALL);
+  await inline(12);
+  assert.equal(await page.$('.sf-saveto'), null);
+});
+
+test('Two collections changed at once as the list comes again: the post taken out doesn\'t come back meanwhile', async () => {
+  await openSaved(TRIPS);
+  await inline(2);
+  await outAndIn('Vt2'); // (so it loads again; now in no collection)
+  await nav(FOOD);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+  let list;
+  accounts['111'].savedGate = new Promise((r) => { list = r; });
+  await nav(TRIPS);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vt1/"]');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt1/"]');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt1/"] [data-act="save"]');
+  await page.waitForSelector('.sf-saveto-row');
+  const held = [];
+  await page.route('**/api/graphql*', async (route) => {
+    const vars = new URLSearchParams(route.request().postData() || '').get('variables') || '';
+    if (vars.includes('"collection_id"')) await new Promise((r) => held.push(r)); // (not the notifications check, which may come now)
+    return route.fallback();
+  });
+  await page.locator('.sf-saveto-row', { hasText: 'food' }).click();
+  await page.locator('.sf-saveto-row', { hasText: 'trips' }).click();
+  while (held.length < 2) await page.waitForTimeout(20);
+  held[0]();
+  await page.waitForFunction(() => /Saved to "food"/.test(document.querySelector('.sf-toast')?.textContent || ''));
+  list();
+  await page.waitForTimeout(800);
+  assert.ok(!(await hrefs()).includes('/p/Vt1/'));
+  held[1]();
+  await page.waitForFunction(() => /Removed from "trips"/.test(document.querySelector('.sf-toast')?.textContent || ''));
+  assert.ok(!(await hrefs()).includes('/p/Vt1/'));
+});
+
+test('Saved posts, none of the first page readable, where Instagram shows none: the next page\'s show', async () => {
+  await openSaved(ALL, GRID, (a) => {
+    a.savedNative = 'blank';
+    for (const m of a.saved[''].slice(0, 12)) m.image_versions2 = { candidates: [null, null] };
+  });
+  await page.waitForFunction(() => document.querySelectorAll('main #sinsta-surface .sf-tile').length === 8, null, { timeout: 9000 });
+});
+
+// Instagram keeps <main>, what's in it going as the next page comes in.
+test('All posts once alone in its page doesn\'t go in over the page before, the next time', async () => {
+  const to = (path, ms) => page.evaluate(async ([p, wait]) => {
+    const next = new DOMParser().parseFromString(await (await fetch(p)).text(), 'text/html').querySelector('main');
+    history.pushState({}, '', p);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+    setTimeout(() => {
+      const main = document.querySelector('main');
+      for (const n of [...main.childNodes]) if (n.id !== 'sinsta-surface') n.remove();
+      main.prepend(...next.childNodes);
+    }, wait);
+  }, [path, ms]);
+  await openSaved(ALL, GRID, (a) => { a.savedNative = 'loading'; });
+  await inline(12);
+  accounts['111'].savedNative = null;
+  await to(ALL, 0);
+  await page.waitForSelector('main .saved #sinsta-surface .sf-tile');
+  await to('/me/saved/', 0);
+  await page.waitForSelector('main .collections');
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface'));
+  await page.evaluate(() => {
+    window.__over = 0;
+    const look = () => {
+      if (document.querySelector('main .collections') && document.querySelector('#sinsta-surface .sf-tile')) window.__over++;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await to(ALL, 800);
+  await page.waitForSelector('main .saved #sinsta-surface .sf-tile');
+  assert.equal(await page.evaluate(() => window.__over), 0);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('main [data-sinsta-replaced]').length), 1);
 });

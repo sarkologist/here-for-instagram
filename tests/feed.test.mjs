@@ -1579,14 +1579,17 @@ test('Grid: the heart and bookmark on a tile like and save it, keeping the photo
   assert.deepEqual(await page.$eval(heart, (b) => [b.hasAttribute('data-on'), b.textContent, b.title]), [true, '13', 'Unlike (L)']);
   assert.equal(await page.$('#sinsta-reel-player'), null);
 
+  const sent = async (calls, n) => {
+    for (let i = 0; calls.length < n && i < 100; i++) await page.waitForTimeout(20);
+  };
+  await sent(likes, 1);
+  await page.waitForTimeout(150); // (till it's answered, another press does nothing)
+
   // On the first photo of the carousel, then along to the heart: still the first.
   await page.hover(tile, { position: { x: 4, y: 4 } });
   await page.click(heart);
   assert.deepEqual(await page.$eval(heart, (b) => [b.hasAttribute('data-on'), b.textContent, b.title]), [false, '12', 'Like (L)']);
   assert.equal(await page.$eval(`${tile} .sf-track`, (t) => t.scrollLeft), 0);
-  const sent = async (calls, n) => {
-    for (let i = 0; calls.length < n && i < 100; i++) await page.waitForTimeout(20);
-  };
   await sent(likes, 2);
   assert.deepEqual(likes, [[true, pk], [false, pk]]);
 

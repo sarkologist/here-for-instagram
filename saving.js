@@ -4,7 +4,7 @@ const SinstaSaving = (surface) => {
   'use strict';
 
   const { go, besideColumn, el, icon, onTop, savePost, collections, addToCollection, removeFromCollection, newCollection } = Sinsta;
-  const { button, plainClick, syncEverywhere, savesChanged, playerOpen, closePlayer, PLUS, CLOSE, CHECK } = surface;
+  const { button, plainClick, syncEverywhere, savesChanged, redraw, playerOpen, closePlayer, PLUS, CLOSE, CHECK } = surface;
 
   // As on Instagram: saving puts a post in "All posts" and opens a list of
   // your collections beside the button, to put it in one too or make a new
@@ -12,18 +12,40 @@ const SinstaSaving = (surface) => {
   // button opens the list too, saved or not. The collections the post is in
   // are ticked, and clicking one puts it in or takes it out, so a saved post
   // can be moved between them without being unsaved.
+  // On a page of saved posts, one taken out goes at once (and comes back if
+  // that fails).
   const saving = new WeakSet(); // posts whose save is on its way
+  const moving = new WeakMap(); // those on their way into or out of collections: how many
+  // A post that just came again, with what was pressed on the one it's for
+  // (`was`) meanwhile, if that's still on its way.
+  const asPressed = (was, it) => (saving.has(was) || moving.get(was) ? { ...it, saved: was.saved, inCollections: was.inCollections } : it);
+
+  // The post that last went from under the pointer, and when: the next one
+  // moves up there, and a double click or key isn't meant for that. (Once
+  // the pointer has moved on, by more than a shaky click does, they are.)
+  let gone = { it: null, at: -Infinity, moved: 0 };
+  const justGone = () => performance.now() - gone.at < 500 && gone.moved < 10;
+  window.addEventListener('pointermove', (e) => {
+    gone.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+  }, { passive: true, capture: true });
+  window.addEventListener('click', (e) => {
+    if (e.detail < 2 || !justGone()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
 
   // `from`: the button it was saved with, for the collections to open by.
   async function toggleSave(it, from) {
-    if (!it || saving.has(it)) return;
+    if (!it || saving.has(it) || (justGone() && gone.it !== it)) return;
     const on = !it.saved;
     const flip = (v) => {
       it.saved = v;
       syncEverywhere(it);
+      redraw();
     };
     saving.add(it);
     flip(on);
+    if (from && !from.isConnected) gone = { it, at: performance.now(), moved: 0 };
     // Saving with the list already open by the button (from hovering) keeps it.
     const kept = on && saveTo && saveTo.it === it && saveTo.from === from;
     if (!kept) closeSaveTo();
@@ -39,6 +61,7 @@ const SinstaSaving = (surface) => {
     }
     if (!on) it.inCollections = []; // unsaving takes it out of them all
     savesChanged(it, on);
+    redraw();
     if (!on) {
       toast('Removed from saved.');
     } else if (!picking) {
@@ -87,7 +110,7 @@ const SinstaSaving = (surface) => {
     go(href);
   }
 
-  let saveTo = null; // { node, it, from }
+  let saveTo = null; // { node, it, from, stays }, `stays`: its post went from the page by what was picked in it
   let hoverTimer = 0; // till the list opens for the button under the pointer
   let leaveTimer = 0; // till it closes, the pointer having left both
 
@@ -96,7 +119,7 @@ const SinstaSaving = (surface) => {
   // gap between them).
   function hoverSave(btn, itemFor) {
     btn.addEventListener('pointerenter', (e) => {
-      if (e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse' || justGone()) return;
       clearTimeout(leaveTimer);
       clearTimeout(hoverTimer);
       if (saveTo && saveTo.from === btn) return;
@@ -161,7 +184,7 @@ const SinstaSaving = (surface) => {
   }
 
   function placeSaveTo() {
-    if (!saveTo) return;
+    if (!saveTo || !saveTo.from.isConnected) return; // (its post went from the page: it stays where it was)
     const { node, from } = saveTo;
     const r = from.getBoundingClientRect();
     const w = node.offsetWidth;
@@ -214,16 +237,21 @@ const SinstaSaving = (surface) => {
       const rest = (it.inCollections || []).filter((id) => id !== col.id);
       it.inCollections = v ? [...rest, col.id] : rest;
       markIn(row, v);
+      redraw();
+      if (saveTo && saveTo.it === it && !saveTo.from.isConnected) saveTo.stays = true;
     };
     row.dataset.busy = '1';
+    moving.set(it, (moving.get(it) || 0) + 1);
     set(on);
     const ok = (!on || (await ensureSaved(it))) && (await (on ? addToCollection : removeFromCollection)(col.id, it.pk));
     delete row.dataset.busy;
+    moving.set(it, moving.get(it) - 1);
     if (!ok) {
       set(!on);
       toast(on ? `Couldn't save to "${col.name}".` : `Couldn't remove from "${col.name}".`);
     } else {
       savesChanged(it, on, col.id);
+      redraw();
       toast(on ? `Saved to "${col.name}".` : `Removed from "${col.name}".`, 'View collection', savedHref(col));
     }
   }
@@ -299,13 +327,15 @@ const SinstaSaving = (surface) => {
 
   // The collections close on a click elsewhere, a scroll, or another post.
   // Not as a post's photos move along (a grid tile flips through them under
-  // the pointer on its way to the list), which leaves the button where it is.
+  // the pointer on its way to the list), which leaves the button where it is,
+  // nor as the rest move up where its own post went from the page: there may
+  // be another collection to put it in.
   document.addEventListener('pointerdown', (e) => {
     if (saveTo && !saveTo.node.contains(e.target) && !saveTo.from.contains(e.target)) closeSaveTo();
   }, true);
   window.addEventListener('resize', closeSaveTo);
   window.addEventListener('scroll', (e) => {
-    if (saveTo && !saveTo.node.contains(e.target) && !(e.target.classList && e.target.classList.contains('sf-track'))) closeSaveTo();
+    if (saveTo && !saveTo.stays && !saveTo.node.contains(e.target) && !(e.target.classList && e.target.classList.contains('sf-track'))) closeSaveTo();
   }, true);
 
   // Keys for the collections and the new collection's box: Escape closes
@@ -334,5 +364,5 @@ const SinstaSaving = (surface) => {
     if ((saveTo || newCol) && !playerOpen()) onSaveKey(e);
   }, true);
 
-  return { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey };
+  return { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey, asPressed };
 };
