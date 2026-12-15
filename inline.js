@@ -24,20 +24,18 @@ const SinstaInline = (surface) => {
 
   // The row with the name over a page of saved posts, which follows its
   // link back to your collections. Going from one collection to another, the
-  // one before's stays up a while: the same name isn't taken for the new
-  // one's until WAIT_MS on (two may share a name).
-  let headed = null; // the last saved view's { view, name, left }
+  // one before's stays up a while: the same row with the same name isn't
+  // the new one's.
+  const rows = new WeakMap(); // row -> the saved view it was for, and the name in it
   function savedHeading(view) {
     let box = document.querySelector('main a[href$="/saved/"]:not([aria-selected])');
     while (box && box.tagName !== 'MAIN' && !box.nextElementSibling) box = box.parentElement;
     const row = box && box.tagName !== 'MAIN' && box.nextElementSibling;
     if (!row) return null;
     const name = row.textContent.trim();
-    if (headed && headed.view !== view && headed.name === name) {
-      if (!headed.left) headed.left = performance.now();
-      if (performance.now() - headed.left < WAIT_MS) return null;
-    }
-    headed = { view, name, left: 0 };
+    const was = rows.get(row);
+    if (was && was.view !== view && was.name === name) return null;
+    rows.set(row, { view, name });
     return row;
   }
 

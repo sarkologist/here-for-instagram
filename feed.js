@@ -124,7 +124,7 @@
   function feed(view) {
     if (feeds[view]) return feeds[view];
     const f = feeds[view] = {
-      items: [], known: new Set(), after: null, ended: false, loading: false, failed: false,
+      items: [], known: new Set(), after: null, got: false /* a page has come since the tab loaded */, ended: false, loading: false, failed: false,
       unavailable: false, scroll: 0, runLimit: RUN_LIMIT, jumpless: false, stored: false,
       newer: new Set(), // pks of posts newer than any stored one (see loadMore)
     };
@@ -846,9 +846,7 @@
 
   const { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey } = SinstaSaving({
     button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK,
-    // Saved views load again when next gone to, what they had showing
-    // meanwhile. The one on screen keeps its posts: one just taken out can go back.
-    savesChanged: () => Object.keys(feeds).filter(isSaved).forEach((v) => (feeds[v].stale = true)),
+    savesChanged: (it) => savesChanged(it),
     playerOpen: () => postPlayer.open,
     closePlayer: () => closePlayer(),
   });
@@ -989,7 +987,7 @@
     const f = feed(view);
     if (f.loading || f.ended || f.unavailable) return;
     // A view's first page comes at once; later ones keep their distance.
-    const fresh = !f.items.length || !!f.stored; // nothing loaded in this page yet
+    const fresh = !f.got || !!f.stored; // nothing loaded in this page yet (a page without posts counts: the next is no sooner for it)
     const wait = fresh ? 0 : pageAt + PAGE_GAP_MS - Date.now();
     if (wait > 0) {
       clearTimeout(pageTimer);
@@ -1033,8 +1031,10 @@
     }
     if (!page) {
       f.failed = true;
-      // A home view that never loaded falls back to Instagram's page.
-      if (view !== 'reels' && fresh) f.unavailable = 'failed';
+      // A home view that never loaded falls back to Instagram's page. One
+      // loading again (saved posts) keeps what it has, to try at the next visit.
+      if (view !== 'reels' && fresh && !f.got) f.unavailable = 'failed';
+      else if (f.stored && isSaved(view)) f.stale = true;
       schedule();
       if (view === cur) syncStatus();
       return;
@@ -1047,6 +1047,7 @@
       schedule();
       return;
     }
+    f.got = true;
     if (first) Sinsta.stored.put(view, page.items);
     // What was stored gives way to what came, the posts both have keeping
     // their pictures: in Instagram's ranking it comes after; in time order
@@ -1075,6 +1076,7 @@
     if (timed && view !== cur) f.scroll = 0; // (its order changed while away)
     if (f.stored) {
       page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? Sinsta.stored.renew(old.get(it.pk), it) : it)) };
+      if (f.resume) page = savedAgain(view, f, page);
       if (!RANKED.has(view)) Object.assign(f, { items: [], known: new Set() });
       f.stored = false;
     }
@@ -1099,6 +1101,34 @@
     if (view === cur) syncStatus();
     fill();
     if (postPlayer.open && view === cur) grow();
+  }
+
+  // Saved views load again when next gone to after a change (`it`, saved or
+  // taken out, or its collections changed), what they had showing meanwhile.
+  // The one on screen keeps its posts: one just taken out can go back.
+  function savesChanged(it) {
+    for (const [view, f] of Object.entries(feeds)) {
+      if (!isSaved(view)) continue;
+      f.stale = true;
+      const same = f.items.find((i) => i.pk === it.pk);
+      if (same) Object.assign(same, { saved: it.saved, inCollections: [...it.inCollections] });
+    }
+  }
+  function reload(f) {
+    if (!f.stale || f.loading) return;
+    Object.assign(f, { resume: f.resume || { after: f.after, ended: f.ended }, stale: false, stored: performance.now(), after: null, ended: false, failed: false });
+  }
+  // Its first page come again: what was loaded past it stays after it, less
+  // what was taken out, and goes on from where it was, so the reader's place
+  // in a long list does too. Unless the two don't meet.
+  function savedAgain(view, f, page) {
+    const { after } = f.resume;
+    f.resume = null;
+    const last = page.items.at(-1);
+    const at = page.after && last ? f.items.findIndex((it) => it.pk === last.pk) : -1;
+    const id = collectionOf(view);
+    const rest = f.items.slice(at + 1).filter((it) => it.saved && (!id || it.inCollections.includes(id)));
+    return at >= 0 && rest.length ? { items: [...page.items, ...rest], after } : page;
   }
 
   // A link to one reel (/reels/<code>/) puts it first in the grid and
@@ -1510,8 +1540,7 @@
       if (cur && active) feed(cur).scroll = root.scrollTop;
       closePlayer();
       cur = view;
-      const f = view && feeds[view];
-      if (f && f.stale && !f.loading) Object.assign(f, { stale: false, stored: performance.now(), after: null, ended: false, failed: false });
+      if (view && feeds[view]) reload(feeds[view]);
       shownKey = '';
       statusKey = '';
       restore = true;
@@ -1577,7 +1606,7 @@
     }
     if (want) {
       const f = feed(view);
-      if ((!f.items.length || f.stored) && !f.loading && !f.failed) loadMore(view);
+      if ((!f.got || f.stored) && !f.loading && !f.failed) loadMore(view);
       else fill();
       syncStatus();
     } else {
@@ -1588,7 +1617,7 @@
       const coming = isInline(view) ? view : !view && comingProfile();
       const f = coming && feed(coming);
       const known = () => Object.values(feeds).some((g) => g.items.some((it) => it.username === profileOf(coming).user));
-      if (f && (!f.items.length || f.stored) && !f.loading && !f.failed && !f.unavailable && (view || known())) loadMore(coming);
+      if (f && (!f.got || f.stored) && !f.loading && !f.failed && !f.unavailable && (view || known())) loadMore(coming);
     }
     // Over Instagram's own Reels player, the tab bar floats at the top.
     const floating = view === 'reels' && !want;

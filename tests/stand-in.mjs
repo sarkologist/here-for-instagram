@@ -138,7 +138,8 @@ export const suggested = (m) => ({ explore_story: { media: m } });
 // Favourites, unset, has a post by each favourite in the tray), Explore's grid (`explore`: media, or
 // { ad: media }; null fails) and search results (`search[query]`: media;
 // missing fails), and saved posts (`saved['']`: media; `saved[id]`: a
-// collection's; missing fails). `searchCalls`: the variables of each search query.
+// collection's; missing fails; `savedBare`: every page has no posts, but says
+// there are more). `searchCalls`: the variables of each search query.
 export const accounts = {};
 // As freshContext's storage: each account's favourites list, already started
 // (see favourites.js).
@@ -419,6 +420,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
     const profile = path.match(/^\/([\w.]+)\/((?:reels|reposts|tagged)\/)?$/);
     if (profile && PROFILES[profile[1]]) return route.fulfill({ contentType: 'text/html', body: PROFILE(PROFILES[profile[1]], profile[1], profile[2] || '', (acc && acc.highlights && acc.highlights[profile[1]]) || []) });
     if (path === '/me/saved/') return route.fulfill({ contentType: 'text/html', body: COLLECTIONS((acc && acc.collections) || []) });
+    if (path === '/me/saved/audio/') return route.fulfill({ contentType: 'text/html', body: SAVED('Audio', false) });
     const savedAt = path.match(/^\/me\/saved\/(?:all-posts|([\w-]+)\/(\d+))\/$/);
     if (savedAt) return route.fulfill({ contentType: 'text/html', body: SAVED(savedAt[1] || 'All posts', !((acc && acc.saved && acc.saved[savedAt[2] || '']) || [{}]).length) });
     const ext = path.match(/^\/test\/ext\/([\w.]+)$/);
@@ -464,6 +466,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
       const all = acc.saved && acc.saved[savedOf[1] || ''];
       if (!all) return route.fulfill({ status: 500, body: '' });
       const start = Number(new URL(req.url()).searchParams.get('max_id') || 0);
+      if (acc.savedBare) return json({ items: [], more_available: true, next_max_id: String(start + 12), status: 'ok' });
       const more = start + 12 < all.length;
       return json({ items: all.slice(start, start + 12).map((m) => ({ media: m })), more_available: more, ...(more ? { next_max_id: String(start + 12) } : {}), status: 'ok' });
     }

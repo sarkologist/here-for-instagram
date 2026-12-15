@@ -66,13 +66,26 @@ test('Saved posts: ones seen before show as any other, and looking at them marks
   await inline(12);
   assert.ok((await hrefs()).includes('/p/Va2/'));
   assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface :is(.sf-seen, .sf-mark)').length), 0);
-  const seen = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('sinsta-seen')).map(([, v]) => v).join());
+  const seen = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('sinsta-seen:')).map((k) => k.slice(12)));
+  assert.deepEqual(await seen(), ['Va2']); // (what's kept is where this looks)
   await page.hover('#sinsta-surface .sf-tile[href="/p/Va3/"]');
   await page.waitForTimeout(1300);
   await page.click('#sinsta-surface .sf-tile[href="/p/Va3/"]');
   await page.waitForSelector('#sinsta-reel-player');
   await page.waitForTimeout(1300);
-  assert.ok(!(await seen()).includes('Va3'));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  // Nor scrolling past them in the list.
+  await page.mouse.move(5, 5);
+  await page.keyboard.press('g');
+  await page.waitForSelector('#sinsta-surface .sf-post');
+  await page.mouse.move(640, 600);
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(400);
+  }
+  assert.deepEqual(await seen(), ['Va2']);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface :is(.sf-seen, .sf-mark)').length), 0);
 });
 
 test('A collection: its posts, in the list too, saved and ticked as in it', async () => {
@@ -94,6 +107,10 @@ test('Saved posts: your collections, saved audio and a page that can\'t be loade
   await openSaved('/me/saved/');
   await page.waitForTimeout(600);
   assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-surface') || getComputedStyle(document.querySelector('main')).visibility !== 'visible'), false);
+  await openSaved('/me/saved/audio/');
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-surface') || getComputedStyle(document.querySelector('main .grid')).display === 'none'), false);
+  assert.equal(asked('/feed/collection/') + asked('/feed/saved/'), 0);
   await openSaved(ALL, GRID, (a) => { a.saved = null; });
   await page.waitForFunction(() => !document.querySelector('#sinsta-surface') && getComputedStyle(document.querySelector('main .grid')).display !== 'none'
     && getComputedStyle(document.querySelector('main')).visibility === 'visible', null, { timeout: 8000 });
@@ -105,10 +122,12 @@ test('An empty collection shows Instagram\'s note without waiting', async () => 
   assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-surface')), false);
 });
 
-test('From one collection to another: the first\'s page doesn\'t show with the second\'s posts, nor without ours', async () => {
+// `slow`: past the time Instagram's page is kept hidden for (it shows then,
+// without ours).
+for (const [ms, slow] of [[700, false], [2600, true]]) test(`From one collection to another${slow ? ', slowly' : ''}: the first's page doesn't show with the second's posts${slow ? '' : ', nor without ours'}`, async () => {
   await openSaved(TRIPS);
   await inline(2);
-  await page.evaluate(() => {
+  await page.evaluate((slow) => {
     window.__bad = [];
     const look = () => {
       const main = document.querySelector('main');
@@ -117,12 +136,12 @@ test('From one collection to another: the first\'s page doesn\'t show with the s
       const ours = [...document.querySelectorAll('#sinsta-surface .sf-tile')].map((a) => a.getAttribute('href'));
       // (The page before, whole, is fine for the frame till the next sync.)
       const whole = name === 'trips' ? '/p/Vt1/,/p/Vt2/' : '/p/Vf1/';
-      if (shows && ours.join() !== whole) window.__bad.push([name, ours]);
+      if (shows && ours.join() !== whole && !(slow && !ours.length)) window.__bad.push([name, ours]);
       requestAnimationFrame(look);
     };
     look();
-  });
-  await nav(FOOD, 700);
+  }, slow);
+  await nav(FOOD, ms);
   await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]') && document.querySelector('main .head').textContent.trim() === 'food');
   await page.waitForTimeout(200);
   assert.deepEqual(await page.evaluate(() => window.__bad), []);
@@ -155,4 +174,62 @@ test('Saved posts come again after something was saved or taken out, those known
   open();
   await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-tile').getAttribute('href') === '/p/Vnew/');
   assert.ok(!(await hrefs()).includes('/p/Va2/'));
+});
+
+test('Pages without posts that say there are more are asked for at a distance, and not without end', async () => {
+  await openSaved(ALL, GRID, (a) => { a.savedBare = true; });
+  await page.waitForTimeout(5000);
+  const n = asked('/feed/saved/posts/');
+  assert.ok(n >= 1 && n <= 4, `${n} requests in 5 s`);
+});
+
+// All 20 of them loaded, and the reader at the end.
+async function toTheEnd() {
+  await inline(12);
+  await page.mouse.move(640, 600);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 800);
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length === 20, null, { timeout: 10000 });
+}
+async function takeOut(code) {
+  const tile = `#sinsta-surface .sf-tile[href="/p/${code}/"]`;
+  await page.hover(tile);
+  await page.click(`${tile} [data-act="save"]`);
+  await page.waitForFunction(() => /Removed from saved/.test(document.querySelector('.sf-toast')?.textContent || ''));
+  accounts['111'].saved[''] = accounts['111'].saved[''].filter((m) => m.code !== code);
+  await page.mouse.move(5, 5);
+}
+async function awayAndBack() {
+  await nav(FOOD);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+  await nav(ALL);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/reel/Va1/"]');
+}
+
+test('A long list that loads again after a change keeps what was loaded past its first page, less what was taken out', async () => {
+  await openSaved();
+  await toTheEnd();
+  await takeOut('Va18');
+  const before = asked('/feed/saved/posts/');
+  await awayAndBack();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-tile[href="/p/Va18/"]'), null, { timeout: 5000 });
+  const got = await hrefs();
+  assert.equal(got.length, 19);
+  assert.equal(new Set(got).size, 19);
+  assert.ok(got.includes('/p/Va20/'));
+  assert.equal(asked('/feed/saved/posts/'), before + 1);
+});
+
+test('Loading again that fails keeps the posts known, and the next visit tries again', async () => {
+  await openSaved();
+  await inline(12);
+  await takeOut('Va2');
+  const { saved } = accounts['111'];
+  accounts['111'].saved = { ...saved, '': null };
+  await awayAndBack();
+  await page.waitForTimeout(4500); // (three tries, 1 s and 2 s apart)
+  assert.ok((await hrefs()).length >= 12, 'the posts known stay');
+  accounts['111'].saved = saved;
+  await awayAndBack();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-tile[href="/p/Va2/"]'), null, { timeout: 5000 });
+  assert.ok((await hrefs()).length >= 12);
 });

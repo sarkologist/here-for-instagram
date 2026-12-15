@@ -895,7 +895,8 @@ const Sinsta = (() => {
       it.saved = true;
       if (collectionId && !it.inCollections.includes(collectionId)) it.inCollections.push(collectionId);
     }
-    return { items, after: res.more_available && res.next_max_id ? String(res.next_max_id) : null };
+    const next = res.more_available && res.next_max_id ? String(res.next_max_id) : null;
+    return { items, after: next === after ? null : next }; // (the same again would go round for ever)
   }
 
   // Add a saved post to one of your collections. Resolves to whether it worked.
