@@ -1057,6 +1057,7 @@ const SinstaPlayer = (surface) => {
   }, true);
 
   function onPlayerKey(e) {
+    if (e.key === ' ' && e.target.closest?.('.sf-toast')) return; // (it presses the note's Undo)
     // Typing a comment: keep the keys from the player and from Instagram.
     if (panel.contains(e.target) && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) {
       e.stopPropagation();

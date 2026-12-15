@@ -36,12 +36,12 @@ const SinstaSaving = (surface) => {
 
   // `from`: the button it was saved with, for the collections to open by.
   async function toggleSave(it, from) {
-    if (!it || saving.has(it) || (justGone() && gone.it !== it)) return;
+    if (!it || saving.has(it) || undoing.has(it.pk) || (justGone() && gone.it !== it)) return;
     const on = !it.saved;
     const flip = (v) => {
       it.saved = v;
       syncEverywhere(it);
-      redraw();
+      redraw(v);
     };
     saving.add(it);
     flip(on);
@@ -59,13 +59,15 @@ const SinstaSaving = (surface) => {
       toast(on ? "Couldn't save the post." : "Couldn't remove the post from saved.");
       return;
     }
+    const had = it.inCollections || [];
     if (!on) it.inCollections = []; // unsaving takes it out of them all
     savesChanged(it, on);
     redraw();
     if (!on) {
-      toast('Removed from saved.');
-    } else if (!picking) {
-      toast('Saved.', 'View saved', savedHref(null));
+      undoable({ it, unsaved: true, ids: had, text: 'Removed from saved.', back: 'Saved again.', label: 'View saved', href: savedHref(null) });
+    } else {
+      backByHand();
+      if (!picking) toast('Saved.', 'View saved', savedHref(null));
     }
   }
 
@@ -237,10 +239,19 @@ const SinstaSaving = (surface) => {
       const rest = (it.inCollections || []).filter((id) => id !== col.id);
       it.inCollections = v ? [...rest, col.id] : rest;
       markIn(row, v);
-      redraw();
+      redraw(v);
       if (saveTo && saveTo.it === it && !saveTo.from.isConnected) saveTo.stays = true;
     };
     row.dataset.busy = '1';
+    if (undoing.has(it.pk)) { // what's pressed while it's being put back comes after that
+      markIn(row, on);
+      const back = await undoing.get(it.pk);
+      if (!back || isIn(it, col) === on) { // (after a failure, nothing more is sent unasked)
+        markIn(row, isIn(it, col));
+        delete row.dataset.busy;
+        return;
+      }
+    }
     moving.set(it, (moving.get(it) || 0) + 1);
     set(on);
     const ok = (!on || (await ensureSaved(it))) && (await (on ? addToCollection : removeFromCollection)(col.id, it.pk));
@@ -252,7 +263,11 @@ const SinstaSaving = (surface) => {
     } else {
       savesChanged(it, on, col.id);
       redraw();
-      toast(on ? `Saved to "${col.name}".` : `Removed from "${col.name}".`, 'View collection', savedHref(col));
+      const link = ['View collection', savedHref(col)];
+      if (on) {
+        backByHand();
+        toast(`Saved to "${col.name}".`, ...link);
+      } else undoable({ it, unsaved: false, ids: [col.id], text: `Removed from "${col.name}".`, back: `Put back in "${col.name}".`, label: link[0], href: link[1], links: true });
     }
   }
 
@@ -298,6 +313,7 @@ const SinstaSaving = (surface) => {
       colls = null; // list it next time
       if (id) it.inCollections = [...(it.inCollections || []), id];
       savesChanged(it, true, id);
+      backByHand();
       toast(`Saved to "${name}".`, id ? 'View collection' : 'View saved', savedHref(id ? { id, name } : null));
     }
   }
@@ -308,9 +324,100 @@ const SinstaSaving = (surface) => {
     newCol = null;
   }
 
-  function toast(text, label, href) {
-    for (const t of document.querySelectorAll('.sf-toast')) t.remove(); // sending's too
+  // What was taken out can be put back from the note that says so: from a
+  // grid, where it's gone from, there's no other way back to the post. Those
+  // taken out while such a note shows are kept, the latest last, and put
+  // back one at a time from there. Other notes go above it.
+  let undos = []; // { it, unsaved, ids, text, back, label, href, links, retry }, `ids`: the collections it was in; `back`: what to say once it's back; `links`: the link shows before that too
+  let undoNote = null;
+  const undoing = new Map(); // pk -> a post being put back, and (once done) whether it worked
+  let lastUndo = Promise.resolve(); // (one at a time)
+  const missing = ({ it, ids }) => ids.filter((id) => !isIn(it, { id }));
+  const offering = () => undoNote && undoNote.isConnected;
+  // Not those put back by hand (once that's sure).
+  const stillOut = (u) => saving.has(u.it) || moving.get(u.it) || (u.unsaved ? !u.it.saved : missing(u).length);
+  function undoable(u) {
+    if (!offering()) undos = [];
+    undos.push(u);
+    offerUndo();
+  }
+  // The note for the latest still out, if there's any.
+  function offerUndo() {
+    undos = undos.filter(stillOut);
+    const u = undos.at(-1);
+    if (!u) {
+      if (undoNote) undoNote.remove();
+      return;
+    }
+    const more = undos.length > 1 ? ` (${undos.length})` : '';
+    const btn = el('button', { type: 'button', className: 'sf-undo' }, `${u.retry ? 'Try again' : 'Undo'}${more}`);
+    btn.addEventListener('click', () => {
+      if (btn.dataset.busy || saving.has(u.it)) return;
+      btn.dataset.busy = '1';
+      putBack(u);
+    });
+    const focused = undoNote && undoNote.querySelector('.sf-undo:focus-visible');
+    undoNote = toast(u.text, u.links && u.label, u.href, btn);
+    if (focused) btn.focus();
+  }
+  // A post was put back by hand: the note may have been for that one.
+  function backByHand() {
+    if (offering() && !undos.every(stillOut)) offerUndo();
+  }
+  // Saved again if it isn't, and back in its collections: at once on the
+  // page, and out again if that fails, with the note offering what's left.
+  async function putBack(u) {
+    const { it } = u;
+    const ids = missing(u);
+    const save = !it.saved;
+    const turn = lastUndo;
+    let done;
+    lastUndo = new Promise((r) => { done = r; });
+    undoing.set(it.pk, lastUndo);
+    undos = undos.filter((x) => x !== u);
+    const show = (back) => {
+      syncEverywhere(it);
+      redraw(back);
+    };
+    saving.add(it);
+    it.saved = true;
+    it.inCollections = [...(it.inCollections || []), ...ids];
+    show(true);
+    await turn;
+    let ok = true;
+    if (save) {
+      ok = await savePost(it.pk, true);
+      if (ok) savesChanged(it, true);
+      else it.saved = false;
+    }
+    while (ok && ids.length) {
+      ok = await addToCollection(ids[0], it.pk);
+      if (ok) savesChanged(it, true, ids.shift());
+    }
+    saving.delete(it);
+    undoing.delete(it.pk);
+    if (!ok) {
+      it.inCollections = it.inCollections.filter((id) => !ids.includes(id));
+      if (it.saved) for (const id of ids) savesChanged(it, false, id); // (the other lists' too)
+      closeSaveTo();
+    }
+    show(ok);
+    if (!ok) {
+      const text = save && it.saved ? "Saved again, but couldn't put it back in all its collections." : "Couldn't put the post back.";
+      undoable({ ...u, unsaved: !it.saved, ids, text, links: false, retry: true });
+    } else {
+      if (offering()) offerUndo();
+      if (!offering()) toast(u.back, u.label, u.href);
+    }
+    done(ok);
+  }
+
+  // `undo`: its button, for a note that has one. That stays longer, and for
+  // as long as the pointer or the keys are on it or it's at work.
+  function toast(text, label, href, undo) {
+    for (const t of document.querySelectorAll('.sf-toast')) if (undo || !t.querySelector('.sf-undo')) t.remove(); // sending's too
     const node = el('div', { className: 'sf-toast', role: 'status' }, el('span', {}, text));
+    if (undo) node.append(undo);
     if (label && href) {
       const a = el('a', { href }, label);
       a.addEventListener('click', (e) => {
@@ -322,20 +429,27 @@ const SinstaSaving = (surface) => {
       node.append(a);
     }
     onTop(node);
-    setTimeout(() => node.remove(), 5000);
+    const end = () => {
+      if (!node.isConnected) return;
+      if (undo && (undo.dataset.busy || node.matches(':hover, :has(:focus-visible)'))) setTimeout(end, 1000);
+      else node.remove();
+    };
+    setTimeout(end, undo ? 10000 : 5000);
+    return node;
   }
 
   // The collections close on a click elsewhere, a scroll, or another post.
   // Not as a post's photos move along (a grid tile flips through them under
   // the pointer on its way to the list), which leaves the button where it is,
   // nor as the rest move up where its own post went from the page: there may
-  // be another collection to put it in.
+  // be another collection to put it in. Nor as the page behind the player
+  // moves, making room for a post saved again there.
   document.addEventListener('pointerdown', (e) => {
     if (saveTo && !saveTo.node.contains(e.target) && !saveTo.from.contains(e.target)) closeSaveTo();
   }, true);
   window.addEventListener('resize', closeSaveTo);
   window.addEventListener('scroll', (e) => {
-    if (saveTo && !saveTo.stays && !saveTo.node.contains(e.target) && !(e.target.classList && e.target.classList.contains('sf-track'))) closeSaveTo();
+    if (saveTo && !saveTo.stays && !(playerOpen() && e.target === document) && !saveTo.node.contains(e.target) && !(e.target.classList && e.target.classList.contains('sf-track'))) closeSaveTo();
   }, true);
 
   // Keys for the collections and the new collection's box: Escape closes

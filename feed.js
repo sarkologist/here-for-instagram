@@ -67,7 +67,7 @@
   };
 
   // Which view is on, and what each is of (views.js).
-  const { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
+  const { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
   const viewOf = () => Sinsta.views.at(exploreMode === 'search');
 
   // Instagram's menu has Search lead to /explore/: its search box over its
@@ -846,7 +846,17 @@
   // ---- Saving (saving.js) --------------------------------------------------
 
   const { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey, asPressed } = SinstaSaving({
-    button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK, redraw: () => isSaved(cur) && active && (render(), schedule()),
+    button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK,
+    // On a saved view. `back`: a post was put back: at the top of the posts,
+    // the page stays as far down, so one that goes first there is seen.
+    redraw(back) {
+      schedule();
+      if (!isSaved(cur) || !active) return;
+      const first = back && drawn.length && nodeOf(drawn[0].pk);
+      const at = first && first.getBoundingClientRect().top >= 0 ? window.scrollY : null;
+      render();
+      if (at !== null) window.scrollTo(0, at);
+    },
     savesChanged: (...change) => savesChanged(...change),
     playerOpen: () => postPlayer.open,
     closePlayer: () => closePlayer(),
@@ -1048,6 +1058,7 @@
       return;
     }
     f.got = true;
+    if (isSaved(view) && fresh && !f.stored) for (const c of f.log.slice(f.sent)) applyTo(view, page.items, c); // (made since it was asked for)
     if (first) Sinsta.stored.put(view, page.items);
     // What was stored gives way to what came, the posts both have keeping
     // their pictures: in Instagram's ranking it comes after; in time order
@@ -1107,47 +1118,22 @@
   // Saved views load again when next gone to after a change: the post `it`
   // put in (`on`) or taken out of the collection `id`, or ('') of what's
   // saved. What they had shows meanwhile, less what was taken out (see
-  // visible), which goes back in its place if put back. Each logs the changes.
+  // visible), which goes back in its place if put back; one they never had
+  // goes on top, where it will come. Each logs the changes.
   function savesChanged(it, on, id = '') {
     for (const [view, f] of Object.entries(feeds)) {
       if (!isSaved(view)) continue;
-      const change = { pk: it.pk, on, id };
+      const change = { it, pk: it.pk, on, id };
       f.log.push(change);
-      applyTo(f.items, change);
+      if (f.got && applyTo(view, f.items, change)) f.known.add(it.pk);
       if (view === cur) syncEverywhere(it); // (the list may have come again since it was pressed)
       if (concerns(view, change)) f.stale = true;
     }
-  }
-  // (What's no longer saved is in no collection either.)
-  const concerns = (view, { on, id }) => id === collectionOf(view) || !(id || on);
-  function applyTo(items, { pk, on, id }) {
-    const it = items.find((i) => i.pk === pk);
-    if (!it) return;
-    const rest = it.inCollections.filter((c) => c !== id);
-    if (id) it.inCollections = on ? [...rest, id] : rest;
-    else Object.assign(it, { saved: on, inCollections: on ? rest : [] });
   }
   function reload(f) {
     if (!f.stale || f.loading) return;
     Object.assign(f, { resume: f.resume || { after: f.after }, stale: false, stored: performance.now(), after: null, ended: false, failed: false });
   }
-  // Its first page come again. What was loaded past it stays after it, less
-  // what was taken out, and goes on from where it was, so the reader's place
-  // in a long list does too: if the page ends at a post that hasn't moved,
-  // with all that was before that one in it. Else the page stands alone.
-  function savedAgain(view, f, page) {
-    const { after } = f.resume;
-    f.resume = null;
-    const changed = new Map(f.log.splice(0, f.sent).filter((c) => concerns(view, c)).map((c) => [c.pk, c.on]));
-    for (const c of f.log) applyTo(page.items, c); // (made since it was asked for)
-    const came = new Set(page.items.map((it) => it.pk));
-    const last = page.after && page.items.at(-1);
-    const at = last && !changed.has(last.pk) ? f.items.findIndex((it) => it.pk === last.pk) : -1;
-    const missing = (it) => !came.has(it.pk) && changed.get(it.pk) !== false;
-    const rest = f.items.slice(at + 1).filter(missing);
-    return at < 0 || !rest.length || f.items.slice(0, at).some(missing) ? page : { items: [...page.items, ...rest], after };
-  }
-
   // A link to one reel (/reels/<code>/) puts it first in the grid and
   // plays it.
   async function openLinked(code) {
@@ -1335,8 +1321,8 @@
       if (!e.repeat) toggleSave(it, hovered.querySelector('[data-act="save"]')); // (held down, it would go through the posts moving up)
       return;
     }
-    // Inline, the keys scroll the page, as usual; in the settings, they press.
-    if (!SCROLL_KEYS.has(e.key) || (t.closest && t.closest('#sinsta-settings')) || inline() || oneList.key(e)) return;
+    // Inline, the keys scroll the page, as usual; in the settings and on a note's Undo, they press.
+    if (!SCROLL_KEYS.has(e.key) || (t.closest && t.closest('#sinsta-settings, .sf-toast')) || inline() || oneList.key(e)) return;
     e.stopPropagation();
     // Scroll it here unless it has the focus itself, so that Space on a
     // focused button (the column count, a like) scrolls rather than presses.

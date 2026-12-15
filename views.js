@@ -23,6 +23,49 @@ Sinsta.views = (() => {
   // Whether a saved view still has the post: not once it's unsaved, or taken
   // out of that collection.
   const savedIn = (view, it) => it.saved && (!collectionOf(view) || it.inCollections.includes(collectionOf(view)));
+  // Whether a change (see savesChanged in feed.js) puts the post in the view
+  // or takes it out. (What's no longer saved is in no collection either.)
+  const concerns = (view, { on, id }) => id === collectionOf(view) || !(id || on);
+  // The view's post with the change made, put on top if it's one that comes
+  // into the view; undefined if it has none.
+  function applyTo(view, items, change) {
+    const { pk, on, id } = change;
+    let it = items.find((i) => i.pk === pk);
+    if (!it && on && concerns(view, change)) items.unshift(it = { ...change.it, saved: true });
+    if (!it) return undefined;
+    const rest = (it.inCollections || []).filter((c) => c !== id);
+    if (id) it.inCollections = on ? [...rest, id] : rest;
+    else Object.assign(it, { saved: on, inCollections: on ? rest : [] });
+    return it;
+  }
+  // A saved view's first page come again. What was loaded past it stays after
+  // it, and goes on from where it was, so the reader's place in a long list
+  // does too: if the page ends at a post that hasn't moved, with all that was
+  // before that one in it. Else the page stands alone. Those taken out here
+  // stay too, after the post they were after: they don't show, but are in
+  // their place if they're put back. So do those put in here that it doesn't
+  // have: since it was asked for, or further down.
+  function savedAgain(view, f, page) {
+    const { after } = f.resume;
+    f.resume = null;
+    const changed = new Map(f.log.splice(0, f.sent).filter((c) => concerns(view, c)).map((c) => [c.pk, c.on]));
+    const since = new Set(f.log.filter((c) => c.on && concerns(view, c)).map((c) => c.pk));
+    const came = new Set(page.items.map((it) => it.pk));
+    const ours = (it) => !came.has(it.pk) && (changed.has(it.pk) || since.has(it.pk) || !savedIn(view, it));
+    const missing = (it) => !came.has(it.pk) && !ours(it);
+    const last = page.after && page.items.at(-1);
+    const at = last && !changed.has(last.pk) ? f.items.findIndex((it) => it.pk === last.pk) : -1;
+    const rest = f.items.slice(at + 1).filter(missing);
+    const alone = at < 0 || !rest.length || f.items.slice(0, at).some(missing);
+    const items = alone ? [...page.items] : [...page.items, ...rest];
+    f.items.forEach((it, i) => {
+      if (!ours(it)) return;
+      const before = f.items.slice(0, i).findLast((b) => items.some((x) => x.pk === b.pk));
+      items.splice(before ? items.findIndex((x) => x.pk === before.pk) + 1 : 0, 0, it);
+    });
+    for (const c of f.log) applyTo(view, items, c); // (made since it was asked for)
+    return { items, after: alone ? page.after : after };
+  }
   // A profile's grid, search results' and saved posts' sit in Instagram's
   // page, which scrolls, rather than over it.
   const isInline = (view) => isProfile(view) || isSearch(view) || isSaved(view);
@@ -91,5 +134,5 @@ Sinsta.views = (() => {
     return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
   }
 
-  return { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
+  return { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
 })();

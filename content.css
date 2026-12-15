@@ -2315,6 +2315,7 @@ html[data-sinsta-surface] {
 }
 
 /* While a like is being sent. */
+.sf-undo[data-busy],
 #sinsta-viewer .sv-btn[data-busy],
 #sinsta-reel-player .sr-btn[data-busy] {
   opacity: 0.4;
@@ -2371,7 +2372,7 @@ html[data-sinsta-surface] {
   font-weight: 700;
 }
 
-.sf-saveto button {
+:is(.sf-saveto, .sf-newcol, .sf-toast) button {
   margin: 0;
   border: 0;
   background: none;
@@ -2491,15 +2492,6 @@ html[data-sinsta-surface] {
   text-align: center;
 }
 
-.sf-newcol button {
-  margin: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
 .sf-newcol-close {
   display: flex;
   padding: 6px;
@@ -2570,8 +2562,14 @@ html[data-sinsta-surface] {
   color: #fff;
 }
 
-.sf-toast a {
+.sf-toast :is(a, .sf-undo) {
+  padding: 0;
   color: rgb(0, 149, 246);
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
+}
+
+.sf-toast:has(.sf-undo) ~ .sf-toast {
+  bottom: 76px;
 }

@@ -189,9 +189,10 @@ Object.assign(Sinsta, (() => {
     s.err.hidden = false;
   }
 
-  // A note at the bottom, in place of any other (saving's too).
+  // A note at the bottom, in place of any other (saving's too, but for one
+  // with an Undo: it goes above that).
   function toast(text) {
-    for (const t of document.querySelectorAll('.sf-toast')) t.remove();
+    for (const t of document.querySelectorAll('.sf-toast:not(:has(.sf-undo))')) t.remove();
     const node = el('div', { className: 'sf-toast', role: 'status' }, el('span', {}, text));
     onTop(node);
     setTimeout(() => node.remove(), 5000);

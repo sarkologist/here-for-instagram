@@ -6,6 +6,7 @@ const SinstaInline = (surface) => {
   'use strict';
 
   const { root, feed, isProfile, profileOf, isSearch, isSaved, isInline, comingProfile, measure, schedule, save } = surface;
+  const { savedIn } = Sinsta.views;
   const REPLACED = 'data-sinsta-replaced';
   const LOADING = 'svg[aria-label^="Load"], [role="progressbar"], [data-visualcompletion="loading-state"]'; // Instagram's
 
@@ -115,10 +116,11 @@ const SinstaInline = (surface) => {
   // Saved posts go in without that row too, in place of all Instagram has in
   // its page, when it isn't there after WAIT_MS: still loading, or failed.
   let alone = null; // the view that did, while it's on (see syncWait)
+  const has = (view) => feed(view).items.some((it) => !isSaved(view) || savedIn(view, it)); // (those taken out stay in the list, hidden)
   function spot(view) {
     const block = gridBlock(view);
     if (block) return { block, after: block };
-    const known = feed(view).items.length;
+    const known = has(view);
     const up = known && ((surface.prefs.inlineUp || {})[kindOf(view)] || (isSaved(view) ? 1 : 0));
     const anchor = up && anchorOf(view);
     if (isSaved(view) && known && !anchor) {
@@ -206,7 +208,7 @@ const SinstaInline = (surface) => {
   // Instagram's profile is up, with nothing still loading, and no grid; or
   // nothing is saved here, which its page says.
   function settledWithout(view) {
-    if (isSaved(view)) return feed(view).ended && !feed(view).items.length && !tiles().length;
+    if (isSaved(view)) return feed(view).ended && !has(view) && !tiles().length;
     if (!isProfile(view)) return false;
     const header = document.querySelector('main header');
     return !!header && header.textContent.includes(profileOf(view).user)
