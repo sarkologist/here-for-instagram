@@ -294,7 +294,7 @@ const NO_GRID = {
   empty: () => SAVED('All posts', true),
   loading: () => PAGE.replace(/<main>.*<\/main>/, '<main><div><div><svg aria-label="Loading..."></svg></div></div></main>'),
   blank: () => PAGE.replace(/<main>.*<\/main>/, '<main></main>'),
-  linkLoading: () => SAVED('', false).replace(/<div class="head">[\s\S]*(?=<\/div><\/main>)/, '<div><svg aria-label="Loading..."></svg></div>'),
+  linkLoading: () => SAVED('', false).replace(/<div class="head">[\s\S]*(?=<\/div><\/main>)/, '<div><svg aria-label="Loading..."><title>Loading...</title></svg></div>'),
   link: () => SAVED('', false).replace(/<div class="head">[\s\S]*(?=<\/div><\/main>)/, ''),
 };
 const COLLECTIONS = (list) => PAGE.replace(/<main>.*<\/main>/, `<main><div class="profile"><header><section>me</section></header>

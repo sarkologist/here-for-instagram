@@ -7,6 +7,7 @@ const SinstaInline = (surface) => {
 
   const { root, feed, isProfile, profileOf, isSearch, isSaved, isInline, comingProfile, measure, schedule, save } = surface;
   const REPLACED = 'data-sinsta-replaced';
+  const LOADING = 'svg[aria-label^="Load"], [role="progressbar"], [data-visualcompletion="loading-state"]'; // Instagram's
 
   const tiles = () => [...document.querySelectorAll('main a[href*="/p/"], main a[href*="/reel/"]')].filter((a) => !root.contains(a));
   const lcaOf = (a, b) => {
@@ -33,7 +34,7 @@ const SinstaInline = (surface) => {
     let box = document.querySelector('main a[href$="/saved/"]:not([aria-selected])');
     while (box && box.tagName !== 'MAIN' && !box.nextElementSibling) box = box.parentElement;
     const row = box && box.tagName !== 'MAIN' && box.nextElementSibling;
-    if (!row || row === root || !row.textContent.trim()) return null; // (no name: its loading, or ours)
+    if (!row || row === root || !row.textContent.trim() || row.querySelector(LOADING)) return null; // (no name: its loading, or ours)
     const now = performance.now();
     const name = row.textContent.trim();
     const slug = Sinsta.nav.here().pathname.split('/')[3];
@@ -209,7 +210,7 @@ const SinstaInline = (surface) => {
     if (!isProfile(view)) return false;
     const header = document.querySelector('main header');
     return !!header && header.textContent.includes(profileOf(view).user)
-      && !document.querySelector('main article, main svg[aria-label^="Load"], main [role="progressbar"], main [data-visualcompletion="loading-state"]');
+      && !document.querySelector(`main article, main :is(${LOADING})`);
   }
 
   return { spot, place, unplace, syncWait };
