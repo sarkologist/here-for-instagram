@@ -1033,3 +1033,65 @@ test('Undo of one while another is still at it waits for that, and nothing is le
   assert.deepEqual(inputs(), [`save ${pkOf('Va3')}`, `unsave ${pkOf('Va5')}`, `save ${pkOf('Va5')}`]);
   await page.waitForSelector('.sf-toast', { state: 'detached', timeout: 8000 });
 });
+
+test('A collection emptied, then gone to again: Instagram\'s own empty page, and Undo still brings the post back', async () => {
+  await openSaved(FOOD);
+  await inline(1);
+  await press('Vf1');
+  unsavedThere('Vf1');
+  await nav(TRIPS);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vt1/"]');
+  await nav(FOOD);
+  await page.waitForFunction(() => {
+    const n = document.querySelector('main .none');
+    return n && n.offsetParent && getComputedStyle(n).visibility === 'visible' && !document.querySelector('#sinsta-surface')?.offsetParent;
+  }, null, { timeout: 4000 });
+  await page.waitForTimeout(500);
+  assert.ok(await page.evaluate(() => !!document.querySelector('main .none').offsetParent), 'it stays');
+  await undone();
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]')?.offsetParent, null, { timeout: 4000 });
+});
+
+test('A post put in a long collection that lists it further down: what was loaded stays, with it', async () => {
+  await openSaved(TRIPS, GRID, (a) => {
+    a.saved[171] = Array.from({ length: 20 }, (_, i) => media(`Vt${i + 1}`, `user${i}`));
+    a.saved[''][1].saved_collection_ids = [];
+  });
+  await toTheEnd();
+  await nav(ALL);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Va2/"]');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Va2/"]');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Va2/"] [data-act="save"]');
+  await page.waitForSelector('.sf-saveto-row');
+  await page.locator('.sf-saveto-row', { hasText: 'trips' }).click();
+  await note('Saved to "trips".');
+  accounts['111'].saved[171].splice(15, 0, accounts['111'].saved[''][1]);
+  await page.mouse.move(5, 5);
+  const n = asked('/feed/collection/171/');
+  await nav(TRIPS);
+  while (asked('/feed/collection/171/') === n) await page.waitForTimeout(20);
+  await page.waitForTimeout(800);
+  const got = await hrefs();
+  assert.equal(got.length, 21);
+  assert.equal(new Set(got).size, 21);
+  assert.ok(got.includes('/p/Va2/'));
+});
+
+test('A collection picked while an Undo that fails is at work: nothing more is sent', async () => {
+  await openSaved();
+  await inline(12);
+  await press('Va3');
+  const open = gate('saveGate');
+  saveCalls.length = 0;
+  accounts['111'].saveFails = true;
+  await page.click('.sf-undo');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Va3/"]');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Va3/"] [data-act="save"]');
+  await page.waitForSelector('.sf-saveto-row');
+  await page.locator('.sf-saveto-row', { hasText: 'food' }).click();
+  open();
+  await note("Couldn't put the post back.");
+  await page.waitForTimeout(800);
+  assert.deepEqual(kinds(), ['save', 'save']); // (tried twice, as any save)
+  assert.equal(await page.locator('.sf-toast').count(), 1);
+});

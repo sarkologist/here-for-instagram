@@ -245,8 +245,9 @@ const SinstaSaving = (surface) => {
     row.dataset.busy = '1';
     if (undoing.has(it.pk)) { // what's pressed while it's being put back comes after that
       markIn(row, on);
-      await undoing.get(it.pk);
-      if (isIn(it, col) === on) {
+      const back = await undoing.get(it.pk);
+      if (!back || isIn(it, col) === on) { // (after a failure, nothing more is sent unasked)
+        markIn(row, isIn(it, col));
         delete row.dataset.busy;
         return;
       }
@@ -329,7 +330,7 @@ const SinstaSaving = (surface) => {
   // back one at a time from there. Other notes go above it.
   let undos = []; // { it, unsaved, ids, text, back, label, href, links, retry }, `ids`: the collections it was in; `back`: what to say once it's back; `links`: the link shows before that too
   let undoNote = null;
-  const undoing = new Map(); // pk -> a post being put back, and when it's done
+  const undoing = new Map(); // pk -> a post being put back, and (once done) whether it worked
   let lastUndo = Promise.resolve(); // (one at a time)
   const missing = ({ it, ids }) => ids.filter((id) => !isIn(it, { id }));
   const offering = () => undoNote && undoNote.isConnected;
@@ -408,7 +409,7 @@ const SinstaSaving = (surface) => {
       if (offering()) offerUndo();
       if (!offering()) toast(u.back, u.label, u.href);
     }
-    done();
+    done(ok);
   }
 
   // `undo`: its button, for a note that has one. That stays longer, and for

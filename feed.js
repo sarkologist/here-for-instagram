@@ -846,16 +846,16 @@
   // ---- Saving (saving.js) --------------------------------------------------
 
   const { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey, asPressed } = SinstaSaving({
-    button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK, 
+    button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK,
     // On a saved view. `back`: a post was put back: at the top of the posts,
     // the page stays as far down, so one that goes first there is seen.
     redraw(back) {
+      schedule();
       if (!isSaved(cur) || !active) return;
       const first = back && drawn.length && nodeOf(drawn[0].pk);
       const at = first && first.getBoundingClientRect().top >= 0 ? window.scrollY : null;
       render();
       if (at !== null) window.scrollTo(0, at);
-      schedule();
     },
     savesChanged: (...change) => savesChanged(...change),
     playerOpen: () => postPlayer.open,

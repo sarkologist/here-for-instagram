@@ -43,15 +43,15 @@ Sinsta.views = (() => {
   // does too: if the page ends at a post that hasn't moved, with all that was
   // before that one in it. Else the page stands alone. Those taken out here
   // stay too, after the post they were after: they don't show, but are in
-  // their place if they're put back (as are those put in since it was asked
-  // for).
+  // their place if they're put back. So do those put in here that it doesn't
+  // have: since it was asked for, or further down.
   function savedAgain(view, f, page) {
     const { after } = f.resume;
     f.resume = null;
     const changed = new Map(f.log.splice(0, f.sent).filter((c) => concerns(view, c)).map((c) => [c.pk, c.on]));
     const since = new Set(f.log.filter((c) => c.on && concerns(view, c)).map((c) => c.pk));
     const came = new Set(page.items.map((it) => it.pk));
-    const ours = (it) => !came.has(it.pk) && (changed.get(it.pk) === false || since.has(it.pk) || !savedIn(view, it));
+    const ours = (it) => !came.has(it.pk) && (changed.has(it.pk) || since.has(it.pk) || !savedIn(view, it));
     const missing = (it) => !came.has(it.pk) && !ours(it);
     const last = page.after && page.items.at(-1);
     const at = last && !changed.has(last.pk) ? f.items.findIndex((it) => it.pk === last.pk) : -1;
