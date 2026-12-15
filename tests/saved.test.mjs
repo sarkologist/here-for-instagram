@@ -692,3 +692,180 @@ test('All posts once alone in its page doesn\'t go in over the page before, the 
   assert.equal(await page.evaluate(() => window.__over), 0);
   assert.equal(await page.evaluate(() => document.querySelectorAll('main [data-sinsta-replaced]').length), 1);
 });
+
+// ---- Undo -----------------------------------------------------------------
+
+const note = (text) => page.waitForFunction((t) => document.querySelector('.sf-toast > span')?.textContent === t, text);
+const undoLabel = () => page.evaluate(() => document.querySelector('.sf-toast .sf-undo')?.textContent);
+const inputs = () => saveCalls.map((c) => [c.kind, c.input.media_id, c.input.collection_id].filter(Boolean).join(' '));
+const pkOf = (code, list = '') => accounts['111'].saved[list].find((m) => m.code === code).pk;
+
+test('Undo puts an unsaved post back where it was, at once, and in the collections it was in', async () => {
+  await openSaved(ALL, GRID, (a) => { a.saved[''][2].saved_collection_ids = ['171', '172']; });
+  await inline(12);
+  const before = await hrefs();
+  await press('Va3');
+  await note('Removed from saved.');
+  assert.equal(await undoLabel(), 'Undo');
+  let open;
+  accounts['111'].saveGate = new Promise((r) => { open = r; });
+  saveCalls.length = 0;
+  await page.click('.sf-undo');
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Va3/"]', { state: 'attached' });
+  assert.deepEqual(await hrefs(), before);
+  await page.click('.sf-undo'); // (again, while it's at it)
+  open();
+  await note('Saved again.');
+  const pk = pkOf('Va3');
+  assert.deepEqual(inputs(), [`save ${pk}`, `add ${pk} 171`, `add ${pk} 172`]);
+  assert.equal(await undoLabel(), undefined);
+  // Its collections are ticked again.
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Va3/"]');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Va3/"] [data-act="save"]');
+  await page.waitForSelector('.sf-saveto-row');
+  assert.equal(await page.locator('.sf-saveto-row[data-on]').count(), 2);
+});
+
+test('Undo puts a post back in the collection it was taken out of, and saves nothing again', async () => {
+  await openSaved(TRIPS);
+  await inline(2);
+  const before = await hrefs();
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt1/"]');
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt1/"] [data-act="save"]');
+  await page.waitForSelector('.sf-saveto-row');
+  await page.locator('.sf-saveto-row', { hasText: 'trips' }).click();
+  await note('Removed from "trips".');
+  assert.deepEqual(await has('Vt1', 'Vt2'), [false, true]);
+  assert.equal(await page.locator('.sf-toast a').textContent(), 'View collection');
+  await page.click('.sf-undo');
+  await note('Put back in "trips".');
+  assert.deepEqual(await hrefs(), before);
+  const pk = pkOf('Vt1', '171');
+  assert.deepEqual(inputs(), [`remove ${pk} 171`, `add ${pk} 171`]);
+});
+
+test('Several unsaved in a row: Undo puts them back one at a time, the latest first', async () => {
+  await openSaved();
+  await inline(12);
+  const before = await hrefs();
+  for (const code of ['Va2', 'Va5', 'Va7']) await press(code);
+  assert.equal(await undoLabel(), 'Undo (3)');
+  await page.click('.sf-undo');
+  await page.waitForFunction(() => document.querySelector('.sf-undo')?.textContent === 'Undo (2)');
+  assert.deepEqual(await has('Va2', 'Va5', 'Va7'), [false, false, true]);
+  await page.click('.sf-undo');
+  await page.waitForFunction(() => document.querySelector('.sf-undo')?.textContent === 'Undo');
+  await page.click('.sf-undo');
+  await note('Saved again.');
+  assert.deepEqual(await hrefs(), before);
+  assert.deepEqual(kinds(), ['unsave', 'unsave', 'unsave', 'save', 'save', 'save']);
+});
+
+test('Undo that fails: the post goes again, and the note offers to try again', async () => {
+  await openSaved();
+  await inline(12);
+  const before = await hrefs();
+  await press('Va3');
+  accounts['111'].saveFails = true;
+  await page.click('.sf-undo');
+  await note("Couldn't put the post back.");
+  assert.deepEqual(await has('Va3'), [false]);
+  assert.equal(await undoLabel(), 'Try again');
+  accounts['111'].saveFails = false;
+  await page.click('.sf-undo');
+  await note('Saved again.');
+  assert.deepEqual(await hrefs(), before);
+});
+
+test('Undo that fails at a collection: the post is saved, and trying again does only what is left', async () => {
+  await openSaved(ALL, GRID, (a) => { a.saved[''][2].saved_collection_ids = ['171', '172']; });
+  await inline(12);
+  await press('Va3');
+  accounts['111'].saveFails = ['add'];
+  await page.click('.sf-undo');
+  await note("Saved again, but couldn't put it back in all its collections.");
+  assert.deepEqual(await has('Va3'), [true]);
+  assert.ok(!kinds().includes('remove'));
+  assert.ok(!inputs().some((c) => c.endsWith(' 172')), 'the rest is not asked for after one failed');
+  accounts['111'].saveFails = false;
+  saveCalls.length = 0;
+  await page.click('.sf-undo');
+  await note('Saved again.');
+  assert.deepEqual(inputs(), [`add ${pkOf('Va3')} 171`, `add ${pkOf('Va3')} 172`]);
+});
+
+test('The note with Undo stays ten seconds, and while the pointer is on it', async () => {
+  await openSaved();
+  await inline(12);
+  await press('Va3');
+  await page.waitForTimeout(6500);
+  assert.equal(await undoLabel(), 'Undo');
+  await page.hover('.sf-toast');
+  await page.waitForTimeout(5500);
+  assert.equal(await undoLabel(), 'Undo');
+  await page.mouse.move(5, 5);
+  await page.waitForSelector('.sf-toast', { state: 'detached', timeout: 3000 });
+  // One taken out after it went is on its own.
+  await press('Va5');
+  assert.equal(await undoLabel(), 'Undo');
+});
+
+test('Undo from another page: the post is in both the collection and All posts when gone to', async () => {
+  await openSaved(TRIPS);
+  await inline(2);
+  await press('Vt2');
+  await note('Removed from saved.');
+  await nav(FOOD);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+  await page.click('.sf-undo');
+  await note('Saved again.');
+  let open;
+  accounts['111'].savedGate = new Promise((r) => { open = r; });
+  await nav(TRIPS);
+  await inline(2); // (before it's come again)
+  assert.deepEqual(await has('Vt1', 'Vt2'), [true, true]);
+  open();
+});
+
+test('Undo in the player: the post it is on is saved again, there and in the grid behind', async () => {
+  await openSaved();
+  await inline(12);
+  const before = await hrefs();
+  await page.click('#sinsta-surface .sf-tile[href="/p/Va3/"]');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.keyboard.press('s');
+  await note('Removed from saved.');
+  await page.click('.sf-undo');
+  await note('Saved again.');
+  assert.ok(await page.$('#sinsta-reel-player .sr-act[data-on][title^="Remove from saved"]'));
+  assert.deepEqual(await hrefs(), before);
+  // With the keys: Enter on Undo.
+  await page.keyboard.press('s');
+  await note('Removed from saved.');
+  await page.focus('.sf-undo');
+  await page.keyboard.press('Enter');
+  await note('Saved again.');
+  assert.deepEqual(await hrefs(), before);
+});
+
+test('One of several saved again by hand is left out of Undo', async () => {
+  await openSaved();
+  await inline(12);
+  await press('Va2');
+  await page.click('#sinsta-surface .sf-tile[href="/p/Va5/"]');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.keyboard.press('s');
+  await page.waitForFunction(() => document.querySelector('.sf-undo')?.textContent === 'Undo (2)');
+  await page.keyboard.press('s'); // (its collections open; the note stays)
+  await page.waitForSelector('.sf-saveto');
+  await page.waitForFunction(() => document.querySelector('.sf-undo')?.textContent === 'Undo');
+  assert.ok(await page.$('.sf-saveto'), 'its collections stay open as the grid behind makes room for it');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  assert.equal(await undoLabel(), 'Undo');
+  await page.click('.sf-undo');
+  await note('Saved again.');
+  assert.deepEqual(await has('Va2', 'Va5'), [true, true]);
+  assert.deepEqual(kinds(), ['unsave', 'unsave', 'save', 'save']);
+});
