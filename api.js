@@ -882,6 +882,23 @@ const Sinsta = (() => {
     return { items, after: info.has_next_page ? info.end_cursor : null };
   }
 
+  // One page of your saved posts, or of a collection of them (by id), the
+  // latest saved first, as { items, after } where `after` is null at the
+  // end, or null on failure.
+  async function savedPage(collectionId, after) {
+    const path = collectionId ? `/api/v1/feed/collection/${collectionId}/posts/` : '/api/v1/feed/saved/posts/';
+    const res = await api(after ? `${path}?max_id=${encodeURIComponent(after)}` : path);
+    if (!res || !Array.isArray(res.items)) return null;
+    const items = res.items.map((e) => mediaItem(e && e.media)).filter(Boolean);
+    for (const it of items) {
+      // Being here says so, whether the post does or not.
+      it.saved = true;
+      if (collectionId && !it.inCollections.includes(collectionId)) it.inCollections.push(collectionId);
+    }
+    const next = res.more_available && res.next_max_id ? String(res.next_max_id) : null;
+    return { items, after: next === after ? null : next }; // (the same again would go round for ever)
+  }
+
   // Add a saved post to one of your collections. Resolves to whether it worked.
   async function addToCollection(collectionId, pk) {
     return !!(await acting(DOC_COLLECTION_ADD, { collection_id: collectionId, media_id: pk }));
@@ -1203,6 +1220,6 @@ const Sinsta = (() => {
     api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     sendStory, sendPost, sendText, shareRecipients, searchRecipients,
-    likeMedia, likeComment, comments, replies, addComment, savePost, collections, addToCollection, removeFromCollection, newCollection, follow,
+    likeMedia, likeComment, comments, replies, addComment, savePost, savedPage, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
 })();

@@ -2,7 +2,7 @@
 
 Our feeds, grids, post player and story viewer replace Instagram's, so any button of theirs we didn't redraw is gone. This lists those gaps, as of December 2026.
 
-Not gaps, because the page stays Instagram's: a profile's header (Follow / Following ▾ with Mute, Restrict, Close friends, Favourites; Message; the "…" with Block, Report, About this account), the highlights row, DMs, notifications, the Saved pages, and a post's own page on reload. Out of scope here: Send (another session).
+Not gaps, because the page stays Instagram's: a profile's header (Follow / Following ▾ with Mute, Restrict, Close friends, Favourites; Message; the "…" with Block, Report, About this account), the highlights row, DMs, notifications, the page listing your saved collections, and a post's own page on reload. Out of scope here: Send (another session).
 
 ## What ours already has
 

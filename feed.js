@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, feedPage, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, savedPage, feedPage, ago,
     likeMedia, sendButton, tagButton, toggleTags,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -59,32 +59,16 @@
 
   let prefs = {
     layout: 'grid',
-    cols: { following: 4, favorites: 3, algo: 3, reels: 4, explore: 4, profile: 4, 'profile-reels': 4, search: 4 },
+    cols: { following: 4, favorites: 3, algo: 3, reels: 4, explore: 4, profile: 4, 'profile-reels': 4, search: 4, saved: 4 },
     muted: false,
     volume: 1,
     speed: 1,
     comments: true,
   };
 
-  // A post's or reel's own page (/p/<code>/, /reel/<code>/, /tv/<code>/,
-  // also under its author's name): its code.
-  const postCode = (pathname) => (pathname.match(/^\/(?:[\w.]+\/)?(?:p|reel|tv)\/([\w-]+)\/?$/) || [])[1] || null;
-
-  // The view Home, Reels, Explore, search results, a profile's tab or a post
-  // is on, from the address (and, for a profile, its tabs: other pages have
-  // such addresses too). A profile's Posts tab is 'profile:<username>', its
-  // others 'profile:<username>/<tab>' (reels, reposts, tagged); search
-  // results' 'search:<query>'; a post's own page 'post:<code>'.
-  const PROFILE_PATH = /^\/([\w.]+)(?:\/(reels|reposts|tagged))?\/?$/;
-  // Instagram's pages at a single name that aren't profiles.
-  const NOT_PROFILES = new Set(['about', 'accounts', 'challenge', 'developer', 'direct', 'emails', 'explore', 'legal', 'notifications', 'reels', 'stories', 'web']);
-
-  // The profile an address is, before Instagram's page shows it is one (by
-  // its tab; see viewOf).
-  function comingProfile() {
-    const [, user, tab] = nav.here().pathname.match(PROFILE_PATH) || [];
-    return user && !NOT_PROFILES.has(user) ? `profile:${user}${tab ? `/${tab}` : ''}` : null;
-  }
+  // Which view is on, and what each is of (views.js).
+  const { isProfile, profileOf, isSearch, isSaved, collectionOf, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
+  const viewOf = () => Sinsta.views.at(exploreMode === 'search');
 
   // Instagram's menu has Search lead to /explore/: its search box over its
   // Explore grid. Here they're two views, one thing each: the Explore tab
@@ -131,34 +115,6 @@
     }
   }, true);
 
-  function viewOf() {
-    const { pathname, search } = nav.here(); // under the player's or viewer's own address
-    if (/^\/reels(\/|$)/.test(pathname)) return 'reels';
-    if (/^\/explore\/?$/.test(pathname)) return exploreMode === 'search' ? null : 'explore';
-    const code = postCode(pathname);
-    if (code) return `post:${code}`;
-    if (/^\/explore\/search\/keyword\/?$/.test(pathname)) {
-      const q = (new URLSearchParams(search).get('q') || '').trim();
-      return q ? `search:${q}` : null;
-    }
-    const [, user, tab] = pathname.match(PROFILE_PATH) || [];
-    if (user && document.querySelector(`main a[href="/${user}/${tab ? `${tab}/` : ''}"][aria-selected="true"]`)) return `profile:${user}${tab ? `/${tab}` : ''}`;
-    if (pathname !== '/') return null;
-    const variant = new URLSearchParams(search).get('variant');
-    return variant === 'following' || variant === 'favorites' ? variant : 'algo';
-  }
-
-  // The tab's title for a view: null leaves it to Instagram (a post's own
-  // page, which its title names).
-  const VIEW_TITLES = { algo: 'Algo', following: 'Following', favorites: 'Favourites', explore: 'Explore', reels: 'Reels' };
-  function viewTitle(view) {
-    if (!view) return searchOnly() ? 'Search' : null;
-    if (VIEW_TITLES[view]) return VIEW_TITLES[view];
-    if (view.startsWith('profile:')) return { user: view.slice(8).split('/')[0] };
-    const q = view.startsWith('search:') && view.slice(7);
-    return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
-  }
-
   // Each view's feed survives leaving it (the script lives across Instagram's
   // in-page navigation), so coming back finds it as it was until the page
   // reloads. Its first visit starts with what was stored of it (`stored`,
@@ -168,9 +124,10 @@
   function feed(view) {
     if (feeds[view]) return feeds[view];
     const f = feeds[view] = {
-      items: [], known: new Set(), after: null, ended: false, loading: false, failed: false,
+      items: [], known: new Set(), after: null, got: false /* a page has come since the tab loaded */, ended: false, loading: false, failed: false,
       unavailable: false, scroll: 0, runLimit: RUN_LIMIT, jumpless: false, stored: false,
       newer: new Set(), // pks of posts newer than any stored one (see loadMore)
+      log: [], sent: 0, // saved views: the changes since it loaded, and how many of them before its last request (see savesChanged)
     };
     const items = loaded && view && Sinsta.stored.get(view);
     if (items) Object.assign(f, { items, known: new Set(items.map((it) => it.pk)), stored: performance.now() });
@@ -236,24 +193,7 @@
   fewer.addEventListener('click', () => setColumns(cols() - 1));
   more.addEventListener('click', () => setColumns(cols() + 1));
 
-  const isProfile = (view) => !!view && view.startsWith('profile:');
-  // A profile view's account and tab ('' for Posts).
-  const profileOf = (view) => {
-    const [user, tab = ''] = view.slice('profile:'.length).split('/');
-    return { user, tab };
-  };
-  const isSearch = (view) => !!view && view.startsWith('search:');
-  // A profile's grid, and search results', sit in Instagram's page, which
-  // scrolls, rather than over it.
-  const isInline = (view) => isProfile(view) || isSearch(view);
-  // A post's own page: that post alone, as a list, opened in the player
-  // (and left when it closes).
-  const isPost = (view) => !!view && view.startsWith('post:');
   const inline = () => isInline(cur);
-  // Profiles share one column count, but for their Reels tabs, which share
-  // another; searches share one too.
-  const colsKey = (view) => (isProfile(view) ? (profileOf(view).tab === 'reels' ? 'profile-reels' : 'profile')
-    : isSearch(view) ? 'search' : view);
   const cols = () => prefs.cols[colsKey(cur)] || 3;
   const isGrid = () => prefs.layout === 'grid' && !isPost(cur);
 
@@ -312,18 +252,18 @@
   // Seen before this visit (see content.js), in the views that track it.
   function seenBefore(view, it) {
     const h = home();
-    return view !== 'reels' && !!h && h.seenBefore(it.code);
+    return tracksSeen(view) && !!h && h.seenBefore(it.code);
   }
 
   function hidingSeen(view) {
     const h = home();
-    return (SEEN_VIEWS.has(view) || isInline(view)) && !!h && h.hideSeen();
+    return (SEEN_VIEWS.has(view) || isInline(view)) && tracksSeen(view) && !!h && h.hideSeen();
   }
 
   // A post's seen mark: on once it counts as seen, and a button to mark it
-  // either way. Not in Reels, which doesn't track it.
+  // either way. Not in Reels or Saved, which don't track it.
   function seenMark() {
-    if (cur === 'reels') return [];
+    if (!tracksSeen(cur)) return [];
     const b = button('sf-mark', '', CHECK);
     b.dataset.act = 'seen';
     return [b];
@@ -475,7 +415,7 @@
     c.node.append(a);
     c.h += 1 / shape(it);
     if (it.slides.length > 1) nearWatch.observe(a);
-    if (cur !== 'reels') gridWatch.observe(a);
+    if (tracksSeen(cur)) gridWatch.observe(a);
   }
 
   // A carousel tile gets all its photos as it comes near the screen, so that
@@ -799,7 +739,7 @@
       clearTimeout(seenTimers.get(art));
       const enough = e.intersectionRatio >= 0.5 || e.intersectionRect.height >= window.innerHeight / 2;
       const it = itemOf(art);
-      if (enough && it && cur !== 'reels' && !covered()) {
+      if (enough && it && tracksSeen(cur) && !covered()) {
         seenTimers.set(art, setTimeout(() => {
           const h = home();
           if (!art.isConnected || !h || covered()) return;
@@ -858,7 +798,7 @@
   function markTile(a) {
     const it = itemOf(a);
     const h = home();
-    if (!it || !h || !a.isConnected || cur === 'reels') return;
+    if (!it || !h || !a.isConnected || !tracksSeen(cur)) return;
     h.markSeen(it.code);
     syncSeen(a, it);
   }
@@ -907,6 +847,7 @@
 
   const { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey } = SinstaSaving({
     button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK,
+    savesChanged: (...change) => savesChanged(...change),
     playerOpen: () => postPlayer.open,
     closePlayer: () => closePlayer(),
   });
@@ -1022,6 +963,7 @@
       return tab ? profileTabPage(user, tab, after) : profilePage(user, after);
     }
     if (isSearch(view)) return searchPage(view.slice('search:'.length), after);
+    if (isSaved(view)) return savedPage(collectionOf(view), after);
     if (isPost(view)) return postPage(view.slice('post:'.length));
     return feedPage(view === 'algo' ? 'home' : view, after, !after && JUMP_VIEWS.has(view) ? Math.min(FIRST_PAGE + (hidingSeen(view) ? Sinsta.stored.reach(view) : 0), JUMP_MAX) : undefined); // (see FIRST_PAGE)
   }
@@ -1046,7 +988,7 @@
     const f = feed(view);
     if (f.loading || f.ended || f.unavailable) return;
     // A view's first page comes at once; later ones keep their distance.
-    const fresh = !f.items.length || !!f.stored; // nothing loaded in this page yet
+    const fresh = !f.got || !!f.stored; // nothing loaded in this page yet (a page without posts counts: the next is no sooner for it)
     const wait = fresh ? 0 : pageAt + PAGE_GAP_MS - Date.now();
     if (wait > 0) {
       clearTimeout(pageTimer);
@@ -1055,8 +997,7 @@
     }
     pageAt = Date.now();
     if (auto) autoPages++;
-    f.loading = true;
-    f.failed = false;
+    Object.assign(f, { loading: true, failed: false, sent: f.log.length });
     if (view === cur) syncStatus();
     // Right after a page load Instagram's session tokens may not be in the
     // page yet; give them a few tries before giving up.
@@ -1090,8 +1031,10 @@
     }
     if (!page) {
       f.failed = true;
-      // A home view that never loaded falls back to Instagram's page.
-      if (view !== 'reels' && fresh) f.unavailable = 'failed';
+      // A home view that never loaded falls back to Instagram's page. One
+      // loading again (saved posts) keeps what it has, to try at the next visit.
+      if (view !== 'reels' && fresh && !f.got) f.unavailable = 'failed';
+      else if (f.stored && isSaved(view)) f.stale = true;
       schedule();
       if (view === cur) syncStatus();
       return;
@@ -1099,11 +1042,12 @@
     // Algo needs the feed to say whom you follow; without that it can't
     // tell suggestions apart, so Instagram's page (filtered by its labels)
     // takes over.
-    if (view === 'algo' && fresh && page.items.length && page.items.every((it) => it.following === null)) {
+    if (view === 'algo' && (fresh || !f.items.length) && page.items.length && page.items.every((it) => it.following === null)) {
       f.unavailable = 'unclassified';
       schedule();
       return;
     }
+    f.got = true;
     if (first) Sinsta.stored.put(view, page.items);
     // What was stored gives way to what came, the posts both have keeping
     // their pictures: in Instagram's ranking it comes after; in time order
@@ -1128,10 +1072,12 @@
       f.loading = false;
     }
     const top = timed && !moved();
-    if (timed) f.newer = new Set(news.filter((it) => (it.takenAt || 0) > latest).map((it) => it.pk));
+    if (timed && !isSaved(view)) f.newer = new Set(news.filter((it) => (it.takenAt || 0) > latest).map((it) => it.pk));
     if (timed && view !== cur) f.scroll = 0; // (its order changed while away)
     if (f.stored) {
       page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? Sinsta.stored.renew(old.get(it.pk), it) : it)) };
+      if (f.resume) page = savedAgain(view, f, page);
+      if (isSaved(view) && view === cur) page.items.forEach(syncEverywhere); // (their buttons)
       if (!RANKED.has(view)) Object.assign(f, { items: [], known: new Set() });
       f.stored = false;
     }
@@ -1156,6 +1102,50 @@
     if (view === cur) syncStatus();
     fill();
     if (postPlayer.open && view === cur) grow();
+  }
+
+  // Saved views load again when next gone to after a change: the post `it`
+  // put in (`on`) or taken out of the collection `id`, or ('') of what's
+  // saved. What they had shows meanwhile, and the one on screen keeps its
+  // posts: one just taken out can go back. Each logs the changes.
+  function savesChanged(it, on, id = '') {
+    for (const [view, f] of Object.entries(feeds)) {
+      if (!isSaved(view)) continue;
+      const change = { pk: it.pk, on, id };
+      f.log.push(change);
+      applyTo(f.items, change);
+      if (view === cur) syncEverywhere(it); // (the list may have come again since it was pressed)
+      if (concerns(view, change)) f.stale = true;
+    }
+  }
+  // (What's no longer saved is in no collection either.)
+  const concerns = (view, { on, id }) => id === collectionOf(view) || !(id || on);
+  function applyTo(items, { pk, on, id }) {
+    const it = items.find((i) => i.pk === pk);
+    if (!it) return;
+    const rest = it.inCollections.filter((c) => c !== id);
+    if (id) it.inCollections = on ? [...rest, id] : rest;
+    else Object.assign(it, { saved: on, inCollections: on ? rest : [] });
+  }
+  function reload(f) {
+    if (!f.stale || f.loading) return;
+    Object.assign(f, { resume: f.resume || { after: f.after }, stale: false, stored: performance.now(), after: null, ended: false, failed: false });
+  }
+  // Its first page come again. What was loaded past it stays after it, less
+  // what was taken out, and goes on from where it was, so the reader's place
+  // in a long list does too: if the page ends at a post that hasn't moved,
+  // with all that was before that one in it. Else the page stands alone.
+  function savedAgain(view, f, page) {
+    const { after } = f.resume;
+    f.resume = null;
+    const changed = new Map(f.log.splice(0, f.sent).filter((c) => concerns(view, c)).map((c) => [c.pk, c.on]));
+    for (const c of f.log) applyTo(page.items, c); // (made since it was asked for)
+    const came = new Set(page.items.map((it) => it.pk));
+    const last = page.after && page.items.at(-1);
+    const at = last && !changed.has(last.pk) ? f.items.findIndex((it) => it.pk === last.pk) : -1;
+    const missing = (it) => !came.has(it.pk) && changed.get(it.pk) !== false;
+    const rest = f.items.slice(at + 1).filter(missing);
+    return at < 0 || !rest.length || f.items.slice(0, at).some(missing) ? page : { items: [...page.items, ...rest], after };
   }
 
   // A link to one reel (/reels/<code>/) puts it first in the grid and
@@ -1507,7 +1497,7 @@
     get prefs() {
       return prefs;
     },
-    root, feed, isProfile, profileOf, isSearch, isInline, comingProfile, measure, schedule, save,
+    root, feed, isProfile, profileOf, isSearch, isSaved, isInline, comingProfile, measure, schedule, save,
   });
 
   // Whether the surface shows this view: home views, Explore, search results
@@ -1547,7 +1537,7 @@
     queued = false;
     if (!loaded) return; // (see load)
     const view = viewOf();
-    setTitle('view', viewTitle(view));
+    setTitle('view', Sinsta.views.title(view, searchOnly()));
     // Arriving at /reels/<code>/ from elsewhere means a link to that reel.
     // Within the tab, Instagram's own player rewrites the path as it plays.
     const path = nav.here().pathname;
@@ -1567,6 +1557,7 @@
       if (cur && active) feed(cur).scroll = root.scrollTop;
       closePlayer();
       cur = view;
+      if (view && feeds[view]) reload(feeds[view]);
       shownKey = '';
       statusKey = '';
       restore = true;
@@ -1632,7 +1623,7 @@
     }
     if (want) {
       const f = feed(view);
-      if ((!f.items.length || f.stored) && !f.loading && !f.failed) loadMore(view);
+      if ((!f.got || f.stored) && !f.loading && !f.failed) loadMore(view);
       else fill();
       syncStatus();
     } else {
@@ -1643,7 +1634,7 @@
       const coming = isInline(view) ? view : !view && comingProfile();
       const f = coming && feed(coming);
       const known = () => Object.values(feeds).some((g) => g.items.some((it) => it.username === profileOf(coming).user));
-      if (f && (!f.items.length || f.stored) && !f.loading && !f.failed && !f.unavailable && (view || known())) loadMore(coming);
+      if (f && (!f.got || f.stored) && !f.loading && !f.failed && !f.unavailable && (view || known())) loadMore(coming);
     }
     // Over Instagram's own Reels player, the tab bar floats at the top.
     const floating = view === 'reels' && !want;
@@ -1710,13 +1701,13 @@
     // The surface's header, or (over Instagram's Reels player) the floating
     // box; null where the bar belongs on Instagram's page.
     barHost(view) {
-      if ((view === cur || (view === 'profile' && inline())) && active) return header;
+      if ((view === cur || ((view === 'profile' || view === 'saved') && inline())) && active) return header;
       if (view === 'reels') return float;
       return null;
     },
     active: () => active,
-    // Whether the view is inline, in a profile's page.
-    inline: () => active && inline(),
+    // The view's name for the bar if it's inline, in Instagram's page ('profile' for search results too).
+    inline: () => active && inline() && (isSaved(cur) ? 'saved' : 'profile'),
     // Whether /explore/ is Search, Instagram's box alone (see exploreMode).
     searchOnly: () => searchOnly(),
     toTop: () => (active && !inline() ? root.scrollTo({ top: 0 }) : window.scrollTo(0, 0)),

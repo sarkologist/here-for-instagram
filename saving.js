@@ -4,7 +4,7 @@ const SinstaSaving = (surface) => {
   'use strict';
 
   const { go, besideColumn, el, icon, onTop, savePost, collections, addToCollection, removeFromCollection, newCollection } = Sinsta;
-  const { button, plainClick, syncEverywhere, playerOpen, closePlayer, PLUS, CLOSE, CHECK } = surface;
+  const { button, plainClick, syncEverywhere, savesChanged, playerOpen, closePlayer, PLUS, CLOSE, CHECK } = surface;
 
   // As on Instagram: saving puts a post in "All posts" and opens a list of
   // your collections beside the button, to put it in one too or make a new
@@ -35,8 +35,11 @@ const SinstaSaving = (surface) => {
       flip(!on);
       closeSaveTo();
       toast(on ? "Couldn't save the post." : "Couldn't remove the post from saved.");
-    } else if (!on) {
-      it.inCollections = []; // unsaving takes it out of them all
+      return;
+    }
+    if (!on) it.inCollections = []; // unsaving takes it out of them all
+    savesChanged(it, on);
+    if (!on) {
       toast('Removed from saved.');
     } else if (!picking) {
       toast('Saved.', 'View saved', savedHref(null));
@@ -191,7 +194,7 @@ const SinstaSaving = (surface) => {
       it.saved = false;
       syncEverywhere(it);
       toast("Couldn't save the post.");
-    }
+    } else savesChanged(it, true);
     return ok;
   }
 
@@ -220,6 +223,7 @@ const SinstaSaving = (surface) => {
       set(!on);
       toast(on ? `Couldn't save to "${col.name}".` : `Couldn't remove from "${col.name}".`);
     } else {
+      savesChanged(it, on, col.id);
       toast(on ? `Saved to "${col.name}".` : `Removed from "${col.name}".`, 'View collection', savedHref(col));
     }
   }
@@ -265,6 +269,7 @@ const SinstaSaving = (surface) => {
       closeNewCollection();
       colls = null; // list it next time
       if (id) it.inCollections = [...(it.inCollections || []), id];
+      savesChanged(it, true, id);
       toast(`Saved to "${name}".`, id ? 'View collection' : 'View saved', savedHref(id ? { id, name } : null));
     }
   }

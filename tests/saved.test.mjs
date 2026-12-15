@@ -1,0 +1,403 @@
+// Your saved posts, and collections of them, in the same list or grid as
+// the rest, in Instagram's page under the name; without Hide seen.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { accounts, freshContext, logIn, media, NOW, ORIGIN, page, requestLog, saveCalls } from './stand-in.mjs';
+
+const GRID = { 'sinsta-surface': { layout: 'grid', cols: { following: 3, saved: 3 } } };
+const ALL = '/me/saved/all-posts/';
+const TRIPS = '/me/saved/trips/171/';
+const FOOD = '/me/saved/food/172/';
+
+async function openSaved(path = ALL, storage = GRID, set = () => {}) {
+  await freshContext(storage);
+  await logIn('111');
+  const trips = [media('Vt1', 'ann'), media('Vt2', 'bob', { slides: 3 })];
+  accounts['111'].collections = [{ id: '171', name: 'trips' }, { id: '172', name: 'food' }];
+  accounts['111'].saved = {
+    '': [media('Va1', 'ann', { video: true }), ...Array.from({ length: 19 }, (_, i) => media(`Va${i + 2}`, `user${i}`))],
+    171: trips,
+    172: [media('Vf1', 'cat')],
+  };
+  accounts['111'].feeds.following = [media('Fa', 'alice'), media('Fb', 'carol')];
+  set(accounts['111']);
+  await page.goto(ORIGIN + path);
+}
+const hrefs = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile')].map((a) => a.getAttribute('href')));
+const inline = (n) => page.waitForFunction((k) => document.querySelectorAll('main #sinsta-surface.sf-inline .sf-tile').length >= k, n);
+const asked = (part) => requestLog.filter((r) => r.path.includes(part)).length;
+
+// Instagram's router: the address, then (after `ms`) its page for it.
+const nav = (path, ms = 0) => page.evaluate(async ([p, wait]) => {
+  const main = (await (await fetch(p)).text()).match(/<main>[\s\S]*<\/main>/)[0];
+  history.pushState({}, '', p);
+  window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+  setTimeout(() => { document.querySelector('main').outerHTML = main; }, wait);
+}, [path, ms]);
+
+test('Saved posts: the same tiles, under the name, with no Hide seen and no tabs; more load on scrolling', async () => {
+  await openSaved();
+  await inline(12);
+  const got = await page.evaluate(() => {
+    const surface = document.querySelector('#sinsta-surface');
+    const shows = (q) => [...surface.querySelectorAll(q)].some((n) => n.offsetParent);
+    return {
+      underName: document.querySelector('.head').getBoundingClientRect().bottom <= surface.getBoundingClientRect().top + 1,
+      name: getComputedStyle(document.querySelector('.head')).visibility,
+      native: getComputedStyle(document.querySelector('main .grid')).display,
+      wide: surface.getBoundingClientRect().width > 900,
+      toggle: shows('.sinsta-toggle'),
+      tabs: shows('.sinsta-tab'),
+      gear: shows('.sinsta-gear'),
+      title: document.title,
+    };
+  });
+  assert.deepEqual(got, { underName: true, name: 'visible', native: 'none', wide: true, toggle: false, tabs: false, gear: true, title: 'Saved • Instagram' });
+  assert.equal((await hrefs())[0], '/reel/Va1/');
+  await page.mouse.move(640, 600);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 800);
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length === 20, null, { timeout: 10000 });
+  await page.waitForFunction(() => /everything saved here/.test(document.querySelector('#sinsta-surface .sr-status').textContent));
+});
+
+test('Saved posts: ones seen before show as any other, and looking at them marks nothing', async () => {
+  await openSaved(ALL, { ...GRID, 'sinsta-seen': { Va2: NOW - 86400 } });
+  await inline(12);
+  assert.ok((await hrefs()).includes('/p/Va2/'));
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface :is(.sf-seen, .sf-mark)').length), 0);
+  const seen = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('sinsta-seen:')).map((k) => k.slice(12)));
+  assert.deepEqual(await seen(), ['Va2']); // (what's kept is where this looks)
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Va3/"]');
+  await page.waitForTimeout(1300);
+  await page.click('#sinsta-surface .sf-tile[href="/p/Va3/"]');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  // Nor scrolling past them in the list.
+  await page.mouse.move(5, 5);
+  await page.keyboard.press('g');
+  await page.waitForSelector('#sinsta-surface .sf-post');
+  await page.mouse.move(640, 600);
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(400);
+  }
+  assert.deepEqual(await seen(), ['Va2']);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-surface :is(.sf-seen, .sf-mark)').length), 0);
+});
+
+test('A collection: its posts, in the list too, saved and ticked as in it', async () => {
+  await openSaved(TRIPS);
+  await inline(2);
+  assert.deepEqual(await hrefs(), ['/p/Vt1/', '/p/Vt2/']);
+  assert.equal(asked('/feed/collection/171/posts/'), 1);
+  assert.equal(asked('/feed/saved/posts/'), 0);
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt1/"]');
+  assert.ok(await page.evaluate(() => document.querySelector('.sf-tile[href="/p/Vt1/"] [data-act="save"]').hasAttribute('data-on')));
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Vt1/"] [data-act="save"]');
+  await page.waitForFunction(() => [...document.querySelectorAll('[aria-pressed="true"][data-on]')].some((n) => n.textContent.includes('trips')));
+  await page.mouse.move(5, 5);
+  await page.keyboard.press('g');
+  await page.waitForFunction(() => document.querySelectorAll('main #sinsta-surface.sf-inline .sf-post').length === 2);
+});
+
+test('Saved posts: your collections, saved audio and a page that can\'t be loaded stay Instagram\'s', async () => {
+  await openSaved('/me/saved/');
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-surface') || getComputedStyle(document.querySelector('main')).visibility !== 'visible'), false);
+  await openSaved('/me/saved/audio/');
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-surface') || getComputedStyle(document.querySelector('main .grid')).display === 'none'), false);
+  assert.equal(asked('/feed/collection/') + asked('/feed/saved/'), 0);
+  await openSaved(ALL, GRID, (a) => { a.saved = null; });
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface') && getComputedStyle(document.querySelector('main .grid')).display !== 'none'
+    && getComputedStyle(document.querySelector('main')).visibility === 'visible', null, { timeout: 8000 });
+});
+
+test('An empty collection shows Instagram\'s note without waiting', async () => {
+  await openSaved(TRIPS, GRID, (a) => { a.saved[171] = []; });
+  await page.waitForFunction(() => document.querySelector('main .none') && getComputedStyle(document.querySelector('main .none')).visibility === 'visible', null, { timeout: 1500 });
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-surface')), false);
+});
+
+// `slow`: past the time Instagram's page is kept hidden for (it shows then,
+// without ours).
+for (const [ms, slow] of [[700, false], [2600, true]]) test(`From one collection to another${slow ? ', slowly' : ''}: the first's page doesn't show with the second's posts${slow ? '' : ', nor without ours'}`, async () => {
+  await openSaved(TRIPS);
+  await inline(2);
+  await page.evaluate((slow) => {
+    window.__bad = [];
+    const look = () => {
+      const main = document.querySelector('main');
+      const shows = main && getComputedStyle(main).visibility === 'visible';
+      const name = document.querySelector('main .head')?.textContent.trim();
+      const ours = [...document.querySelectorAll('#sinsta-surface .sf-tile')].map((a) => a.getAttribute('href'));
+      // (The page before, whole, is fine for the frame till the next sync.)
+      const whole = name === 'trips' ? '/p/Vt1/,/p/Vt2/' : '/p/Vf1/';
+      if (shows && ours.join() !== whole && !(slow && !ours.length)) window.__bad.push([name, ours]);
+      requestAnimationFrame(look);
+    };
+    look();
+  }, slow);
+  await nav(FOOD, ms);
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]') && document.querySelector('main .head').textContent.trim() === 'food');
+  await page.waitForTimeout(200);
+  assert.deepEqual(await page.evaluate(() => window.__bad), []);
+  assert.deepEqual(await hrefs(), ['/p/Vf1/']);
+});
+
+test('Saved posts come again after something was saved or taken out, those known showing meanwhile', async () => {
+  await openSaved();
+  await inline(12);
+  // Gone to and come back to with nothing saved: not asked again.
+  await nav(FOOD);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+  const before = asked('/feed/saved/posts/');
+  await nav(ALL);
+  await inline(12);
+  assert.equal(asked('/feed/saved/posts/'), before);
+  // Taken out here, it stays, to put back.
+  await page.hover('#sinsta-surface .sf-tile[href="/p/Va2/"]');
+  await page.click('#sinsta-surface .sf-tile[href="/p/Va2/"] [data-act="save"]');
+  await page.waitForFunction(() => /Removed from saved/.test(document.querySelector('.sf-toast')?.textContent || ''));
+  assert.ok((await hrefs()).includes('/p/Va2/'));
+  accounts['111'].saved[''] = [media('Vnew', 'dan'), ...accounts['111'].saved[''].filter((m) => m.code !== 'Va2')];
+  await page.mouse.move(5, 5);
+  await nav(FOOD);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+  let open;
+  accounts['111'].savedGate = new Promise((r) => { open = r; });
+  await nav(ALL);
+  await inline(12); // (those known, the answer still to come)
+  open();
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-tile').getAttribute('href') === '/p/Vnew/');
+  assert.ok(!(await hrefs()).includes('/p/Va2/'));
+});
+
+test('Pages without posts that say there are more are asked for at a distance, and not without end', async () => {
+  await openSaved(ALL, GRID, (a) => { a.savedBare = true; });
+  await page.waitForTimeout(5000);
+  const n = asked('/feed/saved/posts/');
+  assert.ok(n >= 1 && n <= 4, `${n} requests in 5 s`);
+});
+
+// All 20 of them loaded, and the reader at the end.
+async function toTheEnd() {
+  await inline(12);
+  await page.mouse.move(640, 600);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 800);
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length === 20, null, { timeout: 10000 });
+}
+// Its Save button pressed, and the answer in.
+async function press(code) {
+  const tile = `#sinsta-surface .sf-tile[href="/p/${code}/"]`;
+  const before = saveCalls.length;
+  await page.hover(tile);
+  await page.click(`${tile} [data-act="save"]`);
+  while (saveCalls.length === before) await page.waitForTimeout(20);
+  await page.waitForTimeout(150);
+  await page.mouse.move(5, 5);
+}
+async function takeOut(code) {
+  await press(code);
+  accounts['111'].saved[''] = accounts['111'].saved[''].filter((m) => m.code !== code);
+}
+// `first`: the post to wait for once back.
+async function awayAndBack(first = '/reel/Va1/') {
+  await nav(FOOD);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+  await nav(ALL);
+  await page.waitForSelector(`#sinsta-surface .sf-tile[href="${first}"]`);
+}
+
+test('A long list that loads again after a change keeps what was loaded past its first page, less what was taken out', async () => {
+  await openSaved();
+  await toTheEnd();
+  await takeOut('Va18');
+  const before = asked('/feed/saved/posts/');
+  await awayAndBack();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-tile[href="/p/Va18/"]'), null, { timeout: 5000 });
+  const got = await hrefs();
+  assert.equal(got.length, 19);
+  assert.equal(new Set(got).size, 19);
+  assert.ok(got.includes('/p/Va20/'));
+  assert.equal(asked('/feed/saved/posts/'), before + 1);
+});
+
+test('Loading again that fails keeps the posts known, and the next visit tries again', async () => {
+  await openSaved();
+  await inline(12);
+  await takeOut('Va2');
+  const { saved } = accounts['111'];
+  accounts['111'].saved = { ...saved, '': null };
+  await awayAndBack();
+  await page.waitForTimeout(4500); // (three tries, 1 s and 2 s apart)
+  assert.ok((await hrefs()).length >= 12, 'the posts known stay');
+  accounts['111'].saved = saved;
+  await awayAndBack();
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-tile[href="/p/Va2/"]'), null, { timeout: 5000 });
+  assert.ok((await hrefs()).length >= 12);
+});
+
+test('Saved again from another view, whose copy says it isn\'t, a post stays in the collection it\'s in', async () => {
+  await openSaved(TRIPS, GRID, (a) => {
+    a.saved[171] = Array.from({ length: 20 }, (_, i) => media(`Vt${i + 1}`, `user${i}`));
+    a.feeds.following = [a.saved[171][17], media('Fb', 'carol')];
+  });
+  await toTheEnd();
+  await nav('/?variant=following');
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vt18/"]');
+  await press('Vt18');
+  // Another taken out of it, so it loads again.
+  await nav(TRIPS);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vt1/"]');
+  await press('Vt2');
+  accounts['111'].saved[171] = accounts['111'].saved[171].filter((m) => m.code !== 'Vt2');
+  await nav(FOOD);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+  await nav(TRIPS);
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-tile[href="/p/Vt1/"]') && !document.querySelector('#sinsta-surface .sf-tile[href="/p/Vt2/"]'), null, { timeout: 5000 });
+  const got = await hrefs();
+  assert.equal(got.length, 19);
+  assert.ok(got.includes('/p/Vt18/'));
+});
+
+test('A post taken out while the list loads again stays out, though the answer says it\'s in, and can be put back', async () => {
+  await openSaved();
+  await inline(12);
+  await press('Va2');
+  await press('Va2');
+  await nav(FOOD);
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+  let open;
+  accounts['111'].savedGate = new Promise((r) => { open = r; });
+  await nav(ALL);
+  await inline(12);
+  saveCalls.length = 0;
+  await press('Va3');
+  open();
+  await page.waitForTimeout(1200);
+  const on = () => page.evaluate(() => document.querySelector('.sf-tile[href="/p/Va3/"] [data-act="save"]').hasAttribute('data-on'));
+  assert.equal(await on(), false);
+  await press('Va3');
+  assert.equal(await on(), true);
+  assert.deepEqual(saveCalls.map((c) => c.kind ?? c.doc), ['unsave', 'save']);
+});
+
+test('Loading again after one post moved to the end of the first page loses none of those before it', async () => {
+  await openSaved();
+  await toTheEnd();
+  await press('Va15');
+  await press('Va15');
+  const all = accounts['111'].saved[''];
+  const moved = all.find((m) => m.code === 'Va15');
+  accounts['111'].saved[''] = [...Array.from({ length: 11 }, (_, i) => media(`Vn${i}`, 'dan')), moved, ...all.filter((m) => m !== moved)];
+  await awayAndBack('/p/Vn0/');
+  await page.mouse.move(640, 600);
+  await page.waitForFunction(() => {
+    window.scrollBy(0, 300);
+    window.dispatchEvent(new WheelEvent('wheel'));
+    return /everything saved here/.test(document.querySelector('#sinsta-surface .sr-status').textContent);
+  }, null, { timeout: 15000, polling: 200 });
+  assert.equal((await hrefs()).length, 31);
+});
+
+test('From one collection to another of the same name, or its name there before the address: it shows', async () => {
+  // (Instagram's row kept as it is.)
+  await openSaved(TRIPS);
+  await inline(2);
+  await page.evaluate((p) => {
+    history.pushState({}, '', p);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+  }, '/me/saved/trips/172/');
+  await page.waitForSelector('main #sinsta-surface .sf-tile[href="/p/Vf1/"]', { timeout: 4000 });
+
+  await openSaved(TRIPS);
+  await inline(2);
+  await page.evaluate(async (p) => {
+    document.querySelector('main').outerHTML = (await (await fetch(p)).text()).match(/<main>[\s\S]*<\/main>/)[0];
+    setTimeout(() => {
+      history.pushState({}, '', p);
+      window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+    }, 100);
+  }, FOOD);
+  await page.waitForSelector('main #sinsta-surface .sf-tile[href="/p/Vf1/"]', { timeout: 4000 });
+});
+
+// From the collection `from` to `to` ([address, name, tiles]), Instagram's
+// page coming 700 ms after: frames with one's name over the other's posts.
+async function wrongNames(from, to) {
+  await page.evaluate((whole) => {
+    window.__bad = [];
+    const look = () => {
+      const main = document.querySelector('main');
+      const name = document.querySelector('main .head')?.textContent.trim();
+      const ours = [...document.querySelectorAll('#sinsta-surface .sf-tile')].map((a) => a.getAttribute('href')).join();
+      if (main && getComputedStyle(main).visibility === 'visible' && ours && ours !== whole[name]) window.__bad.push([name, ours]);
+      requestAnimationFrame(look);
+    };
+    look();
+  }, { [from[1]]: from[2], [to[1]]: to[2] });
+  await nav(to[0], 700);
+  await page.waitForFunction((tiles) => [...document.querySelectorAll('main #sinsta-surface .sf-tile')].map((a) => a.getAttribute('href')).join() === tiles, to[2], { timeout: 5000 });
+  return page.evaluate(() => window.__bad);
+}
+
+test('A collection whose name came in after its row, or whose address has the next one\'s name: its name isn\'t shown over the next one\'s posts', async () => {
+  const trips = [TRIPS, 'trips', '/p/Vt1/,/p/Vt2/'];
+  await openSaved(TRIPS);
+  await inline(2);
+  const name = (text) => page.evaluate((t) => { document.querySelector('main .head span').textContent = t; }, text);
+  for (const first of ['', 'Loading']) {
+    await name(first);
+    await page.waitForTimeout(200);
+    await name('trips');
+    await page.waitForTimeout(1200);
+  }
+  assert.deepEqual(await wrongNames(trips, [FOOD, 'food', '/p/Vf1/']), []);
+
+  const at = (id) => `/me/saved/collection/${id}/`;
+  await openSaved(at(171), GRID, (a) => { a.collections = [{ id: '171', name: '旅行' }, { id: '172', name: '食べ物' }]; });
+  await inline(2);
+  assert.deepEqual(await wrongNames([at(171), '旅行', trips[2]], [at(172), '食べ物', '/p/Vf1/']), []);
+});
+
+test('The list coming again while a post is being taken out, or once on another view, leaves the buttons right', async () => {
+  const on = () => page.evaluate(() => document.querySelector('.sf-tile[href="/p/Va3/"] [data-act="save"]').hasAttribute('data-on'));
+  const gate = (name) => {
+    let open;
+    accounts['111'][name] = new Promise((r) => { open = r; });
+    return open;
+  };
+  const again = async () => {
+    await openSaved(ALL, GRID, (a) => { a.feeds.following = [a.saved[''][2], media('Fb', 'carol')]; });
+    await inline(12);
+    await press('Va2');
+    await nav(FOOD);
+    await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+    const open = gate('savedGate');
+    await nav(ALL);
+    await inline(12);
+    saveCalls.length = 0;
+    return open;
+  };
+  let open = await again();
+  const done = gate('saveGate');
+  await press('Va3');
+  open();
+  await page.waitForTimeout(800);
+  done();
+  await page.waitForFunction(() => /Removed from saved/.test(document.querySelector('.sf-toast')?.textContent || ''));
+  assert.equal(await on(), false);
+
+  open = await again();
+  await nav('/?variant=following');
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Va3/"]');
+  open();
+  await page.waitForTimeout(800);
+  assert.equal(await on(), false); // (as that view's copy says)
+  await press('Va3');
+  assert.deepEqual([await on(), saveCalls.at(-1).kind], [true, 'save']);
+});

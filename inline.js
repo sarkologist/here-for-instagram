@@ -1,11 +1,11 @@
-// A profile's grid, and search results', which feed.js draws in Instagram's
+// A profile's grid, search results' and saved posts', which feed.js draws in Instagram's
 // page (inline) in place of Instagram's own: where it goes, and, until it can
 // go in, holding Instagram's page back. feed.js makes this once, giving it the
 // parts of the surface it uses (`surface`).
 const SinstaInline = (surface) => {
   'use strict';
 
-  const { root, feed, isProfile, profileOf, isSearch, isInline, comingProfile, measure, schedule, save } = surface;
+  const { root, feed, isProfile, profileOf, isSearch, isSaved, isInline, comingProfile, measure, schedule, save } = surface;
   const REPLACED = 'data-sinsta-replaced';
 
   const tiles = () => [...document.querySelectorAll('main a[href*="/p/"], main a[href*="/reel/"]')].filter((a) => !root.contains(a));
@@ -20,12 +20,45 @@ const SinstaInline = (surface) => {
     for (let x = a; x && x !== b; x = x.parentElement) n++;
     return n;
   };
-  const kindOf = (view) => (isSearch(view) ? 'search' : 'profile');
+  const kindOf = (view) => (isSearch(view) ? 'search' : isSaved(view) ? 'saved' : 'profile');
+
+  // The row with the name over a page of saved posts, which follows its
+  // link back to your collections. Going from one collection to another, the
+  // one before's stays up a while: the same row with the same name isn't the
+  // new one's, unless the name had only just come in, before the address, or
+  // both may have that name (their addresses have the same) and it's still
+  // there after WAIT_MS.
+  let headed = null; // the last row taken: { view, row, name, slug, renamed, left }, the last two being when
+  function savedHeading(view) {
+    let box = document.querySelector('main a[href$="/saved/"]:not([aria-selected])');
+    while (box && box.tagName !== 'MAIN' && !box.nextElementSibling) box = box.parentElement;
+    const row = box && box.tagName !== 'MAIN' && box.nextElementSibling;
+    if (!row) return null;
+    const now = performance.now();
+    const name = row.textContent.trim();
+    const slug = Sinsta.nav.here().pathname.split('/')[3];
+    const was = headed;
+    const same = was && was.row === row && was.name === name;
+    if (same && was.view === view) {
+      was.left = 0;
+      return row;
+    }
+    if (same) {
+      was.left = was.left || now;
+      const early = was.renamed && was.left - was.renamed < 1000;
+      if (!early && !(was.slug === slug && now - was.left > WAIT_MS - 100)) return null;
+    }
+    const renamed = was && was.view === view && was.name && was.name !== name ? now : 0;
+    headed = { view, row, name, slug, renamed, left: 0 };
+    return row;
+  }
 
   // What the grid comes after in Instagram's page: a profile's tab that's
-  // selected; search results' heading (the query). `tile`: the first of
+  // selected; search results' heading (the query); the row with the name of
+  // what's saved. `tile`: the first of
   // Instagram's tiles, which the heading comes before.
   function anchorOf(view, tile) {
+    if (isSaved(view)) return savedHeading(view);
     if (isSearch(view)) {
       const q = view.slice('search:'.length);
       return [...document.querySelectorAll('main h1, main h2, main span')]
@@ -154,8 +187,10 @@ const SinstaInline = (surface) => {
     document.documentElement.toggleAttribute('data-sinsta-wait', hold);
   }
 
-  // Instagram's profile is up, with nothing still loading, and no grid.
+  // Instagram's profile is up, with nothing still loading, and no grid; or
+  // nothing is saved here, which its page says.
   function settledWithout(view) {
+    if (isSaved(view)) return feed(view).ended && !feed(view).items.length && !tiles().length;
     if (!isProfile(view)) return false;
     const header = document.querySelector('main header');
     return !!header && header.textContent.includes(profileOf(view).user)

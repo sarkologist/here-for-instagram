@@ -761,9 +761,9 @@ const SinstaPlayer = (surface) => {
     nav.at('player', link(it), { view: surface.cur, pk: it.pk, back: backOnClose }, replaceEntry ? 'replace' : undefined);
     setTitle('player', postTitle(it));
     replaceEntry = false;
-    // Opening a post counts as seeing it.
+    // Opening a post counts as seeing it, where that counts.
     const h = home();
-    if (h && surface.cur !== 'reels') {
+    if (h && Sinsta.views.tracksSeen(surface.cur)) {
       h.setSeen(it.code, true);
       syncSeen(nodeOf(it.pk), it);
     }
