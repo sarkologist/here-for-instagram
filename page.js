@@ -29,13 +29,15 @@ Object.assign(Sinsta, (() => {
   // to here(), the page stays on the base.
   const nav = (() => {
     const SESSION = Math.random().toString(36).slice(2);
-    const owners = {}; // 'player', 'story': { restore(data), leave() }
+    const owners = {}; // 'player', 'story': { restore(data), leave(), close() }
     const bases = new Map(); // base id -> Instagram's state on the base entry
     let bids = 0;
-    let entry = null; // { s, href, routed }: the current entry, while it's ours
+    let entry = null; // { s, href, routed }: the current entry, while it's ours (`routed`: see route)
     let known = location.href; // where Instagram's router last was
     let relaying = false;
     let writing = false; // one of ours is being written (see moved)
+    let going = null; // { from }: closed, and on the way back to what is under it, from that address (see back)
+    let closes = 0; // Escapes pressed on that way
     const page = () => window.wrappedJSObject || window;
     const clone = (o) => (typeof cloneInto === 'function' ? cloneInto(o, window) : o);
 
@@ -72,6 +74,7 @@ Object.assign(Sinsta, (() => {
       try {
         const href = new URL(url, location.href).href;
         const cur = entry;
+        arrived(); // (it is open: Escapes are for it)
         if (cur && cur.s.owner === owner) {
           const same = how !== 'push' && (cur.href === href || cur.routed);
           write({ ...cur.s, depth: cur.s.depth + (same ? 0 : 1), data }, url, !same);
@@ -86,6 +89,27 @@ Object.assign(Sinsta, (() => {
       }
     }
 
+    // Back, as something closed, to where it was opened from. That may be one
+    // of ours, which shows again, but only once the browser is there: an
+    // Escape pressed before that closes it too, as one just after would.
+    const BACK_MS = 1000; // at most: with nothing to go back to, no popstate says so
+    function back(steps = 1) {
+      const way = { from: location.href };
+      going = way;
+      setTimeout(() => { if (going === way) arrived(); }, BACK_MS);
+      page().history.go(-steps);
+    }
+    window.addEventListener('keydown', (e) => {
+      if (!going || e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closes++;
+    }, true);
+    function arrived() {
+      going = null;
+      closes = 0;
+    }
+
     // `owner` has closed. `step`: closed by the person, which is a step of
     // its own, back on the base's address, so Back from there reopens what
     // it closed on. Otherwise it closed for a page Instagram goes on to,
@@ -93,6 +117,8 @@ Object.assign(Sinsta, (() => {
     function done(owner, step) {
       const cur = entry;
       if (!cur || cur.s.owner !== owner) return;
+      // Closed before it was showing again: its entry is made its own again.
+      if (cur.routed && location.href === cur.href) write(cur.s, cur.routed, false);
       const st = step && bases.has(cur.s.bid) ? bases.get(cur.s.bid) : null;
       // Opened over the other's entry (see cover): back to that entry,
       // which shows it again as Back would (and Forward reopens this). Till
@@ -100,7 +126,7 @@ Object.assign(Sinsta, (() => {
       // address), so nothing takes the address for a page of Instagram's.
       const under = ours(st);
       if (under) {
-        page().history.go(-cur.s.depth);
+        back(cur.s.depth);
         return;
       }
       entry = null;
@@ -115,11 +141,12 @@ Object.assign(Sinsta, (() => {
 
     // Instagram is on another page (Back from it landed on one of ours): it
     // goes back to the base as from that page, and what was showing opens on
-    // it again.
+    // it again (at its own address, `routed`, till then the base's).
     function route(s) {
       const h = page().history;
+      const own = location.href;
       writes(() => h.replaceState(bases.has(s.bid) ? bases.get(s.bid) : null, '', s.base));
-      entry = { s, href: location.href, routed: true };
+      entry = { s, href: location.href, routed: own };
       let init;
       try {
         init = clone({});
@@ -142,13 +169,20 @@ Object.assign(Sinsta, (() => {
       const was = entry;
       if (s) {
         e.stopImmediatePropagation();
+        const left = closes;
+        arrived();
         if (was && was.s.owner !== s.owner) owners[was.s.owner].leave();
         entry = { s, href: location.href };
         if (!was && known !== s.base) route(s);
         // (Not if Instagram, told by route, went on elsewhere at once.)
-        if (entry && entry.s === s) owners[s.owner].restore(s.data);
+        if (!entry || entry.s !== s) return;
+        owners[s.owner].restore(s.data);
+        if (!left) return;
+        owners[s.owner].close();
+        if (going) closes = left - 1; // (for what comes back next)
         return;
       }
+      arrived();
       entry = null;
       // Back (or, after closing, Forward) to the base: Instagram is there already.
       const home = was && location.href === was.s.base;
@@ -160,6 +194,7 @@ Object.assign(Sinsta, (() => {
     // Instagram going on to another page while one of ours was current.
     function moved() {
       if (writing) return;
+      if (going && location.href !== going.from) arrived(); // (Instagram went on instead)
       if (entry && location.href !== entry.href) {
         const owner = entry.s.owner;
         entry = null;
@@ -187,7 +222,11 @@ Object.assign(Sinsta, (() => {
     return {
       at,
       done,
+      back,
       here,
+      get going() {
+        return !!going;
+      },
       own: (owner, handlers) => { owners[owner] = handlers; },
       // The current entry's data, if it's `owner`'s.
       data: (owner) => (entry && entry.s.owner === owner ? entry.s.data : null),

@@ -2995,6 +2995,151 @@ test('A post linked from another page: closing the player, or Back, goes back th
   assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
 });
 
+// Escape `n` times at once: the later ones before the browser has gone
+// anywhere for the first.
+const escapes = (n) => page.evaluate((times) => {
+  for (let i = 0; i < times; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+}, n);
+const POST_PAGE = '<main><div class="ig-post"></div></main>';
+
+test('A post linked from a post: Escape shows the first again, and each further one counts, also before it is back', async () => {
+  media('Ccarol1', 'carol');
+  await openProfile();
+  await slowRouter({ '/p/Ccarol1/': POST_PAGE });
+  await page.waitForSelector('main #sinsta-surface .sf-tile');
+  const first = await page.getAttribute('.sf-tile', 'href');
+  const onFirst = () => page.waitForFunction((p) => document.querySelector('#sinsta-reel-player') && location.pathname === p, first);
+  const shut = async (what) => {
+    await page.waitForTimeout(1000); // (Instagram's page takes 300 ms)
+    assert.deepEqual([await where(), await igPage(), await page.evaluate(() => !!document.querySelector('#sinsta-reel-player'))], ['/alice/', '/alice/', false], what);
+    // Back reopens the post closed on, as after any closing.
+    await page.evaluate(() => history.back());
+    await onFirst();
+  };
+  const follow = async () => {
+    await page.evaluate(() => window.__igVisit('/p/Ccarol1/'));
+    await playing('carol');
+    await page.waitForFunction(() => document.querySelector('main').dataset.page === '/p/Ccarol1/');
+  };
+  await page.click('.sf-tile');
+  await onFirst();
+
+  await follow();
+  await escapes(1);
+  await onFirst();
+  await page.waitForTimeout(600);
+  assert.equal(await where(), first);
+
+  await follow();
+  await escapes(2);
+  await shut('both at once');
+
+  await follow();
+  await escapes(5);
+  await shut('more than there are posts');
+
+  // The second once the browser is back, but Instagram's page isn't.
+  await follow();
+  const between = await page.evaluate(() => new Promise((done) => {
+    const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    addEventListener('popstate', () => setTimeout(() => {
+      done(!!document.querySelector('#sinsta-reel-player'));
+      escape();
+    }, 50), { once: true });
+    escape();
+  }));
+  assert.equal(between, false, 'the first is not back yet');
+  await shut('between the two');
+
+  // Instagram's router writing its own state as it hears of the way back.
+  await page.evaluate(() => addEventListener('popstate', () => history.replaceState({ key: 1 }, '', location.href)));
+  await follow();
+  await escapes(2);
+  await shut('with the router writing its state');
+});
+
+test('A post linked from a post opened afresh: Escape twice at once goes to the first one\'s author', async () => {
+  await openPost('/p/Calice1/', GRID);
+  await playing('alice');
+  await slowRouter({ '/p/Ccarol1/': POST_PAGE });
+  await page.evaluate(() => window.__igVisit('/p/Ccarol1/'));
+  await playing('carol');
+  await escapes(2);
+  await page.waitForFunction(() => location.pathname === '/alice/');
+  await page.waitForTimeout(600);
+  assert.equal(await where(), '/alice/');
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-reel-player')), false);
+  await page.evaluate(() => history.back());
+  await playing('alice');
+  assert.equal(await where(), '/p/Calice1/');
+});
+
+// Whether an Escape gets to the page.
+const escapeHeard = () => page.evaluate(() => {
+  let heard = false;
+  document.body.addEventListener('keydown', () => { heard = true; }, { once: true });
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  return heard;
+});
+
+test('Escape closes a post again after one that had nowhere to go back to', async () => {
+  await openPost('/reel/Calice2/');
+  await playing('alice');
+  // Instagram spells the address another way, in place: it looks like a link followed.
+  await page.evaluate(() => history.replaceState({}, '', '/alice/reel/Calice2/'));
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => history.length), 1);
+  await page.keyboard.press('Escape');
+  await closed();
+  // With nothing on its way back, Escape is soon the page's again.
+  await page.waitForTimeout(1200);
+  assert.equal(await escapeHeard(), true);
+  await page.click('#sinsta-surface .sf-post .sf-track');
+  await playing('alice');
+  await page.keyboard.press('Escape');
+  await closed();
+});
+
+test('Escape in a search box is the box\'s, with a post still to come back', async () => {
+  media('Ccarol1', 'carol');
+  await openProfile();
+  await slowRouter({ '/p/Ccarol1/': POST_PAGE }, 1500);
+  await page.waitForSelector('main #sinsta-surface .sf-tile');
+  await page.click('.sf-tile');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.evaluate(() => window.__igVisit('/p/Ccarol1/'));
+  await playing('carol');
+  await page.waitForFunction(() => document.querySelector('main').dataset.page === '/p/Ccarol1/');
+  const heard = await page.evaluate(() => new Promise((done) => {
+    const box = document.body.appendChild(document.createElement('input'));
+    let n = 0;
+    box.addEventListener('keydown', () => n++);
+    addEventListener('popstate', () => setTimeout(() => {
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      done([n, !!document.querySelector('#sinsta-reel-player')]);
+    }, 50), { once: true });
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  }));
+  assert.deepEqual(heard, [1, false]);
+  await page.waitForSelector('#sinsta-reel-player'); // (as without it)
+});
+
+test('Escape is the page\'s again when a post to come back hasn\'t for long', async () => {
+  media('Ccarol1', 'carol');
+  await openProfile();
+  await slowRouter({ '/p/Ccarol1/': POST_PAGE }, 4500);
+  await page.waitForSelector('main #sinsta-surface .sf-tile');
+  await page.click('.sf-tile');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.evaluate(() => window.__igVisit('/p/Ccarol1/'));
+  await playing('carol');
+  await page.waitForFunction(() => document.querySelector('main').dataset.page === '/p/Ccarol1/');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(3300);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-reel-player')), false);
+  assert.equal(await escapeHeard(), true);
+});
+
 test('"Open post" in the player goes to Instagram\'s own page for it', async () => {
   await openPost('/p/Calice1/');
   await playing('alice');
