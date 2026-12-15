@@ -139,7 +139,8 @@ export const suggested = (m) => ({ explore_story: { media: m } });
 // { ad: media }; null fails) and search results (`search[query]`: media;
 // missing fails), and saved posts (`saved['']`: media; `saved[id]`: a
 // collection's; missing fails; `savedBare`: every page has no posts, but says
-// there are more; `savedNative`: what Instagram's page for All posts shows
+// there are more; `saveFails`: saving, unsaving and changing collections do;
+// `savedNative`: what Instagram's page for All posts shows
 // instead of its grid, see NO_GRID). `searchCalls`: the variables of each search query.
 export const accounts = {};
 // As freshContext's storage: each account's favourites list, already started
@@ -549,6 +550,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
       if (kind) {
         saveCalls.push({ kind, input: vars.input });
         if (acc.saveGate) await acc.saveGate; // (a promise: the answer waits for it)
+        if (acc.saveFails) return json({ data: { [`xdt_${kind}`]: null }, errors: [{ message: 'failed' }] });
         return json({ data: { [`xdt_${kind}`]: kind === 'new' ? { collection_id: 'c-new' } : { status: 'ok' } } });
       }
       if (vars.first === 20 && acc.collections) {

@@ -67,7 +67,7 @@
   };
 
   // Which view is on, and what each is of (views.js).
-  const { isProfile, profileOf, isSearch, isSaved, collectionOf, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
+  const { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
   const viewOf = () => Sinsta.views.at(exploreMode === 'search');
 
   // Instagram's menu has Search lead to /explore/: its search box over its
@@ -284,7 +284,7 @@
   }
 
   function visible(view, it) {
-    return belongs(view, it) && !(hidingSeen(view) && seenBefore(view, it));
+    return belongs(view, it) && !(hidingSeen(view) && seenBefore(view, it)) && (!isSaved(view) || savedIn(view, it));
   }
 
   // Posts in a row at the end of what's loaded that were skipped while
@@ -845,8 +845,8 @@
 
   // ---- Saving (saving.js) --------------------------------------------------
 
-  const { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey } = SinstaSaving({
-    button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK,
+  const { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey, asPressed } = SinstaSaving({
+    button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK, redraw: () => isSaved(cur) && active && (render(), schedule()),
     savesChanged: (...change) => savesChanged(...change),
     playerOpen: () => postPlayer.open,
     closePlayer: () => closePlayer(),
@@ -1075,7 +1075,7 @@
     if (timed && !isSaved(view)) f.newer = new Set(news.filter((it) => (it.takenAt || 0) > latest).map((it) => it.pk));
     if (timed && view !== cur) f.scroll = 0; // (its order changed while away)
     if (f.stored) {
-      page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? Sinsta.stored.renew(old.get(it.pk), it) : it)) };
+      page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? Sinsta.stored.renew(old.get(it.pk), asPressed(old.get(it.pk), it)) : it)) };
       if (f.resume) page = savedAgain(view, f, page);
       if (isSaved(view) && view === cur) page.items.forEach(syncEverywhere); // (their buttons)
       if (!RANKED.has(view)) Object.assign(f, { items: [], known: new Set() });
@@ -1106,8 +1106,8 @@
 
   // Saved views load again when next gone to after a change: the post `it`
   // put in (`on`) or taken out of the collection `id`, or ('') of what's
-  // saved. What they had shows meanwhile, and the one on screen keeps its
-  // posts: one just taken out can go back. Each logs the changes.
+  // saved. What they had shows meanwhile, less what was taken out (see
+  // visible), which goes back in its place if put back. Each logs the changes.
   function savesChanged(it, on, id = '') {
     for (const [view, f] of Object.entries(feeds)) {
       if (!isSaved(view)) continue;
@@ -1332,7 +1332,7 @@
     }
     if (it && (e.key === 's' || e.key === 'S')) {
       take();
-      toggleSave(it, hovered.querySelector('[data-act="save"]'));
+      if (!e.repeat) toggleSave(it, hovered.querySelector('[data-act="save"]')); // (held down, it would go through the posts moving up)
       return;
     }
     // Inline, the keys scroll the page, as usual; in the settings, they press.
