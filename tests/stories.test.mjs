@@ -558,6 +558,12 @@ test('A story opening over a post takes its place, and the page stays locked unt
   await page.evaluate(() => history.forward());
   await viewing('carol');
   assert.deepEqual(await covers(), { player: false, viewer: true, locked: true, path: '/stories/carol/2001/' });
+  // Escape twice at once closes both, the post before it is showing again.
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(1000);
+  assert.deepEqual(await covers(), { player: false, viewer: false, locked: false, path: '/' });
 });
 
 test('A link to stories there are none of is left to Instagram', async () => {

@@ -1543,11 +1543,11 @@
     const path = nav.here().pathname;
     const wasOn = lastPath !== null && /^\/reels(\/|$)/.test(lastPath);
     const linked = path !== lastPath && !wasOn && path.match(/^\/reels\/([\w-]+)\/?$/);
-    // Arriving at a post's own page means a link to it (unless it's the
-    // player's own entry, as on Back). Followed from another page here, not
-    // come back to with Back or Forward, closing the player goes back there.
+    // Arriving at a post's own page means a link to it (unless it's the player's
+    // own entry, as on Back, or closed already). Followed from another page here,
+    // not come back to with Back or Forward, closing the player goes back there.
     if (path !== lastPath) {
-      linkedPost = isPost(view) && !nav.data('player') ? { view, back: lastPath !== null && !popped } : null;
+      linkedPost = isPost(view) && !nav.data('player') && !nav.going ? { view, back: lastPath !== null && !popped } : null;
     }
     popped = false;
     lastPath = path;

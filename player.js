@@ -64,6 +64,8 @@ const SinstaPlayer = (surface) => {
   let replaceEntry = false; // the player's first entry takes over Instagram's (openLinkedPost)
   let backOnClose = false; // closing goes Back, to the page the post was linked from
   let pendingPlayer = null; // an entry of the player's to show (restorePlayer)
+  let pendingSince = 0;
+  const PENDING_MS = 3000; // an Escape this soon is for the post on its way; later, its view may never come
   let pi = 0; // index into list()
   let si = 0; // slide of the post on screen
   let video = null;
@@ -758,7 +760,7 @@ const SinstaPlayer = (surface) => {
     thread = null;
     if (!panel.hidden) loadComments();
     syncPlayerArrows();
-    nav.at('player', link(it), { view: surface.cur, pk: it.pk, back: backOnClose }, replaceEntry ? 'replace' : undefined);
+    nav.at('player', link(it), { view: surface.cur, pk: it.pk, by: it.username, back: backOnClose }, replaceEntry ? 'replace' : undefined);
     setTitle('player', postTitle(it));
     replaceEntry = false;
     // Opening a post counts as seeing it, where that counts.
@@ -931,7 +933,7 @@ const SinstaPlayer = (surface) => {
       n.focus({ preventScroll: true });
     }
     // (Posts on screen are judged afresh once nothing covers them: below.)
-    if (back) history.back();
+    if (back) nav.back();
     else if (author) go(`/${author}/`);
   }
 
@@ -964,7 +966,10 @@ const SinstaPlayer = (surface) => {
   function restorePlayer(d, later = true) {
     if (surface.cur !== d.view || !surface.active) {
       pendingPlayer = d;
-      if (later) schedule();
+      if (later) {
+        pendingSince = performance.now();
+        schedule();
+      }
       return;
     }
     pendingPlayer = null;
@@ -975,6 +980,16 @@ const SinstaPlayer = (surface) => {
       pi = n;
       show(null, 0, true);
     }
+  }
+  // Closed (Escape) before it was back, its view still on its way: it
+  // doesn't open, and the page goes where closing it would have.
+  function closePending() {
+    const { view, by, back } = pendingPlayer;
+    const author = !back && isPost(view) && by;
+    pendingPlayer = null;
+    nav.done('player', !back && !author);
+    if (back) nav.back();
+    else if (author) go(`/${author}/`);
   }
   // (Not the ones go() sends, which follow links.)
   window.addEventListener('popstate', (e) => {
@@ -987,12 +1002,22 @@ const SinstaPlayer = (surface) => {
       pendingPlayer = null;
       closePlayer();
     },
+    close() {
+      if (playerOpen) closePlayer(true);
+      else if (pendingPlayer) closePending();
+    },
   });
 
   // Registered once, at document start, so it runs before Instagram's own
   // key handlers, which could otherwise swallow the keys.
   window.addEventListener('keydown', (e) => {
     if (playerOpen && !onSaveKey(e)) onPlayerKey(e);
+    else if (!playerOpen && pendingPlayer && e.key === 'Escape' && performance.now() - pendingSince < PENDING_MS
+      && !e.target.closest?.('input, textarea, [contenteditable]')) {
+      e.preventDefault();
+      e.stopPropagation();
+      closePending();
+    }
   }, true);
 
   function onPlayerKey(e) {
