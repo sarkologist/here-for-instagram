@@ -111,7 +111,7 @@ const SinstaPlayer = (surface) => {
   const actions = el('div', { className: 'sr-actions' }, likeBtn, commentBtn, sendBtn, saveBtn, linkBtn, tagsBtn);
 
   // Beside the post: its author, its caption in full, then the comments.
-  const cList = el('div', { className: 'sr-clist' });
+  let cList = el('div', { className: 'sr-clist' }); // the post's own (see loadComments)
   const cClose = button('sr-btn', 'Hide (C)', CLOSE);
   const cPic = el('img', { className: 'sr-avatar', alt: '' });
   const cUser = el('a', { className: 'sr-cuser' });
@@ -260,8 +260,14 @@ const SinstaPlayer = (surface) => {
     if (!panel.hidden) loadComments();
   }
 
-  // Comments of the post on screen: { pk, next, loading, done }.
+  // Comments of the post on screen: { pk, token, list, top, caption, next,
+  // loading, failed, none, done }, `list` being what shows them, scrolled to `top`.
   let thread = null;
+  // Those of the posts visited since the player opened, by pk, the latest
+  // last: coming back to one shows it as it was left, with nothing asked for
+  // again. Closing drops them, so opening a post afresh has its new comments.
+  const threads = new Map();
+  const KEPT = 30; // posts, at most
   let replyTo = null; // { pk, username, box } of the comment being replied to
 
   function captionBlock(it) {
@@ -269,64 +275,93 @@ const SinstaPlayer = (surface) => {
     return el('div', { className: 'sr-cap' }, ...richText(it.caption));
   }
 
+  function newThread(pk) {
+    const t = { pk, token: null, list: el('div', { className: 'sr-clist' }), top: 0, caption: null, next: null, loading: false, failed: false, none: false, done: false };
+    t.list.addEventListener('scroll', () => {
+      if (t !== thread) return;
+      t.top = t.list.scrollTop;
+      fillComments();
+    }, { passive: true });
+    return t;
+  }
+
   function loadComments() {
     const it = list()[pi];
     if (!it || (thread && thread.pk === it.pk)) return;
-    thread = { pk: it.pk, token: it.token, next: null, loading: false, done: false };
+    const t = threads.get(it.pk) || newThread(it.pk);
+    threads.delete(it.pk);
+    threads.set(it.pk, t);
+    if (threads.size > KEPT) threads.delete(threads.keys().next().value);
+    thread = t;
     setReply(null);
     cError.hidden = true;
-    const cap = captionBlock(it);
-    cList.replaceChildren(...(cap ? [cap] : []));
-    cList.scrollTop = 0;
+    // (These, and whether it has comments, may have come since, with the
+    // rest of a partial post.)
+    t.token = it.token;
+    if (t.caption !== it.caption) {
+      t.caption = it.caption;
+      const old = t.list.querySelector('.sr-cap');
+      if (old) old.remove();
+      const cap = captionBlock(it);
+      if (cap) t.list.prepend(cap);
+    }
+    cList.replaceWith(t.list);
+    cList = t.list;
+    cList.scrollTop = t.top; // (lost while it was off the page)
     cOff.hidden = !it.commentsOff;
     cForm.hidden = it.commentsOff;
-    if (it.commentsOff && !it.comments) return;
-    moreComments();
+    t.none = it.commentsOff && !it.comments;
+    if (t.next || t.failed || t.none) fillComments();
+    else moreComments(t); // the first page, whatever room the caption leaves (unless it is in)
   }
 
-  async function moreComments() {
-    const t = thread;
-    if (!t || t.loading || t.done) return;
+  // The next page of `t`'s comments. It goes in even if the person has moved
+  // on meanwhile, to be there when they come back.
+  async function moreComments(t) {
+    if (t.loading || t.done) return;
     t.loading = true;
+    t.failed = false;
     const spinner = el('div', { className: 'sr-cstatus' }, el('span', { className: 'sr-spinner' }));
-    cList.append(spinner);
+    t.list.append(spinner);
     const page = await comments(t.pk, t.next);
     spinner.remove();
-    if (t !== thread) return;
     t.loading = false;
     if (!page) {
+      t.failed = true;
       const retry = el('button', { type: 'button', className: 'sr-clink' }, 'Couldn\'t load comments. Try again');
       retry.addEventListener('click', () => {
         retry.parentElement.remove();
-        moreComments();
+        moreComments(t);
       });
-      cList.append(el('div', { className: 'sr-cstatus' }, retry));
+      t.list.append(el('div', { className: 'sr-cstatus' }, retry));
       return;
     }
-    const seen = new Set([...cList.querySelectorAll('.sr-c')].map((n) => n.dataset.pk));
-    cList.append(...page.comments.filter((c) => !seen.has(c.pk)).map((c) => commentNode(c, null)));
+    const seen = new Set([...t.list.querySelectorAll('.sr-c')].map((n) => n.dataset.pk));
+    t.list.append(...page.comments.filter((c) => !seen.has(c.pk)).map((c) => commentNode(c, null, t)));
     t.next = page.next;
     t.done = !page.next || !page.comments.length;
-    if (t.done && !cList.querySelector('.sr-c')) {
-      cList.append(el('div', { className: 'sr-cstatus' }, 'No comments yet.'));
+    if (t.done && !t.list.querySelector('.sr-c')) {
+      t.list.append(el('div', { className: 'sr-cstatus' }, 'No comments yet.'));
     }
-    fillComments();
+    if (t === thread) fillComments();
   }
 
+  // Asks for more once the end of what is loaded is near (after a failure,
+  // only Try again does; not where they are off and there are none).
   function fillComments() {
-    if (cList.scrollHeight - cList.scrollTop - cList.clientHeight < cList.clientHeight) moreComments();
+    if (thread.failed || thread.none) return;
+    if (cList.scrollHeight - cList.scrollTop - cList.clientHeight < cList.clientHeight) moreComments(thread);
   }
-  cList.addEventListener('scroll', fillComments, { passive: true });
 
-  // `parent`: the top-level comment a reply belongs to.
-  function commentNode(c, parent) {
+  // `parent`: the top-level comment a reply belongs to; `t`: its thread.
+  function commentNode(c, parent, t) {
     const like = button('sr-clike', '', HEART);
     const meta = el('div', { className: 'sr-cmeta' }, el('span', {}, ago(c.at)));
     if (c.pinned) meta.prepend(el('span', { className: 'sr-cpin' }, 'Pinned'));
     const likes = el('span');
     meta.append(likes);
     // As on Instagram: the author's picture with a heart, on a comment they liked.
-    const author = thread && list().find((i) => i.pk === thread.pk);
+    const author = list().find((i) => i.pk === t.pk);
     if (c.byAuthor && author) {
       meta.append(el('span', { className: 'sr-cby', title: `Liked by ${author.username}` },
         el('img', { src: author.pic || '', alt: '' }), icon(HEART)));
@@ -379,7 +414,7 @@ const SinstaPlayer = (surface) => {
       moreBtn.addEventListener('click', async () => {
         if (moreBtn.disabled) return;
         moreBtn.disabled = true;
-        const page = await replies(thread.pk, c.pk, next);
+        const page = await replies(t.pk, c.pk, next);
         moreBtn.disabled = false;
         if (!page) {
           moreBtn.textContent = 'Couldn\'t load replies. Try again';
@@ -387,7 +422,7 @@ const SinstaPlayer = (surface) => {
         }
         const have = new Set([...box.children].map((n) => n.dataset.pk));
         const fresh = page.comments.filter((r) => !have.has(r.pk));
-        box.append(...fresh.map((r) => commentNode(r, top)));
+        box.append(...fresh.map((r) => commentNode(r, top, t)));
         count += fresh.length;
         next = page.next;
         if (!next || !fresh.length) moreBtn.remove();
@@ -451,19 +486,19 @@ const SinstaPlayer = (surface) => {
       syncEverywhere(it); // (counted beside the post in the list)
     }
     syncActions();
-    if (t !== thread) return;
-    const empty = cList.querySelector('.sr-cstatus');
+    const empty = t.list.querySelector('.sr-cstatus');
     if (empty && !empty.querySelector('*')) empty.remove();
     if (r) {
-      const node = commentNode(c, r);
+      const node = commentNode(c, r, t);
       r.box.append(node);
       node.scrollIntoView({ block: 'nearest' });
     } else {
-      const node = commentNode(c, null);
-      const cap = cList.querySelector('.sr-cap');
+      const node = commentNode(c, null, t);
+      const cap = t.list.querySelector('.sr-cap');
       if (cap) cap.after(node);
-      else cList.prepend(node);
-      cList.scrollTop = 0;
+      else t.list.prepend(node);
+      t.top = 0;
+      t.list.scrollTop = 0;
     }
   }
 
@@ -916,6 +951,7 @@ const SinstaPlayer = (surface) => {
     seek.attach(null);
     preload = null;
     thread = null;
+    threads.clear();
     setReply(null);
     player.remove();
     uncover('player');
