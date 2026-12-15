@@ -3019,6 +3019,31 @@ test('A post opened from the chat box over the page: closing the player, or Back
   await page.waitForFunction(() => location.pathname === '/direct/inbox/');
 });
 
+test('A post opened from the chat box: a link in the player goes where it leads, and stays there', async () => {
+  await open('following', GRID);
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  await openFromChat('/p/Ccarol1/');
+  await playing('carol');
+  await page.click('#sinsta-reel-player .sr-cuser');
+  await closed();
+  await page.waitForTimeout(500);
+  assert.equal(await where(), '/carol/');
+  assert.deepEqual(await page.evaluate(() => [!!document.querySelector('#sinsta-reel-player'), !!document.querySelector('.ig-chat-post')]), [false, false]);
+});
+
+test('A post opened from the chat box over another post: closing it shows that one again', async () => {
+  await open('following', GRID);
+  await page.click('.sf-tile[href="/p/Calice1/"]');
+  await playing('alice');
+  await openFromChat('/p/Ccarol1/');
+  await playing('carol');
+  await page.keyboard.press('Escape');
+  await playing('alice');
+  await page.waitForTimeout(500);
+  assert.equal(await where(), '/p/Calice1/');
+  assert.equal(await page.evaluate(() => !!document.querySelector('#sinsta-reel-player')), true);
+});
+
 // Escape `n` times at once: the later ones before the browser has gone
 // anywhere for the first.
 const escapes = (n) => page.evaluate((times) => {
