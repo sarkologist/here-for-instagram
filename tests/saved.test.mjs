@@ -1095,3 +1095,88 @@ test('A collection picked while an Undo that fails is at work: nothing more is s
   assert.deepEqual(kinds(), ['save', 'save']); // (tried twice, as any save)
   assert.equal(await page.locator('.sf-toast').count(), 1);
 });
+
+// ---- The list of collections ------------------------------------------------
+
+const listOn = async (code) => {
+  await page.mouse.move(5, 5);
+  await page.waitForSelector('.sf-saveto', { state: 'detached' });
+  await page.hover(`#sinsta-surface .sf-tile[href="/p/${code}/"]`);
+  await page.hover(`#sinsta-surface .sf-tile[href="/p/${code}/"] [data-act="save"]`);
+  await page.waitForSelector('.sf-saveto-row');
+};
+const rows = () => page.evaluate(() => [...document.querySelectorAll('.sf-saveto-row')].map((r) => (r.hasAttribute('data-on') ? '+' : '') + r.querySelector('.sf-saveto-name').textContent));
+const many = (n) => Array.from({ length: n }, (_, i) => ({ id: `${i + 1}`, name: `c${i + 1}` }));
+
+test('The collections a post is in come first in the list, which keeps its order while open', async () => {
+  await openSaved(ALL, GRID, (a) => {
+    a.collections = many(6);
+    a.saved[''][2].saved_collection_ids = ['5', '3'];
+  });
+  await inline(12);
+  await listOn('Va3');
+  assert.deepEqual(await rows(), ['+c3', '+c5', 'c1', 'c2', 'c4', 'c6']);
+  await page.locator('.sf-saveto-row').nth(4).click();
+  await note('Saved to "c4".');
+  await page.locator('.sf-saveto-row').nth(0).click();
+  await note('Removed from "c3".');
+  assert.deepEqual(await rows(), ['c3', '+c5', 'c1', 'c2', '+c4', 'c6']);
+  // The next time it opens, sorted again; another post by its own.
+  await listOn('Va3');
+  assert.deepEqual(await rows(), ['+c4', '+c5', 'c1', 'c2', 'c3', 'c6']);
+  await listOn('Va5');
+  assert.deepEqual(await rows(), ['c1', 'c2', 'c3', 'c4', 'c5', 'c6']);
+});
+
+test('A collection past the first 20 comes first too, if the post is in it; the rest load on scrolling, after', async () => {
+  await openSaved(ALL, GRID, (a) => {
+    a.collections = many(70);
+    a.saved[''][2].saved_collection_ids = ['2', '33'];
+  });
+  await inline(12);
+  await listOn('Va5');
+  assert.equal((await rows()).length, 20);
+  assert.deepEqual(accounts['111'].collectionCalls, [0], 'no more than needed');
+  await listOn('Va3');
+  let got = await rows();
+  assert.deepEqual(got.slice(0, 4), ['+c2', '+c33', 'c1', 'c3']);
+  assert.equal(got.length, 40);
+  assert.deepEqual(accounts['111'].collectionCalls, [0, 20]);
+  const at = await page.evaluate(() => {
+    const l = document.querySelector('.sf-saveto-list');
+    l.scrollTop = l.scrollHeight;
+    return l.scrollTop;
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.sf-saveto-row').length === 60);
+  assert.deepEqual((await rows()).slice(0, 40), got);
+  assert.equal(await page.evaluate(() => document.querySelector('.sf-saveto-list').scrollTop), at, 'the list stays where it was');
+  got = await rows();
+  assert.equal(new Set(got).size, 60);
+});
+
+test('Looking for a collection that isn\'t listed stops after a few pages, or one that fails, for good', async () => {
+  await openSaved(ALL, GRID, (a) => {
+    a.collections = many(200);
+    for (const i of [2, 4]) a.saved[''][i].saved_collection_ids = ['gone'];
+  });
+  await inline(12);
+  for (const code of ['Va3', 'Va5', 'Va3']) await listOn(code);
+  assert.deepEqual(accounts['111'].collectionCalls, [0, 20, 40, 60, 80]);
+  await openSaved(ALL, GRID, (a) => {
+    a.collections = many(200);
+    a.collectionsFail = true;
+    for (const i of [2, 4]) a.saved[''][i].saved_collection_ids = ['50'];
+  });
+  accounts['111'].collectionCalls = [];
+  await inline(12);
+  for (const code of ['Va3', 'Va5', 'Va3']) await listOn(code);
+  assert.equal((await rows()).length, 20);
+  assert.deepEqual(accounts['111'].collectionCalls, [0, 20]);
+  // Scrolling to the end still asks.
+  accounts['111'].collectionsFail = false;
+  await page.evaluate(() => {
+    const l = document.querySelector('.sf-saveto-list');
+    l.scrollTop = l.scrollHeight;
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.sf-saveto-row').length === 40);
+});
