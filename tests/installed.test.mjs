@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, media, suggested, page, freshContext, logIn } from './stand-in.mjs';
+import { ORIGIN, accounts, media, suggested, page, freshContext, logIn, openFromChat } from './stand-in.mjs';
 
 const PHOTO = '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><rect width="1080" height="1350" fill="#f4efe6"/></svg>';
 
@@ -78,3 +78,22 @@ for (const [view, path] of [['Following', '/?variant=following'], ['Algo', '/?va
     }
   });
 }
+
+// (Instagram's own step back is stopped in its world, from the extension's.)
+test('Installed: closing a post opened from the chat box over the page goes back to that page, not to the one before', async () => {
+  await freshContext({}, { asInstalled: true });
+  await logIn('111');
+  accounts['111'].feeds.following = posts('Cm', 'alice', true);
+  await page.goto(`${ORIGIN}/direct/inbox/`);
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  await openFromChat('/p/Cm0/');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => location.pathname !== '/p/Cm0/');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => location.pathname + location.search), '/?variant=following');
+  assert.equal(await page.evaluate(() => !!document.querySelector('.ig-chat-post')), false);
+  await page.evaluate(() => window.history.back());
+  await page.waitForFunction(() => location.pathname === '/direct/inbox/');
+});
