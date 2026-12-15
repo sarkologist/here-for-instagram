@@ -156,8 +156,13 @@ const SinstaSaving = (surface) => {
       closeSaveTo();
       openNewCollection(it);
     });
+    // The collections it's in come first, then the rest, each in Instagram's
+    // order. A row keeps its place while the list is open, ticked or not, and
+    // what loads on scrolling goes after.
+    const listed = new Set();
+    const open = () => saveTo && saveTo.node === node;
     const fill = (got) => {
-      if (!saveTo || saveTo.node !== node) return;
+      if (!open()) return;
       if (!got) {
         listNode.replaceChildren(el('div', { className: 'sf-saveto-note' }, "Couldn't load your collections."));
         return;
@@ -166,7 +171,10 @@ const SinstaSaving = (surface) => {
         listNode.replaceChildren(el('div', { className: 'sf-saveto-note' }, 'No collections yet.'));
         return;
       }
-      listNode.replaceChildren(...got.items.map((c) => {
+      if (!listed.size) listNode.replaceChildren();
+      const more = got.items.filter((c) => !listed.has(c.id));
+      listNode.append(...[...more.filter((c) => isIn(it, c)), ...more.filter((c) => !isIn(it, c))].map((c) => {
+        listed.add(c.id);
         const tick = icon(CHECK);
         tick.classList.add('sf-saveto-tick');
         const row = el('button', { type: 'button', className: 'sf-saveto-row' },
@@ -178,7 +186,19 @@ const SinstaSaving = (surface) => {
       }));
       placeSaveTo(); // taller now
     };
-    loadCollections().then(fill);
+    // They come 20 at a time: a few more are loaded first if one it's in
+    // isn't among them.
+    const toTicked = async () => {
+      let got = await loadCollections();
+      const lacking = () => (it.inCollections || []).some((id) => !got.items.some((c) => c.id === id));
+      for (let i = 0; i < 4 && open() && got && got.after && lacking(); i++) {
+        const { after } = got;
+        got = await loadCollections(true);
+        if (got.after === after) break; // (it failed)
+      }
+      return got;
+    };
+    toTicked().then(fill);
     listNode.addEventListener('scroll', () => {
       if (listNode.scrollTop + listNode.clientHeight < listNode.scrollHeight - 40) return;
       if (colls && colls.after && !collsJob) loadCollections(true).then(fill);

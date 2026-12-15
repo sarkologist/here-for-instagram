@@ -558,13 +558,17 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
         return json({ data: { [`xdt_${kind}`]: kind === 'new' ? { collection_id: 'c-new' } : { status: 'ok' } } });
       }
       if (vars.first === 20 && acc.collections) {
-        // Your collections, all on one page.
+        // Your collections, 20 a page (`collectionCalls`: where each began).
+        const from = Number(vars.after) || 0;
+        (acc.collectionCalls ||= []).push(from);
+        const more = acc.collections.length > from + 20;
+        if (from && acc.collectionsFail) return json({ data: null, errors: [{ message: 'failed' }] });
         return json({
           data: {
             viewer: {
               media_collections: {
-                edges: acc.collections.map((c) => ({ node: { collection_id: c.id, collection_name: c.name, cover_media: null } })),
-                page_info: { has_next_page: false, end_cursor: null },
+                edges: acc.collections.slice(from, from + 20).map((c) => ({ node: { collection_id: c.id, collection_name: c.name, cover_media: null } })),
+                page_info: { has_next_page: more, end_cursor: more ? String(from + 20) : null },
               },
             },
           },
