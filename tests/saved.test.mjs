@@ -1154,22 +1154,29 @@ test('A collection past the first 20 comes first too, if the post is in it; the 
   assert.equal(new Set(got).size, 60);
 });
 
-test('Looking for a collection that isn\'t listed stops after a few pages, or one that fails', async () => {
+test('Looking for a collection that isn\'t listed stops after a few pages, or one that fails, for good', async () => {
   await openSaved(ALL, GRID, (a) => {
     a.collections = many(200);
-    a.saved[''][2].saved_collection_ids = ['gone'];
+    for (const i of [2, 4]) a.saved[''][i].saved_collection_ids = ['gone'];
   });
   await inline(12);
-  await listOn('Va3');
+  for (const code of ['Va3', 'Va5', 'Va3']) await listOn(code);
   assert.deepEqual(accounts['111'].collectionCalls, [0, 20, 40, 60, 80]);
   await openSaved(ALL, GRID, (a) => {
     a.collections = many(200);
     a.collectionsFail = true;
-    a.saved[''][2].saved_collection_ids = ['50'];
+    for (const i of [2, 4]) a.saved[''][i].saved_collection_ids = ['50'];
   });
   accounts['111'].collectionCalls = [];
   await inline(12);
-  await listOn('Va3');
+  for (const code of ['Va3', 'Va5', 'Va3']) await listOn(code);
   assert.equal((await rows()).length, 20);
-  assert.ok(accounts['111'].collectionCalls.length <= 3, `${accounts['111'].collectionCalls}`);
+  assert.deepEqual(accounts['111'].collectionCalls, [0, 20]);
+  // Scrolling to the end still asks.
+  accounts['111'].collectionsFail = false;
+  await page.evaluate(() => {
+    const l = document.querySelector('.sf-saveto-list');
+    l.scrollTop = l.scrollHeight;
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.sf-saveto-row').length === 40);
 });

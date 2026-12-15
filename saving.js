@@ -74,6 +74,7 @@ const SinstaSaving = (surface) => {
   // Your collections, loaded once a page (and more as the list scrolls).
   let colls = null; // { items, after }
   let collsJob = null;
+  let seeks = 4; // pages that may still be loaded just to find those a post is in (see openSaveTo): none once one failed
   function loadCollections(more = false) {
     if (collsJob) return collsJob;
     if (colls && !(more && colls.after)) return Promise.resolve(colls);
@@ -187,14 +188,15 @@ const SinstaSaving = (surface) => {
       placeSaveTo(); // taller now
     };
     // They come 20 at a time: a few more are loaded first if one it's in
-    // isn't among them.
+    // isn't among them. Not time and again: the pointer only rested here.
     const toTicked = async () => {
       let got = await loadCollections();
       const lacking = () => (it.inCollections || []).some((id) => !got.items.some((c) => c.id === id));
-      for (let i = 0; i < 4 && open() && got && got.after && lacking(); i++) {
+      while (seeks > 0 && open() && got && got.after && lacking() && !Sinsta.heldBack()) {
         const { after } = got;
+        seeks--;
         got = await loadCollections(true);
-        if (got.after === after) break; // (it failed)
+        if (!got || got.after === after) seeks = 0; // (it failed)
       }
       return got;
     };
