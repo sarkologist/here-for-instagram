@@ -325,3 +325,79 @@ test('From one collection to another of the same name, or its name there before 
   }, FOOD);
   await page.waitForSelector('main #sinsta-surface .sf-tile[href="/p/Vf1/"]', { timeout: 4000 });
 });
+
+// From the collection `from` to `to` ([address, name, tiles]), Instagram's
+// page coming 700 ms after: frames with one's name over the other's posts.
+async function wrongNames(from, to) {
+  await page.evaluate((whole) => {
+    window.__bad = [];
+    const look = () => {
+      const main = document.querySelector('main');
+      const name = document.querySelector('main .head')?.textContent.trim();
+      const ours = [...document.querySelectorAll('#sinsta-surface .sf-tile')].map((a) => a.getAttribute('href')).join();
+      if (main && getComputedStyle(main).visibility === 'visible' && ours && ours !== whole[name]) window.__bad.push([name, ours]);
+      requestAnimationFrame(look);
+    };
+    look();
+  }, { [from[1]]: from[2], [to[1]]: to[2] });
+  await nav(to[0], 700);
+  await page.waitForFunction((tiles) => [...document.querySelectorAll('main #sinsta-surface .sf-tile')].map((a) => a.getAttribute('href')).join() === tiles, to[2], { timeout: 5000 });
+  return page.evaluate(() => window.__bad);
+}
+
+test('A collection whose name came in after its row, or whose address has the next one\'s name: its name isn\'t shown over the next one\'s posts', async () => {
+  const trips = [TRIPS, 'trips', '/p/Vt1/,/p/Vt2/'];
+  await openSaved(TRIPS);
+  await inline(2);
+  const name = (text) => page.evaluate((t) => { document.querySelector('main .head span').textContent = t; }, text);
+  for (const first of ['', 'Loading']) {
+    await name(first);
+    await page.waitForTimeout(200);
+    await name('trips');
+    await page.waitForTimeout(1200);
+  }
+  assert.deepEqual(await wrongNames(trips, [FOOD, 'food', '/p/Vf1/']), []);
+
+  const at = (id) => `/me/saved/collection/${id}/`;
+  await openSaved(at(171), GRID, (a) => { a.collections = [{ id: '171', name: '旅行' }, { id: '172', name: '食べ物' }]; });
+  await inline(2);
+  assert.deepEqual(await wrongNames([at(171), '旅行', trips[2]], [at(172), '食べ物', '/p/Vf1/']), []);
+});
+
+test('The list coming again while a post is being taken out, or once on another view, leaves the buttons right', async () => {
+  const on = () => page.evaluate(() => document.querySelector('.sf-tile[href="/p/Va3/"] [data-act="save"]').hasAttribute('data-on'));
+  const gate = (name) => {
+    let open;
+    accounts['111'][name] = new Promise((r) => { open = r; });
+    return open;
+  };
+  const again = async () => {
+    await openSaved(ALL, GRID, (a) => { a.feeds.following = [a.saved[''][2], media('Fb', 'carol')]; });
+    await inline(12);
+    await press('Va2');
+    await nav(FOOD);
+    await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Vf1/"]');
+    const open = gate('savedGate');
+    await nav(ALL);
+    await inline(12);
+    saveCalls.length = 0;
+    return open;
+  };
+  let open = await again();
+  const done = gate('saveGate');
+  await press('Va3');
+  open();
+  await page.waitForTimeout(800);
+  done();
+  await page.waitForFunction(() => /Removed from saved/.test(document.querySelector('.sf-toast')?.textContent || ''));
+  assert.equal(await on(), false);
+
+  open = await again();
+  await nav('/?variant=following');
+  await page.waitForSelector('#sinsta-surface .sf-tile[href="/p/Va3/"]');
+  open();
+  await page.waitForTimeout(800);
+  assert.equal(await on(), false); // (as that view's copy says)
+  await press('Va3');
+  assert.deepEqual([await on(), saveCalls.at(-1).kind], [true, 'save']);
+});

@@ -1077,7 +1077,7 @@
     if (f.stored) {
       page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? Sinsta.stored.renew(old.get(it.pk), it) : it)) };
       if (f.resume) page = savedAgain(view, f, page);
-      if (isSaved(view)) page.items.forEach(syncEverywhere); // (their buttons)
+      if (isSaved(view) && view === cur) page.items.forEach(syncEverywhere); // (their buttons)
       if (!RANKED.has(view)) Object.assign(f, { items: [], known: new Set() });
       f.stored = false;
     }
@@ -1114,6 +1114,7 @@
       const change = { pk: it.pk, on, id };
       f.log.push(change);
       applyTo(f.items, change);
+      if (view === cur) syncEverywhere(it); // (the list may have come again since it was pressed)
       if (concerns(view, change)) f.stale = true;
     }
   }

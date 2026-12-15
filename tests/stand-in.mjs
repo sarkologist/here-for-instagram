@@ -422,7 +422,8 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
     if (path === '/me/saved/') return route.fulfill({ contentType: 'text/html', body: COLLECTIONS((acc && acc.collections) || []) });
     if (path === '/me/saved/audio/') return route.fulfill({ contentType: 'text/html', body: SAVED('Audio', false) });
     const savedAt = path.match(/^\/me\/saved\/(?:all-posts|([\w-]+)\/(\d+))\/$/);
-    if (savedAt) return route.fulfill({ contentType: 'text/html', body: SAVED(savedAt[1] || 'All posts', !((acc && acc.saved && acc.saved[savedAt[2] || '']) || [{}]).length) });
+    const called = savedAt && acc && (acc.collections || []).find((c) => c.id === savedAt[2]);
+    if (savedAt) return route.fulfill({ contentType: 'text/html', body: SAVED((called && called.name) || savedAt[1] || 'All posts', !((acc && acc.saved && acc.saved[savedAt[2] || '']) || [{}]).length) });
     const ext = path.match(/^\/test\/ext\/([\w.]+)$/);
     if (ext && installed) return route.fulfill({ body: '' });
     if (ext) return route.fulfill({ contentType: ext[1].endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(join(ROOT, ext[1])) });
@@ -538,6 +539,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
       const kind = SAVE_DOCS[form.get('doc_id')];
       if (kind) {
         saveCalls.push({ kind, input: vars.input });
+        if (acc.saveGate) await acc.saveGate; // (a promise: the answer waits for it)
         return json({ data: { [`xdt_${kind}`]: kind === 'new' ? { collection_id: 'c-new' } : { status: 'ok' } } });
       }
       if (vars.first === 20 && acc.collections) {

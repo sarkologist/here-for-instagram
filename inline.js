@@ -25,21 +25,31 @@ const SinstaInline = (surface) => {
   // The row with the name over a page of saved posts, which follows its
   // link back to your collections. Going from one collection to another, the
   // one before's stays up a while: the same row with the same name isn't the
-  // new one's, unless it changed before the address did, or both have that
-  // name (it's in the address too).
-  let headed = null; // the last row taken: { view, row, name, slug, early }
+  // new one's, unless the name had only just come in, before the address, or
+  // both may have that name (their addresses have the same) and it's still
+  // there after WAIT_MS.
+  let headed = null; // the last row taken: { view, row, name, slug, renamed, left }, the last two being when
   function savedHeading(view) {
     let box = document.querySelector('main a[href$="/saved/"]:not([aria-selected])');
     while (box && box.tagName !== 'MAIN' && !box.nextElementSibling) box = box.parentElement;
     const row = box && box.tagName !== 'MAIN' && box.nextElementSibling;
     if (!row) return null;
+    const now = performance.now();
     const name = row.textContent.trim();
-    const slug = location.pathname.split('/')[3];
+    const slug = Sinsta.nav.here().pathname.split('/')[3];
     const was = headed;
     const same = was && was.row === row && was.name === name;
-    if (same && was.view === view) return row;
-    if (same && !was.early && was.slug !== slug) return null;
-    headed = { view, row, name, slug, early: !!was && was.view === view && was.name !== name };
+    if (same && was.view === view) {
+      was.left = 0;
+      return row;
+    }
+    if (same) {
+      was.left = was.left || now;
+      const early = was.renamed && was.left - was.renamed < 1000;
+      if (!early && !(was.slug === slug && now - was.left > WAIT_MS - 100)) return null;
+    }
+    const renamed = was && was.view === view && was.name && was.name !== name ? now : 0;
+    headed = { view, row, name, slug, renamed, left: 0 };
     return row;
   }
 
