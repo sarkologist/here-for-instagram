@@ -139,6 +139,19 @@ Object.assign(Sinsta, (() => {
       known = location.href;
     }
 
+    // Before Instagram hears of leaving one of ours: it isn't to go back once
+    // more itself. Its dialog for a post shared in a chat closes on any
+    // popstate, then goes back unless the page is at /direct/t, which it
+    // never is: from the chat box over Home, to the page before Home.
+    let holding = 0;
+    function holdBack() {
+      const h = page().history;
+      const none = () => {};
+      clearTimeout(holding);
+      h.back = typeof exportFunction === 'function' ? exportFunction(none, window) : none;
+      holding = setTimeout(() => { delete h.back; }); // (once all its listeners have heard)
+    }
+
     // Instagram is on another page (Back from it landed on one of ours): it
     // goes back to the base as from that page, and what was showing opens on
     // it again (at its own address, `routed`, till then the base's).
@@ -154,6 +167,7 @@ Object.assign(Sinsta, (() => {
       } catch (_) {
         init = clone({ state: {} });
       }
+      holdBack();
       relaying = true;
       try {
         page().dispatchEvent(new (page().PopStateEvent)('popstate', init));
@@ -182,6 +196,7 @@ Object.assign(Sinsta, (() => {
         if (going) closes = left - 1; // (for what comes back next)
         return;
       }
+      const leaving = was || going; // (closed, it is no longer the entry)
       arrived();
       entry = null;
       // Back (or, after closing, Forward) to the base: Instagram is there already.
@@ -189,6 +204,7 @@ Object.assign(Sinsta, (() => {
       if (was) owners[was.s.owner].leave();
       known = location.href;
       if (home) e.stopImmediatePropagation();
+      else if (leaving) holdBack();
     }, true);
 
     // Instagram going on to another page while one of ours was current.

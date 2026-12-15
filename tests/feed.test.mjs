@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser, shareGroup, newTab, storedSeen } from './stand-in.mjs';
+import { ORIGIN, NOW, accounts, media, ad, suggested, page, freshContext, logIn, settled, songLookups, saveCalls, followCalls, queryLog, requestLog, searchCalls, tabCalls, lite, sendCalls, shareUser, shareGroup, newTab, storedSeen, openFromChat } from './stand-in.mjs';
 
 const LIST = { 'sinsta-surface': { layout: 'list' } };
 const GRID = { 'sinsta-surface': { layout: 'grid', cols: { following: 3 } } };
@@ -2996,6 +2996,27 @@ test('A post linked from another page: closing the player, or Back, goes back th
   await closed();
   assert.equal(await where(), '/?variant=following');
   assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
+});
+
+test('A post opened from the chat box over the page: closing the player, or Back, goes back to that page, not to the one before', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  await page.goto(`${ORIGIN}/direct/inbox/`);
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  for (const [how, close] of [['Escape', () => page.keyboard.press('Escape')], ['Back', () => page.evaluate(() => history.back())]]) {
+    await openFromChat('/p/Ccarol1/');
+    await playing('carol');
+    await close();
+    await page.waitForFunction(() => location.pathname !== '/p/Ccarol1/');
+    await page.waitForTimeout(500);
+    assert.equal(await where(), '/?variant=following', how);
+    assert.deepEqual(await page.evaluate(() => [!!document.querySelector('#sinsta-reel-player'), !!document.querySelector('.ig-chat-post'), !!document.querySelector('#sinsta-surface .sf-tile')]), [false, false, true], how);
+  }
+  // Going back is Instagram's again after that.
+  await page.evaluate(() => window.history.back());
+  await page.waitForFunction(() => location.pathname === '/direct/inbox/');
 });
 
 // Escape `n` times at once: the later ones before the browser has gone

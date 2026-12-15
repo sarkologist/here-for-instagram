@@ -738,3 +738,18 @@ export async function settled(read, ms = 6000) {
   }
   return last;
 }
+
+// A post shared in a chat, opened from Instagram's chat box over the page, as
+// its PolarisPostModal does it: a dialog over the page, at the post's address
+// without its router hearing, which closes as it hears a popstate, and then
+// goes back itself if the page isn't at /direct/t, whatever page it opened on.
+export const openFromChat = (path) => page.evaluate((p) => {
+  const dialog = document.body.appendChild(document.createElement('div'));
+  dialog.className = 'ig-chat-post';
+  dialog.setAttribute('role', 'dialog');
+  addEventListener('popstate', () => {
+    dialog.remove();
+    if (location.pathname !== '/direct/t') window.history.back();
+  }, { once: true });
+  history.pushState({ key: 'ig_core_modal_location:' }, '', p);
+}, path);
