@@ -288,11 +288,14 @@ const SAVED = (name, empty) => PAGE.replace(/<main>.*<\/main>/, `<main><div clas
 ${empty ? '<div class="none"><h1>Start saving</h1></div>' : '<div class="grid"><div><a href="/p/Vnative/"><img alt=""></a></div></div>'}
 </div></main>`);
 // That page when Instagram can't show its grid: its note, as if nothing were
-// saved; still loading, for good; or nothing at all.
+// saved; still loading, for good, with its link back or without; that link
+// alone; or nothing at all.
 const NO_GRID = {
   empty: () => SAVED('All posts', true),
   loading: () => PAGE.replace(/<main>.*<\/main>/, '<main><div><div><svg aria-label="Loading..."></svg></div></div></main>'),
   blank: () => PAGE.replace(/<main>.*<\/main>/, '<main></main>'),
+  linkLoading: () => SAVED('', false).replace(/<div class="head">[\s\S]*(?=<\/div><\/main>)/, '<div><svg aria-label="Loading..."></svg></div>'),
+  link: () => SAVED('', false).replace(/<div class="head">[\s\S]*(?=<\/div><\/main>)/, ''),
 };
 const COLLECTIONS = (list) => PAGE.replace(/<main>.*<\/main>/, `<main><div class="profile"><header><section>me</section></header>
 <div class="tabs"><a role="link" aria-selected="false" href="/me/">posts</a><a role="link" aria-selected="true" href="/me/saved/">saved</a><a role="link" aria-selected="false" href="/me/tagged/">tagged</a></div>

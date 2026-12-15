@@ -15,10 +15,10 @@ const SinstaSaving = (surface) => {
   // On a page of saved posts, one taken out goes at once (and comes back if
   // that fails).
   const saving = new WeakSet(); // posts whose save is on its way
-  const moving = new WeakSet(); // those on their way into or out of a collection
+  const moving = new WeakMap(); // those on their way into or out of collections: how many
   // A post that just came again, with what was pressed on the one it's for
   // (`was`) meanwhile, if that's still on its way.
-  const asPressed = (was, it) => (saving.has(was) || moving.has(was) ? { ...it, saved: was.saved, inCollections: was.inCollections } : it);
+  const asPressed = (was, it) => (saving.has(was) || moving.get(was) ? { ...it, saved: was.saved, inCollections: was.inCollections } : it);
 
   // The post that last went from under the pointer, and when: the next one
   // moves up there, and a double click or key isn't meant for that. (Once
@@ -110,7 +110,7 @@ const SinstaSaving = (surface) => {
     go(href);
   }
 
-  let saveTo = null; // { node, it, from }
+  let saveTo = null; // { node, it, from, stays }, `stays`: its post went from the page by what was picked in it
   let hoverTimer = 0; // till the list opens for the button under the pointer
   let leaveTimer = 0; // till it closes, the pointer having left both
 
@@ -238,13 +238,14 @@ const SinstaSaving = (surface) => {
       it.inCollections = v ? [...rest, col.id] : rest;
       markIn(row, v);
       redraw();
+      if (saveTo && saveTo.it === it && !saveTo.from.isConnected) saveTo.stays = true;
     };
     row.dataset.busy = '1';
-    moving.add(it);
+    moving.set(it, (moving.get(it) || 0) + 1);
     set(on);
     const ok = (!on || (await ensureSaved(it))) && (await (on ? addToCollection : removeFromCollection)(col.id, it.pk));
     delete row.dataset.busy;
-    moving.delete(it);
+    moving.set(it, moving.get(it) - 1);
     if (!ok) {
       set(!on);
       toast(on ? `Couldn't save to "${col.name}".` : `Couldn't remove from "${col.name}".`);
@@ -334,7 +335,7 @@ const SinstaSaving = (surface) => {
   }, true);
   window.addEventListener('resize', closeSaveTo);
   window.addEventListener('scroll', (e) => {
-    if (saveTo && saveTo.from.isConnected && !saveTo.node.contains(e.target) && !(e.target.classList && e.target.classList.contains('sf-track'))) closeSaveTo();
+    if (saveTo && !saveTo.stays && !saveTo.node.contains(e.target) && !(e.target.classList && e.target.classList.contains('sf-track'))) closeSaveTo();
   }, true);
 
   // Keys for the collections and the new collection's box: Escape closes

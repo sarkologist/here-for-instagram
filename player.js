@@ -919,10 +919,13 @@ const SinstaPlayer = (surface) => {
     uncover('player');
     // Land the view on the post the player stopped at.
     const it = list()[pi];
+    // (On saved posts, taken out meanwhile: the one after it, else before.)
+    const near = Sinsta.views.isSaved(surface.cur) ? [...playing.slice(pi), ...playing.slice(0, pi).reverse()] : [it];
     playing = [];
     if (surface.land) surface.land(it);
     render();
-    const n = it && root.isConnected && nodeOf(it.pk);
+    const land = it && root.isConnected && near.find((x) => nodeOf(x.pk));
+    const n = land && nodeOf(land.pk);
     if (n) {
       n.scrollIntoView({ block: 'nearest' });
       n.focus({ preventScroll: true });

@@ -33,7 +33,7 @@ const SinstaInline = (surface) => {
     let box = document.querySelector('main a[href$="/saved/"]:not([aria-selected])');
     while (box && box.tagName !== 'MAIN' && !box.nextElementSibling) box = box.parentElement;
     const row = box && box.tagName !== 'MAIN' && box.nextElementSibling;
-    if (!row) return null;
+    if (!row || row === root || !row.textContent.trim()) return null; // (no name: its loading, or ours)
     const now = performance.now();
     const name = row.textContent.trim();
     const slug = Sinsta.nav.here().pathname.split('/')[3];
@@ -113,9 +113,8 @@ const SinstaInline = (surface) => {
   // Instagram may never show one.)
   // Saved posts go in without that row too, in place of all Instagram has in
   // its page, when it isn't there after WAIT_MS: still loading, or failed.
-  let alone = null; // the view that did
+  let alone = null; // the view that did, while it's on (see syncWait)
   function spot(view) {
-    if (alone !== view) alone = null;
     const block = gridBlock(view);
     if (block) return { block, after: block };
     const known = feed(view).items.length;
@@ -123,7 +122,7 @@ const SinstaInline = (surface) => {
     const anchor = up && anchorOf(view);
     if (isSaved(view) && known && !anchor) {
       if (waitFor && waitFor.view === view && performance.now() - waitFor.since >= WAIT_MS) alone = view;
-      const main = alone && document.querySelector('main');
+      const main = alone === view && document.querySelector('main');
       return main ? { block: null, main } : null;
     }
     let after = anchor;
@@ -193,6 +192,7 @@ const SinstaInline = (surface) => {
   let waitFor = null; // { view, since }
   function syncWait(shown, want) {
     const view = shown || comingProfile();
+    if (alone !== view) alone = null;
     if (want || !isInline(view) || feed(view).unavailable) waitFor = null;
     else if (!waitFor || waitFor.view !== view) {
       waitFor = { view, since: performance.now() };

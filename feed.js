@@ -1555,7 +1555,7 @@
     let restore = false;
     if (view !== cur) {
       if (cur && active) feed(cur).scroll = root.scrollTop;
-      closePlayer();
+      closePlayer(), closeSaveTo();
       cur = view;
       if (view && feeds[view]) reload(feeds[view]);
       shownKey = '';
@@ -1632,9 +1632,9 @@
       // spot): a profile once its page says it's one, or at once for an
       // account whose posts show here.
       const coming = isInline(view) ? view : !view && comingProfile();
-      const f = coming && feed(coming);
+      const f = coming && feed(coming), bare = f && f.got && isSaved(coming) && !f.items.length && !f.ended && autoPages < AUTO_PAGES; // (none on its pages so far could be read)
       const known = () => Object.values(feeds).some((g) => g.items.some((it) => it.username === profileOf(coming).user));
-      if (f && (!f.got || f.stored) && !f.loading && !f.failed && !f.unavailable && (view || known())) loadMore(coming);
+      if (f && (!f.got || f.stored || bare) && !f.loading && !f.failed && !f.unavailable && (view || known())) loadMore(coming, bare);
     }
     // Over Instagram's own Reels player, the tab bar floats at the top.
     const floating = view === 'reels' && !want;
