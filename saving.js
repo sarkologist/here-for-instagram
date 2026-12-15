@@ -38,7 +38,7 @@ const SinstaSaving = (surface) => {
       return;
     }
     if (!on) it.inCollections = []; // unsaving takes it out of them all
-    savesChanged(it);
+    savesChanged(it, on);
     if (!on) {
       toast('Removed from saved.');
     } else if (!picking) {
@@ -194,7 +194,7 @@ const SinstaSaving = (surface) => {
       it.saved = false;
       syncEverywhere(it);
       toast("Couldn't save the post.");
-    } else savesChanged(it);
+    } else savesChanged(it, true);
     return ok;
   }
 
@@ -223,7 +223,7 @@ const SinstaSaving = (surface) => {
       set(!on);
       toast(on ? `Couldn't save to "${col.name}".` : `Couldn't remove from "${col.name}".`);
     } else {
-      savesChanged(it);
+      savesChanged(it, on, col.id);
       toast(on ? `Saved to "${col.name}".` : `Removed from "${col.name}".`, 'View collection', savedHref(col));
     }
   }
@@ -269,7 +269,7 @@ const SinstaSaving = (surface) => {
       closeNewCollection();
       colls = null; // list it next time
       if (id) it.inCollections = [...(it.inCollections || []), id];
-      savesChanged(it);
+      savesChanged(it, true, id);
       toast(`Saved to "${name}".`, id ? 'View collection' : 'View saved', savedHref(id ? { id, name } : null));
     }
   }

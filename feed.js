@@ -127,6 +127,7 @@
       items: [], known: new Set(), after: null, got: false /* a page has come since the tab loaded */, ended: false, loading: false, failed: false,
       unavailable: false, scroll: 0, runLimit: RUN_LIMIT, jumpless: false, stored: false,
       newer: new Set(), // pks of posts newer than any stored one (see loadMore)
+      log: [], sent: 0, // saved views: the changes since it loaded, and how many of them before its last request (see savesChanged)
     };
     const items = loaded && view && Sinsta.stored.get(view);
     if (items) Object.assign(f, { items, known: new Set(items.map((it) => it.pk)), stored: performance.now() });
@@ -846,7 +847,7 @@
 
   const { toggleSave, hoverSave, closeSaveTo, leave, closeNewCollection, onSaveKey } = SinstaSaving({
     button, plainClick, syncEverywhere, PLUS, CLOSE, CHECK,
-    savesChanged: (it) => savesChanged(it),
+    savesChanged: (...change) => savesChanged(...change),
     playerOpen: () => postPlayer.open,
     closePlayer: () => closePlayer(),
   });
@@ -996,8 +997,7 @@
     }
     pageAt = Date.now();
     if (auto) autoPages++;
-    f.loading = true;
-    f.failed = false;
+    Object.assign(f, { loading: true, failed: false, sent: f.log.length });
     if (view === cur) syncStatus();
     // Right after a page load Instagram's session tokens may not be in the
     // page yet; give them a few tries before giving up.
@@ -1042,7 +1042,7 @@
     // Algo needs the feed to say whom you follow; without that it can't
     // tell suggestions apart, so Instagram's page (filtered by its labels)
     // takes over.
-    if (view === 'algo' && fresh && page.items.length && page.items.every((it) => it.following === null)) {
+    if (view === 'algo' && (fresh || !f.items.length) && page.items.length && page.items.every((it) => it.following === null)) {
       f.unavailable = 'unclassified';
       schedule();
       return;
@@ -1077,6 +1077,7 @@
     if (f.stored) {
       page = { ...page, items: page.items.map((it) => (old.has(it.pk) ? Sinsta.stored.renew(old.get(it.pk), it) : it)) };
       if (f.resume) page = savedAgain(view, f, page);
+      if (isSaved(view)) page.items.forEach(syncEverywhere); // (their buttons)
       if (!RANKED.has(view)) Object.assign(f, { items: [], known: new Set() });
       f.stored = false;
     }
@@ -1103,32 +1104,47 @@
     if (postPlayer.open && view === cur) grow();
   }
 
-  // Saved views load again when next gone to after a change (`it`, saved or
-  // taken out, or its collections changed), what they had showing meanwhile.
-  // The one on screen keeps its posts: one just taken out can go back.
-  function savesChanged(it) {
+  // Saved views load again when next gone to after a change: the post `it`
+  // put in (`on`) or taken out of the collection `id`, or ('') of what's
+  // saved. What they had shows meanwhile, and the one on screen keeps its
+  // posts: one just taken out can go back. Each logs the changes.
+  function savesChanged(it, on, id = '') {
     for (const [view, f] of Object.entries(feeds)) {
       if (!isSaved(view)) continue;
-      f.stale = true;
-      const same = f.items.find((i) => i.pk === it.pk);
-      if (same) Object.assign(same, { saved: it.saved, inCollections: [...it.inCollections] });
+      const change = { pk: it.pk, on, id };
+      f.log.push(change);
+      applyTo(f.items, change);
+      if (concerns(view, change)) f.stale = true;
     }
+  }
+  // (What's no longer saved is in no collection either.)
+  const concerns = (view, { on, id }) => id === collectionOf(view) || !(id || on);
+  function applyTo(items, { pk, on, id }) {
+    const it = items.find((i) => i.pk === pk);
+    if (!it) return;
+    const rest = it.inCollections.filter((c) => c !== id);
+    if (id) it.inCollections = on ? [...rest, id] : rest;
+    else Object.assign(it, { saved: on, inCollections: on ? rest : [] });
   }
   function reload(f) {
     if (!f.stale || f.loading) return;
-    Object.assign(f, { resume: f.resume || { after: f.after, ended: f.ended }, stale: false, stored: performance.now(), after: null, ended: false, failed: false });
+    Object.assign(f, { resume: f.resume || { after: f.after }, stale: false, stored: performance.now(), after: null, ended: false, failed: false });
   }
-  // Its first page come again: what was loaded past it stays after it, less
+  // Its first page come again. What was loaded past it stays after it, less
   // what was taken out, and goes on from where it was, so the reader's place
-  // in a long list does too. Unless the two don't meet.
+  // in a long list does too: if the page ends at a post that hasn't moved,
+  // with all that was before that one in it. Else the page stands alone.
   function savedAgain(view, f, page) {
     const { after } = f.resume;
     f.resume = null;
-    const last = page.items.at(-1);
-    const at = page.after && last ? f.items.findIndex((it) => it.pk === last.pk) : -1;
-    const id = collectionOf(view);
-    const rest = f.items.slice(at + 1).filter((it) => it.saved && (!id || it.inCollections.includes(id)));
-    return at >= 0 && rest.length ? { items: [...page.items, ...rest], after } : page;
+    const changed = new Map(f.log.splice(0, f.sent).filter((c) => concerns(view, c)).map((c) => [c.pk, c.on]));
+    for (const c of f.log) applyTo(page.items, c); // (made since it was asked for)
+    const came = new Set(page.items.map((it) => it.pk));
+    const last = page.after && page.items.at(-1);
+    const at = last && !changed.has(last.pk) ? f.items.findIndex((it) => it.pk === last.pk) : -1;
+    const missing = (it) => !came.has(it.pk) && changed.get(it.pk) !== false;
+    const rest = f.items.slice(at + 1).filter(missing);
+    return at < 0 || !rest.length || f.items.slice(0, at).some(missing) ? page : { items: [...page.items, ...rest], after };
   }
 
   // A link to one reel (/reels/<code>/) puts it first in the grid and
