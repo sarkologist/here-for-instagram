@@ -1683,7 +1683,7 @@ Object.assign(Sinsta, (() => {
       wantListing = d.listing;
       show();
     },
-    leave: () => close(false),
+    leave: () => close(false), close,
   });
 
   return { openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite };

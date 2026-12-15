@@ -758,7 +758,7 @@ const SinstaPlayer = (surface) => {
     thread = null;
     if (!panel.hidden) loadComments();
     syncPlayerArrows();
-    nav.at('player', link(it), { view: surface.cur, pk: it.pk, back: backOnClose }, replaceEntry ? 'replace' : undefined);
+    nav.at('player', link(it), { view: surface.cur, pk: it.pk, by: it.username, back: backOnClose }, replaceEntry ? 'replace' : undefined);
     setTitle('player', postTitle(it));
     replaceEntry = false;
     // Opening a post counts as seeing it, where that counts.
@@ -928,7 +928,7 @@ const SinstaPlayer = (surface) => {
       n.focus({ preventScroll: true });
     }
     // (Posts on screen are judged afresh once nothing covers them: below.)
-    if (back) history.back();
+    if (back) nav.back();
     else if (author) go(`/${author}/`);
   }
 
@@ -973,6 +973,16 @@ const SinstaPlayer = (surface) => {
       show(null, 0, true);
     }
   }
+  // Closed (Escape) before it was back, its view still on its way: it
+  // doesn't open, and the page goes where closing it would have.
+  function closePending() {
+    const { view, by, back } = pendingPlayer;
+    const author = !back && isPost(view) && by;
+    pendingPlayer = null;
+    nav.done('player', !back && !author);
+    if (back) nav.back();
+    else if (author) go(`/${author}/`);
+  }
   // (Not the ones go() sends, which follow links.)
   window.addEventListener('popstate', (e) => {
     if (e.isTrusted) surface.popped = true;
@@ -984,12 +994,21 @@ const SinstaPlayer = (surface) => {
       pendingPlayer = null;
       closePlayer();
     },
+    close() {
+      if (playerOpen) closePlayer(true);
+      else if (pendingPlayer) closePending();
+    },
   });
 
   // Registered once, at document start, so it runs before Instagram's own
   // key handlers, which could otherwise swallow the keys.
   window.addEventListener('keydown', (e) => {
     if (playerOpen && !onSaveKey(e)) onPlayerKey(e);
+    else if (!playerOpen && pendingPlayer && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closePending();
+    }
   }, true);
 
   function onPlayerKey(e) {
