@@ -115,6 +115,13 @@ test('Player: stepping, Back and Forward through posts, and closing ask Instagra
 const askedComments = (pk) => requestLog.filter((r) => r.path.startsWith(`/api/v1/media/${pk}/comments/`)).map((r) => r.path.split('/comments/')[1]);
 const shownComments = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-reel-player .sr-ctext')].map((n) => n.textContent.replace(/^bob /, '')));
 
+// Scrolls the comments, and waits till the page has heard of it.
+const scrollTo = (y) => page.evaluate((top) => new Promise((done) => {
+  const list = document.querySelector('.sr-clist');
+  list.addEventListener('scroll', () => done(), { once: true });
+  list.scrollTop = top;
+}), y);
+
 test('Player: a post come back to has its comments as they were left: pages, replies, one posted, the place', async () => {
   await open();
   const [first, second] = accounts['111'].feeds.following.map((m) => m.pk);
@@ -147,14 +154,14 @@ test('Player: a post come back to has its comments as they were left: pages, rep
   gate = new Promise((r) => { letThrough = r; });
   await page.fill('.sr-cinput', 'mine');
   await page.click('.sr-cpost');
-  await page.evaluate(() => {
-    document.activeElement.blur();
-    document.querySelector('.sr-clist').scrollTop = 1e6;
-  });
-  await page.waitForTimeout(400);
+  await page.evaluate(() => document.activeElement.blur());
+  const asking2 = page.waitForRequest((q) => q.url().includes('min_id=p2'));
+  await scrollTo(1e6);
+  const page2 = (await asking2).response();
   await page.keyboard.press('ArrowDown');
   await looking('Cf1');
   letThrough();
+  await (await page2).finished();
   await page.waitForFunction(() => !document.querySelector('.sr-cinput').disabled);
   await page.waitForTimeout(300);
   assert.deepEqual(await shownComments(), ['on Cf1']);
@@ -166,8 +173,7 @@ test('Player: a post come back to has its comments as they were left: pages, rep
   const all = ['mine', 'on Cf0, 0', 'reply 1', 'reply 2', ...Array.from({ length: 79 }, (_, i) => `on Cf0, ${i + 1}`)];
   assert.deepEqual(await back(), all);
   // Scrolled to a place, gone, and back there.
-  await page.evaluate(() => { document.querySelector('.sr-clist').scrollTop = 700; });
-  await page.waitForTimeout(200);
+  await scrollTo(700);
   await page.keyboard.press('ArrowDown');
   await looking('Cf1');
   assert.deepEqual(await back(), all);
@@ -206,6 +212,26 @@ test('Player: comments that failed to load are asked for again only by Try again
   await looking('Cf0');
   assert.equal(asked, before + 1);
   assert.equal(await page.$(retry), null);
+});
+
+test('Player: comments off and none, till the rest of the post says there are some: shown on coming back', async () => {
+  await open();
+  const feed = accounts['111'].feeds.following;
+  const { pk } = feed[0];
+  feed[0].comments_disabled = true; // as its own page has it, with its comments counted
+  const { caption, comment_count, ...partial } = feed[0];
+  feed[0] = partial;
+  await page.reload();
+  await tiles();
+  await page.click('.sf-tile[href="/p/Cf0/"]');
+  await playing('Cf0');
+  await page.waitForFunction(() => /3/.test(document.querySelector('#sinsta-reel-player .sr-actions').textContent)); // (the rest is in)
+  assert.deepEqual(askedComments(pk), []);
+  await page.keyboard.press('ArrowDown');
+  await looking('Cf1');
+  await page.keyboard.press('ArrowUp');
+  await looking('Cf0');
+  assert.deepEqual(askedComments(pk), ['']);
 });
 
 test('Player: the comments of the last 30 posts visited are kept, no more', async () => {

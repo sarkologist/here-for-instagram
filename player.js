@@ -261,7 +261,7 @@ const SinstaPlayer = (surface) => {
   }
 
   // Comments of the post on screen: { pk, token, list, top, caption, next,
-  // loading, failed, done }, `list` being what shows them, scrolled to `top`.
+  // loading, failed, none, done }, `list` being what shows them, scrolled to `top`.
   let thread = null;
   // Those of the posts visited since the player opened, by pk, the latest
   // last: coming back to one shows it as it was left, with nothing asked for
@@ -276,7 +276,7 @@ const SinstaPlayer = (surface) => {
   }
 
   function newThread(pk) {
-    const t = { pk, token: null, list: el('div', { className: 'sr-clist' }), top: 0, caption: null, next: null, loading: false, failed: false, done: false };
+    const t = { pk, token: null, list: el('div', { className: 'sr-clist' }), top: 0, caption: null, next: null, loading: false, failed: false, none: false, done: false };
     t.list.addEventListener('scroll', () => {
       if (t !== thread) return;
       t.top = t.list.scrollTop;
@@ -295,7 +295,8 @@ const SinstaPlayer = (surface) => {
     thread = t;
     setReply(null);
     cError.hidden = true;
-    // (Either may have come since, with the rest of a partial post.)
+    // (These, and whether it has comments, may have come since, with the
+    // rest of a partial post.)
     t.token = it.token;
     if (t.caption !== it.caption) {
       t.caption = it.caption;
@@ -309,8 +310,8 @@ const SinstaPlayer = (surface) => {
     cList.scrollTop = t.top; // (lost while it was off the page)
     cOff.hidden = !it.commentsOff;
     cForm.hidden = it.commentsOff;
-    if (it.commentsOff && !it.comments) t.done = true;
-    if (t.next || t.failed) fillComments();
+    t.none = it.commentsOff && !it.comments;
+    if (t.next || t.failed || t.none) fillComments();
     else moreComments(t); // the first page, whatever room the caption leaves (unless it is in)
   }
 
@@ -346,9 +347,9 @@ const SinstaPlayer = (surface) => {
   }
 
   // Asks for more once the end of what is loaded is near (after a failure,
-  // only Try again does).
+  // only Try again does; not where they are off and there are none).
   function fillComments() {
-    if (thread.failed) return;
+    if (thread.failed || thread.none) return;
     if (cList.scrollHeight - cList.scrollTop - cList.clientHeight < cList.clientHeight) moreComments(thread);
   }
 
