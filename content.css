@@ -2315,6 +2315,7 @@ html[data-sinsta-surface] {
 }
 
 /* While a like is being sent. */
+.sf-undo[data-busy],
 #sinsta-viewer .sv-btn[data-busy],
 #sinsta-reel-player .sr-btn[data-busy] {
   opacity: 0.4;
@@ -2569,6 +2570,6 @@ html[data-sinsta-surface] {
   white-space: nowrap;
 }
 
-.sf-undo[data-busy] {
-  opacity: 0.4;
+.sf-toast:has(.sf-undo) ~ .sf-toast {
+  bottom: 76px;
 }
