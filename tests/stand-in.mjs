@@ -139,7 +139,8 @@ export const suggested = (m) => ({ explore_story: { media: m } });
 // { ad: media }; null fails) and search results (`search[query]`: media;
 // missing fails), and saved posts (`saved['']`: media; `saved[id]`: a
 // collection's; missing fails; `savedBare`: every page has no posts, but says
-// there are more). `searchCalls`: the variables of each search query.
+// there are more; `savedNative`: what Instagram's page for All posts shows
+// instead of its grid, see NO_GRID). `searchCalls`: the variables of each search query.
 export const accounts = {};
 // As freshContext's storage: each account's favourites list, already started
 // (see favourites.js).
@@ -285,6 +286,13 @@ const SAVED = (name, empty) => PAGE.replace(/<main>.*<\/main>/, `<main><div clas
 <div class="head"><div><span>${name}</span></div><div></div></div>
 ${empty ? '<div class="none"><h1>Start saving</h1></div>' : '<div class="grid"><div><a href="/p/Vnative/"><img alt=""></a></div></div>'}
 </div></main>`);
+// That page when Instagram can't show its grid: its note, as if nothing were
+// saved; still loading, for good; or nothing at all.
+const NO_GRID = {
+  empty: () => SAVED('All posts', true),
+  loading: () => PAGE.replace(/<main>.*<\/main>/, '<main><div><div><svg aria-label="Loading..."></svg></div></div></main>'),
+  blank: () => PAGE.replace(/<main>.*<\/main>/, '<main></main>'),
+};
 const COLLECTIONS = (list) => PAGE.replace(/<main>.*<\/main>/, `<main><div class="profile"><header><section>me</section></header>
 <div class="tabs"><a role="link" aria-selected="false" href="/me/">posts</a><a role="link" aria-selected="true" href="/me/saved/">saved</a><a role="link" aria-selected="false" href="/me/tagged/">tagged</a></div>
 <div class="collections"><a href="/me/saved/all-posts/">All posts</a>${list.map((c) => `<a href="/me/saved/${c.name}/${c.id}/">${c.name}</a>`).join('')}</div></div></main>`);
@@ -423,6 +431,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
     if (path === '/me/saved/audio/') return route.fulfill({ contentType: 'text/html', body: SAVED('Audio', false) });
     const savedAt = path.match(/^\/me\/saved\/(?:all-posts|([\w-]+)\/(\d+))\/$/);
     const called = savedAt && acc && (acc.collections || []).find((c) => c.id === savedAt[2]);
+    if (savedAt && !savedAt[2] && acc && acc.savedNative) return route.fulfill({ contentType: 'text/html', body: NO_GRID[acc.savedNative]() });
     if (savedAt) return route.fulfill({ contentType: 'text/html', body: SAVED((called && called.name) || savedAt[1] || 'All posts', !((acc && acc.saved && acc.saved[savedAt[2] || '']) || [{}]).length) });
     const ext = path.match(/^\/test\/ext\/([\w.]+)$/);
     if (ext && installed) return route.fulfill({ body: '' });

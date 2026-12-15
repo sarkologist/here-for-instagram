@@ -401,3 +401,48 @@ test('The list coming again while a post is being taken out, or once on another 
   await press('Va3');
   assert.deepEqual([await on(), saveCalls.at(-1).kind], [true, 'save']);
 });
+
+// Instagram's own page for All posts may have no grid to take the place of:
+// it gives up on the whole list over one post it can't read.
+for (const [native, opened] of [['empty', false], ['empty', true], ['loading', false], ['loading', true], ['blank', false], ['blank', true]]) test(`All posts, where Instagram's page ${{ empty: 'says nothing is saved', loading: 'never stops loading', blank: 'is blank' }[native]}${opened ? ', after a collection' : ''}: ours shows, alone`, async () => {
+  await openSaved(opened ? TRIPS : ALL, GRID, (a) => { a.savedNative = native; });
+  if (opened) {
+    await inline(2);
+    await nav(ALL);
+  }
+  await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-tile[href="/reel/Va1/"]'), null, { timeout: 6000 });
+  await page.waitForTimeout(2500); // (past when Instagram's page would be let show)
+  const got = await page.evaluate(() => {
+    const shown = (q) => [...document.querySelectorAll(q)].some((n) => n.getClientRects().length && getComputedStyle(n).visibility === 'visible');
+    return { tiles: shown('main #sinsta-surface .sf-tile'), note: shown('main .none'), loading: shown('main svg[aria-label="Loading..."]'), name: shown('main .head') };
+  });
+  assert.deepEqual(got, { tiles: true, note: false, loading: false, name: native === 'empty' });
+  // And it leaves with the page.
+  await nav(FOOD);
+  await page.waitForFunction(() => [...document.querySelectorAll('main #sinsta-surface .sf-tile')].map((a) => a.getAttribute('href')).join() === '/p/Vf1/');
+  assert.equal(await page.evaluate(() => document.querySelector('main .head').textContent.trim()), 'food');
+});
+
+test('All posts still loading in Instagram\'s page: ours moves under the name once that is in', async () => {
+  await openSaved(ALL, GRID, (a) => { a.savedNative = 'loading'; });
+  await inline(12);
+  accounts['111'].savedNative = null;
+  await page.evaluate(async (p) => {
+    const main = new DOMParser().parseFromString(await (await fetch(p)).text(), 'text/html').querySelector('main');
+    document.querySelector('main > :not(#sinsta-surface)').replaceWith(...main.children); // (React keeps <main>)
+  }, ALL);
+  await page.waitForFunction(() => document.querySelector('.head').nextElementSibling?.matches('#sinsta-surface, .grid')
+    && document.querySelector('.saved #sinsta-surface .sf-tile') && getComputedStyle(document.querySelector('main .grid')).display === 'none');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.head')).visibility + getComputedStyle(document.querySelector('.saved')).display), 'visibleblock');
+});
+
+test('Saved posts: one that can\'t be read is left out, and the rest show', async () => {
+  await openSaved(ALL, GRID, (a) => {
+    const odd = media('Vodd', 'ann', { slides: 2 });
+    odd.carousel_media[1] = null;
+    a.saved[''].splice(2, 0, odd);
+  });
+  await inline(11);
+  const got = await hrefs(); // (column by column)
+  assert.deepEqual(['/reel/Va1/', '/p/Va2/', '/p/Va3/', '/p/Vodd/'].map((h) => got.includes(h)), [true, true, true, false]);
+});

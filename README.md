@@ -50,7 +50,7 @@ A profile's Posts tab shows the same list or grid, with the player and Hide seen
 
 ## Saved posts
 
-Your saved posts (All posts) and each collection of them show the same list or grid, with the player, in place of Instagram's grid, under the collection's name. There is no Hide seen here: posts you've seen show like any other, without ticks, and looking at one doesn't count as seeing it. A post you take out while looking stays until you come back, so you can put it back; changes made with Instagram's own options button there show once the page reloads. All of them share one column count. The page listing your collections, and your saved audio, are Instagram's own, as is a collection whose posts can't be loaded.
+Your saved posts (All posts) and each collection of them show the same list or grid, with the player, in place of Instagram's grid, under the collection's name. There is no Hide seen here: posts you've seen show like any other, without ticks, and looking at one doesn't count as seeing it. A post you take out while looking stays until you come back, so you can put it back; changes made with Instagram's own options button there show once the page reloads. All of them share one column count. The page listing your collections, and your saved audio, are Instagram's own, as is a collection whose posts can't be loaded. Where Instagram's page for All posts comes up empty or never finishes loading, the posts show all the same, after two seconds at most if it has no name to go under; a post that can't be read is left out.
 
 ## List and grid
 

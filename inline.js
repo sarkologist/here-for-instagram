@@ -108,12 +108,24 @@ const SinstaInline = (surface) => {
   // its own request answering first), after the box holding the tab or the
   // heading, as far up as the last grid was found. So what is known shows
   // under Instagram's header as soon as that is in, rather than after
-  // Instagram's own grid has loaded.
+  // Instagram's own grid has loaded. (Saved posts' comes right after the row
+  // with the name: no grid need have been found before, and for All posts
+  // Instagram may never show one.)
+  // Saved posts go in without that row too, in place of all Instagram has in
+  // its page, when it isn't there after WAIT_MS: still loading, or failed.
+  let alone = null; // the view that did
   function spot(view) {
+    if (alone !== view) alone = null;
     const block = gridBlock(view);
     if (block) return { block, after: block };
-    const up = feed(view).items.length && (surface.prefs.inlineUp || {})[kindOf(view)];
+    const known = feed(view).items.length;
+    const up = known && ((surface.prefs.inlineUp || {})[kindOf(view)] || (isSaved(view) ? 1 : 0));
     const anchor = up && anchorOf(view);
+    if (isSaved(view) && known && !anchor) {
+      if (waitFor && waitFor.view === view && performance.now() - waitFor.since >= WAIT_MS) alone = view;
+      const main = alone && document.querySelector('main');
+      return main ? { block: null, main } : null;
+    }
     let after = anchor;
     for (let i = 1; after && i < up; i++) after = after.parentElement;
     if (!after || !after.parentElement || !after.parentElement.closest('main')) return null;
@@ -123,7 +135,7 @@ const SinstaInline = (surface) => {
   }
 
   let replaced = null;
-  let held = []; // what follows the grid while it stands in for Instagram's still to come (its loading)
+  let held = []; // what follows the grid (or is beside it, alone in the page) while it stands in for Instagram's still to come (its loading)
   function hold(nodes) {
     for (const n of held) if (!nodes.includes(n) && n !== replaced) n.removeAttribute(REPLACED);
     for (const n of nodes) if (!n.hasAttribute(REPLACED)) n.setAttribute(REPLACED, '');
@@ -140,10 +152,13 @@ const SinstaInline = (surface) => {
       return;
     }
     if (block) block.setAttribute(REPLACED, '');
-    if (s.after.nextElementSibling !== root) s.after.after(root);
-    const after = [];
-    if (!block) for (let n = root.nextElementSibling; n; n = n.nextElementSibling) after.push(n);
-    hold(after);
+    if (s.main ? root.parentElement !== s.main : s.after.nextElementSibling !== root) {
+      if (s.main) s.main.append(root);
+      else s.after.after(root);
+    }
+    const others = s.main ? [...s.main.children].filter((n) => n !== root) : [];
+    if (!block && !s.main) for (let n = root.nextElementSibling; n; n = n.nextElementSibling) others.push(n);
+    hold(others);
     // Instagram's profile column is narrower than the page: reach out of it
     // to the room beside the sidebar, as the surface has elsewhere.
     // (Until the sidebar has been measured, it stays in the column.)
@@ -181,7 +196,7 @@ const SinstaInline = (surface) => {
     if (want || !isInline(view) || feed(view).unavailable) waitFor = null;
     else if (!waitFor || waitFor.view !== view) {
       waitFor = { view, since: performance.now() };
-      setTimeout(schedule, WAIT_MS);
+      setTimeout(schedule, WAIT_MS + 50); // (a coarse clock may not have it over yet on the dot)
     }
     const hold = !!waitFor && performance.now() - waitFor.since < WAIT_MS && !settledWithout(view);
     document.documentElement.toggleAttribute('data-sinsta-wait', hold);
