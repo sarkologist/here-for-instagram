@@ -634,7 +634,8 @@ test('Two collections changed at once as the list comes again: the post taken ou
   await page.waitForSelector('.sf-saveto-row');
   const held = [];
   await page.route('**/api/graphql*', async (route) => {
-    await new Promise((r) => held.push(r));
+    const vars = new URLSearchParams(route.request().postData() || '').get('variables') || '';
+    if (vars.includes('"collection_id"')) await new Promise((r) => held.push(r)); // (not the notifications check, which may come now)
     return route.fallback();
   });
   await page.locator('.sf-saveto-row', { hasText: 'food' }).click();
