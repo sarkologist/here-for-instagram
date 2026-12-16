@@ -1129,8 +1129,12 @@ test('Hovering Save in the player focuses collection search, including collectio
   assert.deepEqual(accounts['111'].collectionCalls, [0, 20, 40]);
   assert.ok(page.url().endsWith('/p/Va3/'));
 
+  await search.clear();
+  await search.hover();
+  const before = await search.boundingBox();
   await search.fill('no match');
   await page.getByText('No matching collections.').waitFor();
+  assert.deepEqual(await search.boundingBox(), before, 'the field stays under the pointer when the list shrinks');
   await search.clear();
   assert.equal(await page.locator('.sf-saveto-row:visible').count(), 45);
   await search.fill('trips');

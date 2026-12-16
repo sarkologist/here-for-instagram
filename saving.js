@@ -79,13 +79,15 @@ const SinstaSaving = (surface) => {
     if (collsJob) return collsJob;
     if (colls && !(more && colls.after)) return Promise.resolve(colls);
     const prev = colls;
-    collsJob = collections(prev ? prev.after : null).then((got) => {
+    const job = collections(prev ? prev.after : null).then((got) => {
+      if (collsJob !== job) return null; // a new collection invalidated this load
       collsJob = null;
       if (!got) return prev; // null if nothing could be loaded
       colls = { items: [...(prev ? prev.items : []), ...got.items], after: got.after };
       return colls;
     });
-    return collsJob;
+    collsJob = job;
+    return job;
   }
 
   // Your username, from the sidebar's Saved link (or Profile's).
@@ -177,11 +179,13 @@ const SinstaSaving = (surface) => {
         row.hidden = !name.includes(query);
         matches ||= !row.hidden;
       }
-      status.hidden = matches;
-      if (!matches) {
+      const incomplete = query && loaded?.after && searchStopped;
+      status.hidden = matches && !incomplete;
+      if (incomplete) status.textContent = "Couldn't search all collections.";
+      else if (!matches) {
         if (loaded === undefined) status.textContent = 'Loading…';
         else if (!loaded) status.textContent = "Couldn't load your collections.";
-        else if (query && loaded.after) status.textContent = searchStopped ? "Couldn't search all collections." : 'Searching collections…';
+        else if (query && loaded.after) status.textContent = 'Searching collections…';
         else status.textContent = query ? 'No matching collections.' : 'No collections yet.';
       }
       placeSaveTo();
@@ -221,7 +225,7 @@ const SinstaSaving = (surface) => {
     const loadMore = async () => {
       if (!open() || !loaded?.after || collsJob) return;
       do {
-        if (Sinsta.heldBack()) {
+        if (query && Sinsta.heldBack()) {
           searchStopped = true;
           filter();
           return;
@@ -229,7 +233,7 @@ const SinstaSaving = (surface) => {
         const { after } = loaded;
         const got = await loadCollections(true);
         if (!open()) return;
-        searchStopped = got.after === after;
+        searchStopped = !got || got.after === after;
         fill(got);
       } while (query && loaded.after && !searchStopped);
     };
@@ -238,7 +242,11 @@ const SinstaSaving = (surface) => {
       if (query) loadMore();
     });
     search.addEventListener('input', () => {
-      query = search.value.trim().toLocaleLowerCase();
+      const next = search.value.trim().toLocaleLowerCase();
+      // Keep the field under the pointer when filtering makes the list shorter.
+      if (next && !query) listNode.style.minHeight = getComputedStyle(listNode).height;
+      if (!next) listNode.style.minHeight = '';
+      query = next;
       searchStopped = false;
       listNode.scrollTop = 0;
       filter();
@@ -376,7 +384,7 @@ const SinstaSaving = (surface) => {
         return;
       }
       closeNewCollection();
-      colls = null; // list it next time
+      colls = collsJob = null; // list it next time
       if (id) it.inCollections = [...(it.inCollections || []), id];
       savesChanged(it, true, id);
       backByHand();
