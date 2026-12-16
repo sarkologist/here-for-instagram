@@ -1135,15 +1135,45 @@ test('Hovering Save in the player focuses collection search, including collectio
   const before = await search.boundingBox();
   await search.fill('no match');
   await page.getByText('No matching collections.').waitFor();
+  assert.equal(await search.getAttribute('aria-activedescendant'), null);
+  await page.keyboard.press('Enter');
+  assert.deepEqual(saveCalls, []);
   assert.deepEqual(await search.boundingBox(), before, 'the field stays under the pointer when the list shrinks');
   await search.clear();
   assert.equal(await page.locator('.sf-saveto-row:visible').count(), 45);
   await search.fill('trips');
-  await result.click();
+  assert.equal(await search.getAttribute('aria-activedescendant'), await result.getAttribute('id'));
+  await page.keyboard.press('Enter');
   await note('Saved to "Night trips".');
   await page.keyboard.press('Escape');
   await page.waitForSelector('.sf-saveto', { state: 'detached' });
   assert.ok(await page.locator('#sinsta-reel-player').isVisible());
+});
+
+test('Collection search starts on the first row and scrolls with the arrow keys', async () => {
+  await openSaved(ALL, GRID, (a) => {
+    a.collections = many(9);
+    a.saved[''][2].saved_collection_ids = ['1'];
+  });
+  await inline(12);
+  await listOn('Va3');
+  const search = page.getByRole('searchbox', { name: 'Search collections' });
+  const active = () => search.evaluate((input) => document.getElementById(input.getAttribute('aria-activedescendant'))?.textContent);
+  assert.equal(await active(), 'c1');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await active(), 'c1');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.getByRole('button', { name: 'c1', exact: true }).getAttribute('aria-pressed'), 'true');
+
+  for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown');
+  assert.equal(await active(), 'c8');
+  assert.ok(await page.locator('.sf-saveto-list').evaluate((list) => list.scrollTop > 0));
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await active(), 'c7');
+  assert.equal(await search.evaluate((input) => document.activeElement === input), true);
+  await page.keyboard.press('Enter');
+  await note('Saved to "c7".');
+  assert.deepEqual(kinds(), ['add']);
 });
 
 test('The collections a post is in come first in the list, which keeps its order while open', async () => {
