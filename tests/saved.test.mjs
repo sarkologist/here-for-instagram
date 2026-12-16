@@ -1022,6 +1022,7 @@ test('Undo of one while another is still at it waits for that, and nothing is le
   const open = gate('saveGate');
   saveCalls.length = 0;
   await page.click('.sf-undo');
+  while (!saveCalls.length) await page.waitForTimeout(20);
   accounts['111'].saveGate = null; // (held: Va3's alone)
   await press('Va5');
   await page.click('.sf-undo');
