@@ -1225,7 +1225,7 @@
     if (e.movementX || e.movementY) movedAt = performance.now();
   }, { passive: true });
   window.addEventListener('keydown', (e) => {
-    if (['ArrowDown', 'PageDown', 'End', ' ', 'j'].includes(e.key)) moved();
+    if (!e.target.closest?.('.sf-saveto') && ['ArrowDown', 'PageDown', 'End', ' ', 'j'].includes(e.key)) moved();
   }, true);
 
   root.addEventListener('scroll', () => (fill(), ahead.moved(), newer.reached()), { passive: true });

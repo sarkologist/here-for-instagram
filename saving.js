@@ -115,7 +115,7 @@ const SinstaSaving = (surface) => {
     go(href);
   }
 
-  let saveTo = null; // { node, it, from, stays }, `stays`: its post went from the page by what was picked in it
+  let saveTo = null; // { node, it, from, searchKey, stays }, `stays`: its post went from the page by what was picked in it
   let hoverTimer = 0; // till the list opens for the button under the pointer
   let leaveTimer = 0; // till it closes, the pointer having left both
 
@@ -150,11 +150,12 @@ const SinstaSaving = (surface) => {
       type: 'search', className: 'sf-saveto-search', ariaLabel: 'Search collections', placeholder: 'Search collections', autocomplete: 'off',
     });
     const status = el('div', { className: 'sf-saveto-note', role: 'status' }, 'Loading…');
-    const listNode = el('div', { className: 'sf-saveto-list' }, status);
+    const listNode = el('div', { id: 'sinsta-save-collections', className: 'sf-saveto-list', role: 'group', ariaLabel: 'Collections' }, status);
+    search.setAttribute('aria-controls', listNode.id);
     const add = button('sf-saveto-add', 'New collection', PLUS);
     const node = el('div', { className: 'sf-saveto', role: 'dialog', ariaLabel: 'Collections' },
       el('div', { className: 'sf-saveto-head' }, el('span', {}, 'Collections'), add), search, listNode);
-    saveTo = { node, it, from };
+    saveTo = { node, it, from, searchKey };
     node.addEventListener('pointerenter', () => clearTimeout(leaveTimer));
     node.addEventListener('pointerleave', leaveSave);
     onTop(node);
@@ -173,16 +174,28 @@ const SinstaSaving = (surface) => {
     let query = '';
     let searchTimer;
     let searchStopped = false;
-    const filter = () => {
-      let matches = false;
-      for (const { row, name } of listed.values()) {
-        row.hidden = !name.includes(query);
-        matches ||= !row.hidden;
+    let visible = [];
+    let active = null;
+    const select = (next) => {
+      if (active === next) return;
+      active?.row.removeAttribute('data-active');
+      active = next;
+      if (active) {
+        active.row.setAttribute('data-active', '');
+        search.setAttribute('aria-activedescendant', active.row.id);
+      } else search.removeAttribute('aria-activedescendant');
+    };
+    const filter = (reset = false) => {
+      visible = [];
+      for (const entry of listed.values()) {
+        entry.row.hidden = !entry.name.includes(query);
+        if (!entry.row.hidden) visible.push(entry);
       }
+      if (reset || !visible.includes(active)) select(visible[0] || null);
       const incomplete = query && loaded?.after && searchStopped;
-      status.hidden = matches && !incomplete;
+      status.hidden = visible.length > 0 && !incomplete;
       if (incomplete) status.textContent = "Couldn't search all collections.";
-      else if (!matches) {
+      else if (!visible.length) {
         if (loaded === undefined) status.textContent = 'Loading…';
         else if (!loaded) status.textContent = "Couldn't load your collections.";
         else if (query && loaded.after) status.textContent = 'Searching collections…';
@@ -197,12 +210,12 @@ const SinstaSaving = (surface) => {
       listNode.append(...[...more.filter((c) => isIn(it, c)), ...more.filter((c) => !isIn(it, c))].map((c) => {
         const tick = icon(CHECK);
         tick.classList.add('sf-saveto-tick');
-        const row = el('button', { type: 'button', className: 'sf-saveto-row' },
+        const row = el('button', { id: `sinsta-save-collection-${listed.size}`, type: 'button', className: 'sf-saveto-row' },
           c.cover ? el('img', { src: c.cover, alt: '' }) : el('span', { className: 'sf-saveto-blank' }),
           el('span', { className: 'sf-saveto-name' }, c.name), tick);
         markIn(row, isIn(it, c));
         row.addEventListener('click', () => toggleIn(it, c, row));
-        listed.set(c.id, { row, name: c.name.toLocaleLowerCase() });
+        listed.set(c.id, { row, collection: c, name: c.name.toLocaleLowerCase() });
         return row;
       }));
       filter();
@@ -245,10 +258,11 @@ const SinstaSaving = (surface) => {
       const next = search.value.trim().toLocaleLowerCase();
       // Keep the field under the pointer when filtering makes the list shorter.
       listNode.style.minHeight = next ? getComputedStyle(listNode).height : '';
+      const changed = next !== query;
       query = next;
       searchStopped = false;
-      listNode.scrollTop = 0;
-      filter();
+      if (changed) listNode.scrollTop = 0;
+      filter(changed);
       clearTimeout(searchTimer);
       if (query) searchTimer = setTimeout(loadMore, 250);
     });
@@ -256,6 +270,26 @@ const SinstaSaving = (surface) => {
       if (query || listNode.scrollTop + listNode.clientHeight < listNode.scrollHeight - 40) return;
       loadMore();
     });
+
+    function searchKey(e) {
+      if (e.target !== search || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!e.repeat && active && !isIn(it, active.collection)) toggleIn(it, active.collection, active.row);
+        return;
+      }
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      if (!active) return;
+      const index = Math.max(0, Math.min(visible.length - 1, visible.indexOf(active) + step));
+      select(visible[index]);
+      // Scroll just the list so a key does not move the page and close it.
+      const row = active.row.getBoundingClientRect();
+      const list = listNode.getBoundingClientRect();
+      if (row.top < list.top) listNode.scrollTop += row.top - list.top;
+      else if (row.bottom > list.bottom) listNode.scrollTop += row.bottom - list.bottom;
+    }
   }
 
   function placeSaveTo() {
@@ -547,6 +581,7 @@ const SinstaSaving = (surface) => {
       return true;
     }
     if (saveTo.node.contains(e.target)) {
+      saveTo.searchKey(e);
       e.stopImmediatePropagation();
       return true;
     }
