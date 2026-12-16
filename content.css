@@ -2395,6 +2395,23 @@ html[data-sinsta-surface] {
   stroke-linecap: round;
 }
 
+.sf-saveto-search {
+  box-sizing: border-box;
+  width: calc(100% - 24px);
+  margin: 8px 12px 0;
+  padding: 6px 8px;
+  border: 1px solid rgb(var(--ig-separator, 219, 219, 219));
+  border-radius: 8px;
+  background: rgb(var(--ig-secondary-background, 250, 250, 250));
+  color: inherit;
+  font: inherit;
+}
+
+.sf-saveto-search:focus {
+  outline: 2px solid rgb(var(--ig-primary-button, 0, 149, 246));
+  outline-offset: -2px;
+}
+
 .sf-saveto-list {
   max-height: 260px;
   overflow-y: auto;
@@ -2409,6 +2426,10 @@ html[data-sinsta-surface] {
   width: 100%;
   padding: 6px 16px !important;
   text-align: left;
+}
+
+.sf-saveto-row[hidden] {
+  display: none !important;
 }
 
 .sf-saveto-row:hover {

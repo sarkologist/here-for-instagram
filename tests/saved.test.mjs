@@ -99,6 +99,7 @@ test('A collection: its posts, in the list too, saved and ticked as in it', asyn
   await page.hover('#sinsta-surface .sf-tile[href="/p/Vt1/"] [data-act="save"]');
   await page.waitForFunction(() => [...document.querySelectorAll('[aria-pressed="true"][data-on]')].some((n) => n.textContent.includes('trips')));
   await page.mouse.move(5, 5);
+  await page.waitForSelector('.sf-saveto', { state: 'detached' });
   await page.keyboard.press('g');
   await page.waitForFunction(() => document.querySelectorAll('main #sinsta-surface.sf-inline .sf-post').length === 2);
 });
@@ -1107,6 +1108,38 @@ const listOn = async (code) => {
 };
 const rows = () => page.evaluate(() => [...document.querySelectorAll('.sf-saveto-row')].map((r) => (r.hasAttribute('data-on') ? '+' : '') + r.querySelector('.sf-saveto-name').textContent));
 const many = (n) => Array.from({ length: n }, (_, i) => ({ id: `${i + 1}`, name: `c${i + 1}` }));
+
+test('Hovering Save in the player focuses collection search, including collections on later pages', async () => {
+  await openSaved(ALL, GRID, (a) => {
+    a.collections = many(45);
+    a.collections[42].name = 'Night trips';
+  });
+  await inline(12);
+  await page.click('.sf-tile[href="/p/Va3/"]');
+  await page.waitForURL(/\/p\/Va3\/$/);
+  await page.locator('#sinsta-reel-player .sr-actions').getByTitle('Remove from saved (S)').hover();
+  const search = page.getByRole('searchbox', { name: 'Search collections' });
+  await search.waitFor();
+  assert.equal(await search.evaluate((input) => document.activeElement === input), true);
+
+  await page.keyboard.type('  TRIPS  ');
+  const result = page.getByRole('button', { name: 'Night trips' });
+  await result.waitFor();
+  assert.equal(await page.locator('.sf-saveto-row:visible').count(), 1);
+  assert.deepEqual(accounts['111'].collectionCalls, [0, 20, 40]);
+  assert.ok(page.url().endsWith('/p/Va3/'));
+
+  await search.fill('no match');
+  await page.getByText('No matching collections.').waitFor();
+  await search.clear();
+  assert.equal(await page.locator('.sf-saveto-row:visible').count(), 45);
+  await search.fill('trips');
+  await result.click();
+  await note('Saved to "Night trips".');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sf-saveto', { state: 'detached' });
+  assert.ok(await page.locator('#sinsta-reel-player').isVisible());
+});
 
 test('The collections a post is in come first in the list, which keeps its order while open', async () => {
   await openSaved(ALL, GRID, (a) => {
