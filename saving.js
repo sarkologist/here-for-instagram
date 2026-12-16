@@ -74,6 +74,7 @@ const SinstaSaving = (surface) => {
   // Your collections, loaded once a page (and more as the list scrolls).
   let colls = null; // { items, after }
   let collsJob = null;
+  let collectionUse = 0; // the order in which saves are picked
   let seeks = 4; // pages that may still be loaded just to find those a post is in (see openSaveTo): none once one failed
   function loadCollections(more = false) {
     if (collsJob) return collsJob;
@@ -85,7 +86,7 @@ const SinstaSaving = (surface) => {
       // Merge into the current order: a save may have promoted a collection
       // while this page was on its way.
       const items = new Map(colls?.items.map((c) => [c.id, c]));
-      for (const c of got.items) items.set(c.id, c);
+      for (const c of got.items) if (!items.has(c.id)) items.set(c.id, c);
       colls = { items: [...items.values()], after: got.after };
       return colls;
     });
@@ -93,11 +94,13 @@ const SinstaSaving = (surface) => {
     return job;
   }
 
-  function promoteCollection(id) {
+  function promoteCollection(id, lastUsed) {
     if (!colls) return;
-    const { items } = colls;
-    const at = items.findIndex((c) => c.id === id);
-    if (at > 0) colls = { ...colls, items: [items[at], ...items.slice(0, at), ...items.slice(at + 1)] };
+    const items = colls.items.map((c) => (
+      c.id === id && lastUsed > (c.lastUsed || 0) ? { ...c, lastUsed } : c
+    ));
+    items.sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
+    colls = { ...colls, items };
   }
 
   // Your username, from the sidebar's Saved link (or Profile's).
@@ -352,6 +355,7 @@ const SinstaSaving = (surface) => {
   async function toggleIn(it, col, row) {
     if (row.dataset.busy) return;
     const on = !isIn(it, col);
+    const lastUsed = on ? ++collectionUse : 0;
     const set = (v) => {
       const rest = (it.inCollections || []).filter((id) => id !== col.id);
       it.inCollections = v ? [...rest, col.id] : rest;
@@ -382,7 +386,7 @@ const SinstaSaving = (surface) => {
       redraw();
       const link = ['View collection', savedHref(col)];
       if (on) {
-        promoteCollection(col.id);
+        promoteCollection(col.id, lastUsed);
         backByHand();
         toast(`Saved to "${col.name}".`, ...link);
       } else undoable({ it, unsaved: false, ids: [col.id], text: `Removed from "${col.name}".`, back: `Put back in "${col.name}".`, label: link[0], href: link[1], links: true });

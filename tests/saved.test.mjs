@@ -1203,7 +1203,7 @@ test('The collections a post is in come first in the list, which keeps its order
   assert.deepEqual(accounts['111'].collectionCalls, [0]);
 });
 
-test('Recent saves keep their order when a page of collections is already loading', async () => {
+test('Recent collections keep selection order through overlapping saves and pagination', async () => {
   await openSaved(ALL, GRID, (a) => { a.collections = many(25); });
   await inline(12);
   await listOn('Va3');
@@ -1214,10 +1214,18 @@ test('Recent saves keep their order when a page of collections is already loadin
     await page.locator('.sf-saveto-list').evaluate((list) => { list.scrollTop = list.scrollHeight; });
     for (let i = 0; account.collectionCalls.length < 2 && i < 100; i++) await page.waitForTimeout(20);
     assert.deepEqual(account.collectionCalls, [0, 20]);
-    await row('c16').click();
+    const finishFirstSave = gate('saveGate');
+    try {
+      await row('c16').click();
+      for (let i = 0; !saveCalls.length && i < 100; i++) await page.waitForTimeout(20);
+      assert.deepEqual(kinds(), ['add']);
+      account.saveGate = null;
+      await row('c18').click();
+      await note('Saved to "c18".');
+    } finally {
+      finishFirstSave();
+    }
     await note('Saved to "c16".');
-    await row('c18').click();
-    await note('Saved to "c18".');
     account.saveFails = ['add'];
     await row('c20').click();
     await note("Couldn't save to \"c20\".");
