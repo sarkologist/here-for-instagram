@@ -1,6 +1,6 @@
 // Performance evals for the stories carousel and the feed.
 //
-// Runs the extension's own scripts and content.css in Firefox, on an
+// Runs the extension's scripts and main styles in Firefox, on an
 // instagram.com origin whose requests are answered with synthetic accounts,
 // stories and posts, drives the carousel and the feed the ways people use
 // them, and measures what they would see: frame pacing while things move,
@@ -17,7 +17,7 @@
 //   node run.mjs --gecko-profile p.json   record a Firefox profiler profile
 //                                 (open it at profiler.firefox.com)
 //   node run.mjs --css '.sv-peek{box-shadow:none}'   A/B test a CSS override
-//   node run.mjs --src DIR        the extension's scripts and content.css from
+//   node run.mjs --src DIR        the extension's scripts and styles from
 //                                 DIR (e.g. an older version, from `git show`)
 //   node run.mjs --shot deck.png  screenshot the open viewer, and stop
 //   node run.mjs --shot-feed f.png  screenshot Following, and stop
@@ -45,7 +45,7 @@ const opt = (name, dflt) => {
   const i = args.indexOf(`--${name}`);
   return i < 0 ? dflt : args[i + 1];
 };
-const ROOT = resolve(opt('src', join(HERE, '..'))); // where the manifest, its scripts and content.css come from
+const ROOT = resolve(opt('src', join(HERE, '..'))); // where the manifest, scripts and styles come from
 const RUNS = Number(opt('runs', 3));
 const ONLY = opt('only', '') ? opt('only').split(',') : null;
 const HEADLESS = args.includes('--headless');
@@ -204,13 +204,15 @@ function makeVideos() {
 
 // The content scripts as the manifest has Firefox load them, at document start.
 const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0].js;
+const STYLES = ['content.css'];
+if (existsSync(join(ROOT, 'saving.css'))) STYLES.push('saving.css'); // older checkouts have both in content.css
 const FILES = {
   ...Object.fromEntries(SCRIPTS.map((f) => [`/perf/${f}`, [join(ROOT, f), 'text/javascript']])),
-  '/perf/content.css': [join(ROOT, 'content.css'), 'text/css'],
+  ...Object.fromEntries(STYLES.map((f) => [`/perf/${f}`, [join(ROOT, f), 'text/css']])),
   '/perf/probe.js': [join(HERE, 'probe.js'), 'text/javascript'],
   '/perf/feed-app.js': [join(HERE, 'feed-app.js'), 'text/javascript'],
 };
-const EXTENSION = '<link rel="stylesheet" href="/perf/content.css">'
+const EXTENSION = STYLES.map((f) => `<link rel="stylesheet" href="/perf/${f}">`).join('')
   + SCRIPTS.map((f) => `<script src="/perf/${f}"></script>`).join('');
 
 // One page for the whole session (one window, so it takes the foreground only
@@ -267,7 +269,8 @@ async function openPage(page, images, videos) {
     }
     if (FILES[path]) {
       let body = readFileSync(FILES[path][0], 'utf8');
-      if (path === '/perf/content.css' && opt('css')) body += `\n/* --css */\n${opt('css')}\n`;
+      const lastStyle = feed ? STYLES.at(-1) : 'content.css';
+      if (path === `/perf/${lastStyle}` && opt('css')) body += `\n/* --css */\n${opt('css')}\n`;
       if (PROFILE && path === '/perf/stories.js') body = instrument(body);
       if (PROFILE && path === '/perf/content.js') body = instrument(body, PROFILED_FEED);
       return route.fulfill({ contentType: FILES[path][1], body });

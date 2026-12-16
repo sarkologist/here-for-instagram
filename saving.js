@@ -79,13 +79,15 @@ const SinstaSaving = (surface) => {
     if (collsJob) return collsJob;
     if (colls && !(more && colls.after)) return Promise.resolve(colls);
     const prev = colls;
-    collsJob = collections(prev ? prev.after : null).then((got) => {
+    const job = collections(prev ? prev.after : null).then((got) => {
+      if (collsJob !== job) return null; // a new collection invalidated this load
       collsJob = null;
       if (!got) return prev; // null if nothing could be loaded
       colls = { items: [...(prev ? prev.items : []), ...got.items], after: got.after };
       return colls;
     });
-    return collsJob;
+    collsJob = job;
+    return job;
   }
 
   // Your username, from the sidebar's Saved link (or Profile's).
@@ -130,7 +132,7 @@ const SinstaSaving = (surface) => {
         const it = itemFor();
         if (!it || !btn.isConnected || !btn.matches(':hover') || newCol || (saveTo && saveTo.from === btn)) return;
         closeSaveTo();
-        openSaveTo(it, btn);
+        openSaveTo(it, btn, true);
       }, 300);
     });
     btn.addEventListener('pointerleave', () => {
@@ -143,16 +145,21 @@ const SinstaSaving = (surface) => {
     if (saveTo) leaveTimer = setTimeout(closeSaveTo, 300);
   }
 
-  function openSaveTo(it, from) {
-    const listNode = el('div', { className: 'sf-saveto-list' }, el('div', { className: 'sf-saveto-note' }, 'Loading…'));
+  function openSaveTo(it, from, focusSearch = false) {
+    const search = el('input', {
+      type: 'search', className: 'sf-saveto-search', ariaLabel: 'Search collections', placeholder: 'Search collections', autocomplete: 'off',
+    });
+    const status = el('div', { className: 'sf-saveto-note', role: 'status' }, 'Loading…');
+    const listNode = el('div', { className: 'sf-saveto-list' }, status);
     const add = button('sf-saveto-add', 'New collection', PLUS);
     const node = el('div', { className: 'sf-saveto', role: 'dialog', ariaLabel: 'Collections' },
-      el('div', { className: 'sf-saveto-head' }, el('span', {}, 'Collections'), add), listNode);
+      el('div', { className: 'sf-saveto-head' }, el('span', {}, 'Collections'), add), search, listNode);
     saveTo = { node, it, from };
     node.addEventListener('pointerenter', () => clearTimeout(leaveTimer));
     node.addEventListener('pointerleave', leaveSave);
     onTop(node);
     placeSaveTo();
+    if (focusSearch) search.focus({ preventScroll: true });
     add.addEventListener('click', () => {
       closeSaveTo();
       openNewCollection(it);
@@ -160,22 +167,34 @@ const SinstaSaving = (surface) => {
     // The collections it's in come first, then the rest, each in Instagram's
     // order. A row keeps its place while the list is open, ticked or not, and
     // what loads on scrolling goes after.
-    const listed = new Set();
+    const listed = new Map();
     const open = () => saveTo && saveTo.node === node;
+    let loaded;
+    let query = '';
+    let searchTimer;
+    let searchStopped = false;
+    const filter = () => {
+      let matches = false;
+      for (const { row, name } of listed.values()) {
+        row.hidden = !name.includes(query);
+        matches ||= !row.hidden;
+      }
+      const incomplete = query && loaded?.after && searchStopped;
+      status.hidden = matches && !incomplete;
+      if (incomplete) status.textContent = "Couldn't search all collections.";
+      else if (!matches) {
+        if (loaded === undefined) status.textContent = 'Loading…';
+        else if (!loaded) status.textContent = "Couldn't load your collections.";
+        else if (query && loaded.after) status.textContent = 'Searching collections…';
+        else status.textContent = query ? 'No matching collections.' : 'No collections yet.';
+      }
+      placeSaveTo();
+    };
     const fill = (got) => {
       if (!open()) return;
-      if (!got) {
-        listNode.replaceChildren(el('div', { className: 'sf-saveto-note' }, "Couldn't load your collections."));
-        return;
-      }
-      if (!got.items.length) {
-        listNode.replaceChildren(el('div', { className: 'sf-saveto-note' }, 'No collections yet.'));
-        return;
-      }
-      if (!listed.size) listNode.replaceChildren();
-      const more = got.items.filter((c) => !listed.has(c.id));
+      loaded = got;
+      const more = got ? got.items.filter((c) => !listed.has(c.id)) : [];
       listNode.append(...[...more.filter((c) => isIn(it, c)), ...more.filter((c) => !isIn(it, c))].map((c) => {
-        listed.add(c.id);
         const tick = icon(CHECK);
         tick.classList.add('sf-saveto-tick');
         const row = el('button', { type: 'button', className: 'sf-saveto-row' },
@@ -183,9 +202,10 @@ const SinstaSaving = (surface) => {
           el('span', { className: 'sf-saveto-name' }, c.name), tick);
         markIn(row, isIn(it, c));
         row.addEventListener('click', () => toggleIn(it, c, row));
+        listed.set(c.id, { row, name: c.name.toLocaleLowerCase() });
         return row;
       }));
-      placeSaveTo(); // taller now
+      filter();
     };
     // They come 20 at a time: a few more are loaded first if one it's in
     // isn't among them. Not time and again: the pointer only rested here.
@@ -200,10 +220,41 @@ const SinstaSaving = (surface) => {
       }
       return got;
     };
-    toTicked().then(fill);
+    // A filter can hide every row and leave nothing to scroll. While the
+    // query is active, keep looking through the remaining pages.
+    const loadMore = async () => {
+      if (!open() || !loaded?.after || collsJob) return;
+      do {
+        if (query && Sinsta.heldBack()) {
+          searchStopped = true;
+          filter();
+          return;
+        }
+        const { after } = loaded;
+        const got = await loadCollections(true);
+        if (!open()) return;
+        searchStopped = !got || got.after === after;
+        fill(got || loaded);
+      } while (!searchStopped && query && loaded?.after);
+    };
+    toTicked().then((got) => {
+      fill(got);
+      if (query) loadMore();
+    });
+    search.addEventListener('input', () => {
+      const next = search.value.trim().toLocaleLowerCase();
+      // Keep the field under the pointer when filtering makes the list shorter.
+      listNode.style.minHeight = next ? getComputedStyle(listNode).height : '';
+      query = next;
+      searchStopped = false;
+      listNode.scrollTop = 0;
+      filter();
+      clearTimeout(searchTimer);
+      if (query) searchTimer = setTimeout(loadMore, 250);
+    });
     listNode.addEventListener('scroll', () => {
-      if (listNode.scrollTop + listNode.clientHeight < listNode.scrollHeight - 40) return;
-      if (colls && colls.after && !collsJob) loadCollections(true).then(fill);
+      if (query || listNode.scrollTop + listNode.clientHeight < listNode.scrollHeight - 40) return;
+      loadMore();
     });
   }
 
@@ -332,7 +383,7 @@ const SinstaSaving = (surface) => {
         return;
       }
       closeNewCollection();
-      colls = null; // list it next time
+      colls = collsJob = null; // list it next time
       if (id) it.inCollections = [...(it.inCollections || []), id];
       savesChanged(it, true, id);
       backByHand();
@@ -488,10 +539,15 @@ const SinstaSaving = (surface) => {
       }
       return true;
     }
-    if (saveTo && e.key === 'Escape') {
+    if (!saveTo) return false;
+    if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       closeSaveTo();
+      return true;
+    }
+    if (saveTo.node.contains(e.target)) {
+      e.stopImmediatePropagation();
       return true;
     }
     return false;
