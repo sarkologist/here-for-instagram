@@ -678,41 +678,44 @@ const Sinsta = (() => {
     return { items, after: next };
   }
 
-  // One page of Explore's grid (the one under Instagram's search box), as
-  // { items, after } where `after` is null at the end, or null on failure.
-  // Instagram lays it out in sections (a big reel beside four tiles, rows
-  // of tiles); the posts come in the order the sections hold them.
+  // A page from Instagram's Explore grid loader. It returns sections of
+  // media, and a cursor and session token for asking for the next page.
   async function explorePage(after) {
     const paging = after ? JSON.parse(after) : {};
     const q = new URLSearchParams({
-      include_fixed_destinations: 'true',
       is_nonpersonalized_explore: 'false',
       is_prefetch: 'false',
-      omit_cover_media: 'false',
+      module: 'explore_popular',
       ...paging,
     });
-    const res = await api(`/api/v1/discover/web/explore_grid/?${q}`);
+    const res = await api(`/api/v1/discover/topical_explore/?${q}`);
     if (!res || !Array.isArray(res.sectional_items)) return null;
     const items = [];
     const walk = (o) => {
       if (!o || typeof o !== 'object') return;
-      if (o.media && o.media.code) {
-        const it = mediaItem(o.media);
+      const media = o.media?.code ? o.media : o.code && o.user ? o : null;
+      if (media) {
+        const it = mediaItem(media);
         if (it) {
-          if (o.media.ad_id || o.ad) it.ad = true;
+          if (media.ad_id || o.ad) it.ad = true;
           items.push(it);
         }
         return;
       }
       for (const v of Array.isArray(o) ? o : Object.values(o)) walk(v);
     };
-    for (const s of res.sectional_items) walk(s.layout_content);
-    const more = res.more_available && res.next_max_id != null;
+    for (const section of res.sectional_items) {
+      const layout = section?.layout_content;
+      if (Array.isArray(layout?.fill_items)) {
+        walk(layout.fill_items);
+        walk(layout.one_by_two_item || layout.two_by_two_item || layout.primary_item);
+      } else walk(layout);
+    }
+    if (res.sectional_items.length && !items.length) return null;
     return {
       items,
-      after: more ? JSON.stringify({
-        max_id: String(res.next_max_id),
-        ...(res.rank_token ? { rank_token: res.rank_token } : {}),
+      after: res.more_available && res.max_id != null ? JSON.stringify({
+        max_id: String(res.max_id),
         ...(res.session_paging_token ? { session_paging_token: res.session_paging_token } : {}),
       }) : null,
     };

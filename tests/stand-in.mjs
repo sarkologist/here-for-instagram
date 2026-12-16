@@ -485,17 +485,24 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
       const more = start + 12 < all.length;
       return json({ items: all.slice(start, start + 12).map((m) => ({ media: m })), more_available: more, ...(more ? { next_max_id: String(start + 12) } : {}), status: 'ok' });
     }
-    if (path === '/api/v1/discover/web/explore_grid/') {
-      if (!acc.explore) return route.fulfill({ status: 500, body: '' });
-      // Pages of 6, in sections of 3, max_id being the page's number.
-      const n = Number(new URL(req.url()).searchParams.get('max_id') || 0);
-      const page = acc.explore.slice(n * 6, n * 6 + 6);
+    if (path === '/api/v1/discover/topical_explore/') {
+      if (!acc.explore) return route.fulfill({ status: 404, body: '' });
+      // Pages of 6. The next request must pass back the cursor and token.
+      const q = new URL(req.url()).searchParams;
+      const n = Number(q.get('max_id') || 0);
+      if (q.get('module') !== 'explore_popular' || q.get('is_nonpersonalized_explore') !== 'false'
+        || q.get('is_prefetch') !== 'false' || (n && q.get('session_paging_token') !== `explore-page-${n}`)) {
+        return route.fulfill({ status: 400, body: '' });
+      }
+      const posts = acc.explore.slice(n * 6, n * 6 + 6);
       const more = (n + 1) * 6 < acc.explore.length;
-      const sections = [page.slice(0, 3), page.slice(3)].filter((p) => p.length).map((p) => ({
-        layout_type: 'media_grid',
-        layout_content: { medias: p.map((m) => (m.ad ? { media: { ...m.ad, ad_id: '1' } } : { media: m })) },
-      }));
-      return json({ sectional_items: sections, more_available: more, next_max_id: more ? String(n + 1) : null, rank_token: 'r' });
+      const sections = [posts.slice(0, 3), posts.slice(3)].filter((p) => p.length).map((p, i) => {
+        const items = p.map((m) => (m.ad ? { ...m.ad, ad_id: '1' } : m));
+        return i === 0
+          ? { layout_type: 'media_grid', layout_content: { medias: items.map((media) => ({ media })) } }
+          : { layout_type: 'one_by_two_left', layout_content: { one_by_two_item: { clips: { items: [{ media: items.at(-1) }] } }, fill_items: items.slice(0, -1) } };
+      });
+      return json({ sectional_items: sections, more_available: more, max_id: more ? String(n + 1) : null, session_paging_token: `explore-page-${n + 1}` });
     }
     // Every query asked, as { path, doc, vars } (`blocked`: the session's
     // queries all get Instagram's "Page not found" page).
