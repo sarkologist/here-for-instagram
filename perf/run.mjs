@@ -269,7 +269,8 @@ async function openPage(page, images, videos) {
     }
     if (FILES[path]) {
       let body = readFileSync(FILES[path][0], 'utf8');
-      if (path === '/perf/content.css' && opt('css')) body += `\n/* --css */\n${opt('css')}\n`;
+      const lastStyle = feed ? STYLES.at(-1) : 'content.css';
+      if (path === `/perf/${lastStyle}` && opt('css')) body += `\n/* --css */\n${opt('css')}\n`;
       if (PROFILE && path === '/perf/stories.js') body = instrument(body);
       if (PROFILE && path === '/perf/content.js') body = instrument(body, PROFILED_FEED);
       return route.fulfill({ contentType: FILES[path][1], body });
