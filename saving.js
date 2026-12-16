@@ -234,8 +234,8 @@ const SinstaSaving = (surface) => {
         const got = await loadCollections(true);
         if (!open()) return;
         searchStopped = !got || got.after === after;
-        fill(got);
-      } while (query && loaded.after && !searchStopped);
+        fill(got || loaded);
+      } while (!searchStopped && query && loaded?.after);
     };
     toTicked().then((got) => {
       fill(got);
