@@ -75,9 +75,10 @@
   font: inherit;
 }
 
-.sf-saveto-search:focus {
-  outline: 2px solid rgb(var(--ig-primary-button, 0, 149, 246));
-  outline-offset: -2px;
+.sf-saveto-search:focus,
+.sf-saveto-row:focus-visible {
+  outline: 1px solid rgb(var(--ig-secondary-text, 115, 115, 115));
+  outline-offset: -1px;
 }
 
 .sf-saveto-list {
@@ -100,14 +101,8 @@
   display: none !important;
 }
 
-.sf-saveto-row:hover,
-.sf-saveto-search:focus + .sf-saveto-list .sf-saveto-row[data-active] {
+.sf-saveto-row[data-active] {
   background: rgb(var(--ig-secondary-background, 239, 239, 239)) !important;
-}
-
-.sf-saveto-search:focus + .sf-saveto-list .sf-saveto-row[data-active] {
-  outline: 2px solid rgb(var(--ig-primary-button, 0, 149, 246));
-  outline-offset: -2px;
 }
 
 .sf-saveto-row img,

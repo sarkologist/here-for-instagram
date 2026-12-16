@@ -1169,8 +1169,11 @@ test('Collection search starts on the first row and scrolls with the arrow keys'
   await page.keyboard.press('ArrowUp');
   assert.equal(await active(), 'c1');
   await page.keyboard.press('Enter');
-  assert.equal(await page.getByRole('button', { name: 'c1', exact: true }).getAttribute('aria-pressed'), 'true');
+  const first = page.getByRole('button', { name: 'c1', exact: true });
+  assert.equal(await first.getAttribute('aria-pressed'), 'true');
 
+  // Scrolling rows under the stationary pointer should leave the arrows in charge.
+  await first.hover();
   for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown');
   assert.equal(await active(), 'c8');
   assert.ok(await page.locator('.sf-saveto-list').evaluate((list) => list.scrollTop > 0));
@@ -1180,6 +1183,48 @@ test('Collection search starts on the first row and scrolls with the arrow keys'
   await page.keyboard.press('Enter');
   await note('Saved to "c7".');
   assert.deepEqual(kinds(), ['add']);
+});
+
+test('The collection highlight follows the last mouse movement or arrow key', async () => {
+  await openSaved();
+  await inline(12);
+  await listOn('Va3');
+  const search = page.getByRole('searchbox', { name: 'Search collections' });
+  const trips = page.getByRole('button', { name: 'trips', exact: true });
+  const food = page.getByRole('button', { name: 'food', exact: true });
+  const active = () => search.evaluate((input) => document.getElementById(input.getAttribute('aria-activedescendant'))?.textContent);
+  const shade = (row) => row.evaluate((button) => getComputedStyle(button).backgroundColor);
+  const grey = await shade(trips);
+  const plain = await shade(food);
+  assert.notEqual(grey, plain);
+  assert.equal(await active(), 'trips');
+  assert.equal(await trips.evaluate((button) => getComputedStyle(button).outlineStyle), 'none');
+  assert.equal(await search.evaluate((input) => getComputedStyle(input).outlineWidth), '1px');
+
+  await food.hover({ position: { x: 16, y: 16 } });
+  assert.equal(await active(), 'food');
+  assert.deepEqual([await shade(trips), await shade(food)], [plain, grey]);
+
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await active(), 'trips');
+  assert.equal(await food.evaluate((button) => button.matches(':hover')), true);
+  assert.deepEqual([await shade(trips), await shade(food)], [grey, plain]);
+
+  await food.hover({ position: { x: 24, y: 16 } });
+  assert.equal(await active(), 'food');
+  await page.keyboard.press('Enter');
+  await note('Saved to "food".');
+
+  const focused = () => page.evaluate(() => document.activeElement.textContent);
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'trips');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await focused(), 'food');
+  await trips.hover();
+  assert.equal(await active(), 'trips');
+  assert.equal(await focused(), 'trips');
+  await page.keyboard.press('Enter');
+  await note('Saved to "trips".');
 });
 
 test('The collections a post is in come first in the list, which keeps its order while open', async () => {
