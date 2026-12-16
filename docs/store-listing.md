@@ -97,6 +97,14 @@ Captions, in order:
 
 ## Release notes
 
+### 2.5.0
+
+- Saved posts and collections open in Here’s list or grid. Undo restores posts removed from Saved or from a collection.
+- Like and save directly from a grid tile. Hover over Save to search collections, use the arrow keys to choose one, and press Enter to save. Collections containing the post appear first, and recent saves update the order for the next time the picker opens.
+- Explore loads posts again using Instagram’s current web endpoint.
+- Search focuses the search box when opened. The post player keeps loaded comments when moving between posts and returns to the right page when closed from a chat link.
+- Grid carousels decode photos on hover to reduce memory use during long browsing sessions.
+
 ### 2.4.0
 
 - One person at a time: a setting that shows Following and Favourites one account at a time instead of everyone together. A column lists the accounts with posts loaded, by their newest post, with how long ago it was and how many of those posts you haven't seen; click one, or use ← and →. Stories move into the column: an account with one has a ring round its picture, which plays it.
