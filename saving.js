@@ -78,16 +78,26 @@ const SinstaSaving = (surface) => {
   function loadCollections(more = false) {
     if (collsJob) return collsJob;
     if (colls && !(more && colls.after)) return Promise.resolve(colls);
-    const prev = colls;
-    const job = collections(prev ? prev.after : null).then((got) => {
+    const job = collections(colls?.after ?? null).then((got) => {
       if (collsJob !== job) return null; // a new collection invalidated this load
       collsJob = null;
-      if (!got) return prev; // null if nothing could be loaded
-      colls = { items: [...(prev ? prev.items : []), ...got.items], after: got.after };
+      if (!got) return colls; // null if nothing could be loaded
+      // Merge into the current order: a save may have promoted a collection
+      // while this page was on its way.
+      const items = new Map(colls?.items.map((c) => [c.id, c]));
+      for (const c of got.items) items.set(c.id, c);
+      colls = { items: [...items.values()], after: got.after };
       return colls;
     });
     collsJob = job;
     return job;
+  }
+
+  function promoteCollection(id) {
+    if (!colls) return;
+    const { items } = colls;
+    const at = items.findIndex((c) => c.id === id);
+    if (at > 0) colls = { ...colls, items: [items[at], ...items.slice(0, at), ...items.slice(at + 1)] };
   }
 
   // Your username, from the sidebar's Saved link (or Profile's).
@@ -165,9 +175,9 @@ const SinstaSaving = (surface) => {
       closeSaveTo();
       openNewCollection(it);
     });
-    // The collections it's in come first, then the rest, each in Instagram's
-    // order. A row keeps its place while the list is open, ticked or not, and
-    // what loads on scrolling goes after.
+    // The collections it's in come first, then the rest, in cached order.
+    // A row keeps its place while the list is open, and what loads on
+    // scrolling goes after.
     const listed = new Map();
     const open = () => saveTo && saveTo.node === node;
     let loaded;
@@ -372,6 +382,7 @@ const SinstaSaving = (surface) => {
       redraw();
       const link = ['View collection', savedHref(col)];
       if (on) {
+        promoteCollection(col.id);
         backByHand();
         toast(`Saved to "${col.name}".`, ...link);
       } else undoable({ it, unsaved: false, ids: [col.id], text: `Removed from "${col.name}".`, back: `Put back in "${col.name}".`, label: link[0], href: link[1], links: true });

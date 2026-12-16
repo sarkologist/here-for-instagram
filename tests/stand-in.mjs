@@ -561,6 +561,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
         // Your collections, 20 a page (`collectionCalls`: where each began).
         const from = Number(vars.after) || 0;
         (acc.collectionCalls ||= []).push(from);
+        if (acc.collectionsGate) await acc.collectionsGate;
         const more = acc.collections.length > from + 20;
         if (from && acc.collectionsFail) return json({ data: null, errors: [{ message: 'failed' }] });
         return json({

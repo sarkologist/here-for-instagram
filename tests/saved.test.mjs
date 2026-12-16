@@ -1199,7 +1199,38 @@ test('The collections a post is in come first in the list, which keeps its order
   await listOn('Va3');
   assert.deepEqual(await rows(), ['+c4', '+c5', 'c1', 'c2', 'c3', 'c6']);
   await listOn('Va5');
-  assert.deepEqual(await rows(), ['c1', 'c2', 'c3', 'c4', 'c5', 'c6']);
+  assert.deepEqual(await rows(), ['c4', 'c1', 'c2', 'c3', 'c5', 'c6']);
+  assert.deepEqual(accounts['111'].collectionCalls, [0]);
+});
+
+test('Recent saves keep their order when a page of collections is already loading', async () => {
+  await openSaved(ALL, GRID, (a) => { a.collections = many(25); });
+  await inline(12);
+  await listOn('Va3');
+  const finish = gate('collectionsGate');
+  const account = accounts['111'];
+  const row = (name) => page.getByRole('button', { name, exact: true });
+  try {
+    await page.locator('.sf-saveto-list').evaluate((list) => { list.scrollTop = list.scrollHeight; });
+    for (let i = 0; account.collectionCalls.length < 2 && i < 100; i++) await page.waitForTimeout(20);
+    assert.deepEqual(account.collectionCalls, [0, 20]);
+    await row('c16').click();
+    await note('Saved to "c16".');
+    await row('c18').click();
+    await note('Saved to "c18".');
+    account.saveFails = ['add'];
+    await row('c20').click();
+    await note("Couldn't save to \"c20\".");
+    // A later page can include a collection the first page already had.
+    account.collections.splice(20, 0, account.collections[17]);
+  } finally {
+    finish();
+  }
+  await row('c25').waitFor();
+  assert.deepEqual((await rows()).slice(14, 21), ['c15', '+c16', 'c17', '+c18', 'c19', 'c20', 'c21']);
+  await listOn('Va5');
+  assert.deepEqual(await rows(), ['c18', 'c16', ...many(25).map((c) => c.name).filter((name) => name !== 'c18' && name !== 'c16')]);
+  assert.deepEqual(account.collectionCalls, [0, 20], 'reopening uses the cached order');
 });
 
 test('A collection past the first 20 comes first too, if the post is in it; the rest load on scrolling, after', async () => {
