@@ -284,17 +284,22 @@ const SinstaSaving = (surface) => {
       loadMore();
     });
     const selectRow = (e) => {
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch' && e.type !== 'click') return;
       const row = e.target.closest('.sf-saveto-row');
       if (!row || row === active?.row) return;
       const entry = visible.find((candidate) => candidate.row === row);
-      if (entry) select(entry);
+      if (!entry) return;
+      select(entry);
+      const focused = document.activeElement;
+      if (focused !== row && focused?.matches('.sf-saveto-row')) row.focus({ preventScroll: true });
     };
-    for (const type of ['pointermove', 'pointerdown', 'focusin']) listNode.addEventListener(type, selectRow);
+    for (const type of ['pointermove', 'pointerdown', 'focusin', 'click']) listNode.addEventListener(type, selectRow);
 
     function searchKey(e) {
-      if (e.target !== search || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (e.key === 'Enter') {
+      const inSearch = e.target === search;
+      if (!inSearch && !e.target.matches('.sf-saveto-row')) return;
+      if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (inSearch && e.key === 'Enter') {
         e.preventDefault();
         if (!e.repeat && active && !isIn(it, active.collection)) toggleIn(it, active.collection, active.row);
         return;
@@ -305,6 +310,7 @@ const SinstaSaving = (surface) => {
       if (!active) return;
       const index = Math.max(0, Math.min(visible.length - 1, visible.indexOf(active) + step));
       select(visible[index]);
+      if (!inSearch) active.row.focus({ preventScroll: true });
       // Scroll just the list so a key does not move the page and close it.
       const row = active.row.getBoundingClientRect();
       const list = listNode.getBoundingClientRect();

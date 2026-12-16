@@ -1169,8 +1169,11 @@ test('Collection search starts on the first row and scrolls with the arrow keys'
   await page.keyboard.press('ArrowUp');
   assert.equal(await active(), 'c1');
   await page.keyboard.press('Enter');
-  assert.equal(await page.getByRole('button', { name: 'c1', exact: true }).getAttribute('aria-pressed'), 'true');
+  const first = page.getByRole('button', { name: 'c1', exact: true });
+  assert.equal(await first.getAttribute('aria-pressed'), 'true');
 
+  // Scrolling rows under the stationary pointer should leave the arrows in charge.
+  await first.hover();
   for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown');
   assert.equal(await active(), 'c8');
   assert.ok(await page.locator('.sf-saveto-list').evaluate((list) => list.scrollTop > 0));
@@ -1211,6 +1214,17 @@ test('The collection highlight follows the last mouse movement or arrow key', as
   assert.equal(await active(), 'food');
   await page.keyboard.press('Enter');
   await note('Saved to "food".');
+
+  const focused = () => page.evaluate(() => document.activeElement.textContent);
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'trips');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await focused(), 'food');
+  await trips.hover();
+  assert.equal(await active(), 'trips');
+  assert.equal(await focused(), 'trips');
+  await page.keyboard.press('Enter');
+  await note('Saved to "trips".');
 });
 
 test('The collections a post is in come first in the list, which keeps its order while open', async () => {
