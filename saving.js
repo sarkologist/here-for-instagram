@@ -244,8 +244,7 @@ const SinstaSaving = (surface) => {
     search.addEventListener('input', () => {
       const next = search.value.trim().toLocaleLowerCase();
       // Keep the field under the pointer when filtering makes the list shorter.
-      if (next && !query) listNode.style.minHeight = getComputedStyle(listNode).height;
-      if (!next) listNode.style.minHeight = '';
+      listNode.style.minHeight = next ? getComputedStyle(listNode).height : '';
       query = next;
       searchStopped = false;
       listNode.scrollTop = 0;
