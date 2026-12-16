@@ -1182,6 +1182,37 @@ test('Collection search starts on the first row and scrolls with the arrow keys'
   assert.deepEqual(kinds(), ['add']);
 });
 
+test('The collection highlight follows the last mouse movement or arrow key', async () => {
+  await openSaved();
+  await inline(12);
+  await listOn('Va3');
+  const search = page.getByRole('searchbox', { name: 'Search collections' });
+  const trips = page.getByRole('button', { name: 'trips', exact: true });
+  const food = page.getByRole('button', { name: 'food', exact: true });
+  const active = () => search.evaluate((input) => document.getElementById(input.getAttribute('aria-activedescendant'))?.textContent);
+  const shade = (row) => row.evaluate((button) => getComputedStyle(button).backgroundColor);
+  const grey = await shade(trips);
+  const plain = await shade(food);
+  assert.notEqual(grey, plain);
+  assert.equal(await active(), 'trips');
+  assert.equal(await trips.evaluate((button) => getComputedStyle(button).outlineStyle), 'none');
+  assert.equal(await search.evaluate((input) => getComputedStyle(input).outlineWidth), '1px');
+
+  await food.hover({ position: { x: 16, y: 16 } });
+  assert.equal(await active(), 'food');
+  assert.deepEqual([await shade(trips), await shade(food)], [plain, grey]);
+
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await active(), 'trips');
+  assert.equal(await food.evaluate((button) => button.matches(':hover')), true);
+  assert.deepEqual([await shade(trips), await shade(food)], [grey, plain]);
+
+  await food.hover({ position: { x: 24, y: 16 } });
+  assert.equal(await active(), 'food');
+  await page.keyboard.press('Enter');
+  await note('Saved to "food".');
+});
+
 test('The collections a post is in come first in the list, which keeps its order while open', async () => {
   await openSaved(ALL, GRID, (a) => {
     a.collections = many(6);

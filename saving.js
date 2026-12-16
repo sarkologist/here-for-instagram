@@ -283,6 +283,14 @@ const SinstaSaving = (surface) => {
       if (query || listNode.scrollTop + listNode.clientHeight < listNode.scrollHeight - 40) return;
       loadMore();
     });
+    const selectRow = (e) => {
+      if (e.pointerType === 'touch') return;
+      const row = e.target.closest('.sf-saveto-row');
+      if (!row || row === active?.row) return;
+      const entry = visible.find((candidate) => candidate.row === row);
+      if (entry) select(entry);
+    };
+    for (const type of ['pointermove', 'pointerdown', 'focusin']) listNode.addEventListener(type, selectRow);
 
     function searchKey(e) {
       if (e.target !== search || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
