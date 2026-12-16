@@ -2409,11 +2409,11 @@ const tiles = () => settled(() => page.evaluate(() => [...document.querySelector
   .map((a) => a.getAttribute('href'))));
 
 test('Explore: its grid in the same tiles as Home, without Instagram\'s search box', async () => {
-  await openExplore({ ...GRID, 'sinsta-prefs': { lastView: 'following' } });
-  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length >= 6, null, { timeout: 10000 });
+  await openExplore({ 'sinsta-surface': { layout: 'grid', cols: { explore: 1 } }, 'sinsta-prefs': { lastView: 'following' } });
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-tile').length >= 5, null, { timeout: 10000 });
   const got = await tiles();
-  assert.ok(got.length >= 6, `tiles: ${got}`);
-  assert.ok(got.includes('/p/Ea/') && got.includes('/reel/Eb/') && got.includes('/p/Ec/'));
+  assert.ok(got.length >= 5, `tiles: ${got}`);
+  assert.deepEqual(got.slice(0, 5), ['/p/Ea/', '/reel/Eb/', '/p/Ec/', '/p/Ex0/', '/p/Ex1/']);
   assert.ok(!got.includes('/p/Ead/'), 'no ads');
   // Neither Instagram's search box (that's Search) nor its grid shows.
   const box = await page.evaluate(() => ({
@@ -2452,7 +2452,7 @@ test('Search, in Instagram\'s menu, is its search box alone: no Explore grid, ou
   await open('following', GRID);
   await posts();
   accounts['111'].explore = [media('Ea', 'ann', { following: false })];
-  const exploreCalls = () => requestLog.filter((r) => r.path.includes('explore_grid')).length;
+  const exploreCalls = () => requestLog.filter((r) => r.path.startsWith('/api/v1/discover/')).length;
   await page.evaluate(() => document.querySelector('body > nav a[href="/explore/"]').click());
   await page.waitForURL(`${ORIGIN}/explore/`);
   // The box, with the cursor in it: Instagram's recent searches show.
@@ -2510,12 +2510,16 @@ test('Explore, from the tab bar, is the grid again after Search', async () => {
     { path: '/explore/', search: false });
 });
 
-test('Explore falls back to Instagram\'s page when its grid can\'t be loaded', async () => {
-  await freshContext(GRID);
-  await logIn('111');
-  await page.goto(`${ORIGIN}/explore/`);
-  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-sinsta-surface')
-    && getComputedStyle(document.querySelector('main .results')).visibility === 'visible', null, { timeout: 8000 });
+test('Explore falls back to Instagram\'s page on a 404 or unreadable tiles', async () => {
+  for (const explore of [null, [{}]]) {
+    await freshContext(GRID);
+    await logIn('111');
+    accounts['111'].explore = explore;
+    await page.goto(`${ORIGIN}/explore/`);
+    await page.waitForFunction(() => document.documentElement.hasAttribute('data-sinsta-surface'));
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-sinsta-surface')
+      && getComputedStyle(document.querySelector('main .results')).visibility === 'visible', null, { timeout: 8000 });
+  }
 });
 
 // ---- Profiles ----------------------------------------------------------------
