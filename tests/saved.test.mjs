@@ -1114,6 +1114,7 @@ test('Hovering Save in the player focuses collection search, including collectio
   await openSaved(ALL, GRID, (a) => {
     a.collections = many(45);
     a.collections[42].name = 'Night trips';
+    a.collections[43].name = 'Day trips';
   });
   await inline(12);
   await page.click('.sf-tile[href="/p/Va3/"]');
@@ -1125,8 +1126,9 @@ test('Hovering Save in the player focuses collection search, including collectio
 
   await page.keyboard.type('  TRIPS  ');
   const result = page.getByRole('button', { name: 'Night trips' });
-  await result.waitFor();
-  assert.equal(await page.locator('.sf-saveto-row:visible').count(), 1);
+  const next = page.getByRole('button', { name: 'Day trips' });
+  await next.waitFor();
+  assert.equal(await page.locator('.sf-saveto-row:visible').count(), 2);
   assert.deepEqual(accounts['111'].collectionCalls, [0, 20, 40]);
   assert.ok(page.url().endsWith('/p/Va3/'));
 
@@ -1143,6 +1145,10 @@ test('Hovering Save in the player focuses collection search, including collectio
   assert.equal(await page.locator('.sf-saveto-row:visible').count(), 45);
   await search.fill('trips');
   assert.equal(await search.getAttribute('aria-activedescendant'), await result.getAttribute('id'));
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await search.getAttribute('aria-activedescendant'), await next.getAttribute('id'));
+  assert.ok(page.url().endsWith('/p/Va3/'));
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await note('Saved to "Night trips".');
   await page.keyboard.press('Escape');
