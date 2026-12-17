@@ -521,6 +521,29 @@ test('A tab loading its seen history keeps marks and removals made after the sna
   await other.close();
 });
 
+for (const on of [true, false]) {
+  test(`A failed seen ${on ? 'write' : 'removal'} warns and keeps the change in this tab`, async () => {
+    await open('following', { ...GRID, ...(!on && { 'sinsta-seen:Xfailed': NOW - 10 }) });
+    await page.evaluate(() => Sinsta.home.ready);
+    const result = await page.evaluate(async (on) => {
+      const method = on ? 'setItem' : 'removeItem';
+      const original = Storage.prototype[method];
+      Storage.prototype[method] = function (key, ...args) {
+        if (key === 'sinsta-seen:Xfailed') {
+          const error = new DOMException('storage unavailable', 'QuotaExceededError');
+          throw error;
+        }
+        return original.call(this, key, ...args);
+      };
+      Sinsta.home.setSeen('Xfailed', on);
+      return !!Sinsta.home.seenAt('Xfailed');
+    }, on);
+    assert.equal(result, on);
+    await page.getByText("Couldn't save seen history.", { exact: false }).waitFor({ timeout: 3000 });
+    assert.equal(!!(await storedSeen()).Xfailed, !on);
+  });
+}
+
 test('Seen marks kept as one list move to one per post; old ones go', async () => {
   const day = 86400;
   await open('following', { ...LIST, 'sinsta-seen': { Cold: NOW - day, Cancient: NOW - 61 * day }, 'sinsta-seen:Cexpired': NOW - 61 * day, 'sinsta-seen:Ckept': NOW - 2 * day });

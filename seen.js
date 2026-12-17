@@ -20,8 +20,22 @@ Sinsta.seenStore = (() => {
     remove: (keys) => { for (const k of [].concat(keys)) localStorage.removeItem(k); },
   };
   const store = ext ? ext.local : local;
-  // Whether it worked.
-  const tryTo = (f) => { try { return Promise.resolve(f()).then(() => true, () => false); } catch (_) { return Promise.resolve(false); } };
+  // Keep the change in this tab. Retrying later could overwrite a newer
+  // decision in another tab. Report the operation without logging post IDs.
+  let warnedAt = -Infinity;
+  async function tryTo(f, action) {
+    try {
+      await f();
+      return true;
+    } catch (error) {
+      if (action && performance.now() - warnedAt >= 30000) {
+        warnedAt = performance.now();
+        console.warn('Hide seen could not ' + action, error?.name);
+        Sinsta.toast("Couldn't save seen history. Some changes may be lost on reload.");
+      }
+      return false;
+    }
+  }
 
   // Map code -> unix seconds; empty if storage can't be read.
   async function load() {
@@ -51,8 +65,8 @@ Sinsta.seenStore = (() => {
     return seen;
   }
 
-  const add = (code, t) => tryTo(() => store.set({ [PREFIX + code]: t }));
-  const remove = (code) => tryTo(() => store.remove(PREFIX + code));
+  const add = (code, t) => tryTo(() => store.set({ [PREFIX + code]: t }), 'mark a post as seen');
+  const remove = (code) => tryTo(() => store.remove(PREFIX + code), 'remove a seen mark');
 
   // fn(code, unix seconds, or undefined when unmarked), for every mark made or
   // taken off, in this tab too in an extension.

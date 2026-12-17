@@ -222,5 +222,5 @@ Object.assign(Sinsta, (() => {
   }, true);
   window.addEventListener('popstate', closeSheet);
 
-  return { sendButton, sendOpen: () => !!sheet };
+  return { toast, sendButton, sendOpen: () => !!sheet };
 })());
