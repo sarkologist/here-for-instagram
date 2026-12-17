@@ -219,10 +219,10 @@
   }
 
   let mosaic = false;
-  Sinsta.settings?.onChange(({ reelsMosaic }) => {
-    if (mosaic === reelsMosaic) return;
-    mosaic = reelsMosaic;
-    if (active && isGrid() && Sinsta.views.isReels(cur)) reflow();
+  Sinsta.settings?.onChange(({ gridMosaic }) => {
+    if (mosaic === gridMosaic) return;
+    mosaic = gridMosaic;
+    if (active && isGrid()) reflow();
   });
 
   // Keep the post at the top of the view in place across the reflow.
@@ -657,8 +657,8 @@
         for (let i = 0; i < cols(); i++) columns.push({ node: el('div', { className: 'sf-col' }), h: 0 });
         content.append(...columns.map((c) => c.node));
         // No tile taller than the window, however few the columns.
-        content.classList.toggle('sf-mosaic', mosaic && Sinsta.views.isReels(cur));
-        const tallest = cur === 'reels' || content.classList.contains('sf-mosaic') ? 9 / 16 : 0.8;
+        content.classList.toggle('sf-mosaic', mosaic);
+        const tallest = cur === 'reels' || mosaic ? 9 / 16 : 0.8;
         content.style.maxWidth = `calc(${cols()} * (100vh - 120px) * ${tallest} + ${(cols() - 1) * 3}px)`;
       } else {
         content.style.maxWidth = '';

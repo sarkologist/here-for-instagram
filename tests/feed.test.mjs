@@ -3426,7 +3426,7 @@ test('Profile Reposts and Tagged: other accounts\' posts in the same tiles', asy
   assert.ok(await page.evaluate(() => document.querySelector('.sf-tile[href*="Tg1/"] .sf-dots, .sf-tile[href*="Tg1/"] [class*="dot"]') !== null));
 });
 
-test('Reels mosaic fits mixed previews, persists on profile Reels and switches back to uniform tiles', async () => {
+test('Uncropped mosaic applies across Reels, Following and profile Reels', async () => {
   await freshContext(GRID);
   await logIn('111');
   accounts['111'].posts = { alice: [media('Pa1', 'alice')] };
@@ -3446,7 +3446,7 @@ test('Reels mosaic fits mixed previews, persists on profile Reels and switches b
   };
   const toggle = async () => {
     await page.click('.sinsta-gear');
-    await page.click('input[name=reelsMosaic]');
+    await page.click('.sinsta-set-layout input[name=gridMosaic]');
     await page.keyboard.press('Escape');
   };
   await check(0, 9 / 16, 'cover');
@@ -3457,11 +3457,34 @@ test('Reels mosaic fits mixed previews, persists on profile Reels and switches b
   await tile(0).hover();
   assert.equal(await tile(0).locator('.sr-preview.sr-on video').evaluate((v) => getComputedStyle(v).objectFit), 'contain');
   assert.equal(await tile(0).locator('.sr-preview.sr-on').evaluate((host) => getComputedStyle(host).backgroundColor), 'rgb(0, 0, 0)');
-  accounts['111'].feeds.following = reels;
+  const wide = media('Mix3', 'alice', { size: [2100, 900], slides: 2 });
+  wide.carousel_media[1] = media('Portrait', 'alice', { size: [900, 1600] });
+  accounts['111'].feeds.following = [...reels, wide];
   await page.goto(`${ORIGIN}/?variant=following`);
+  await check(1, 9 / 16, 'contain');
+  await check(3, 21 / 9, 'contain');
+  await tile(1).hover();
+  assert.equal(await tile(1).locator('.sr-preview.sr-on video').evaluate((v) => getComputedStyle(v).objectFit), 'contain');
+  await tile(3).hover({ position: { x: 200, y: 30 } });
+  assert.equal(await tile(3).locator('.sf-cell:nth-child(2) img').evaluate((img) => getComputedStyle(img).objectFit), 'contain');
+  await toggle();
   await check(1, 0.8, 'cover');
+  await check(3, 1.91, 'cover');
+  await toggle();
+  await check(1, 9 / 16, 'contain');
   await page.goto(`${ORIGIN}/alice/reels/`);
   await check(0, 16 / 9, 'contain');
   await toggle();
   await check(0, 9 / 16, 'cover');
+});
+
+test('Following inherits the previous Reels mosaic choice until the user turns it off', async () => {
+  await open('following', { ...GRID, 'sinsta-settings': { reelsMosaic: true } });
+  const photo = page.locator('.sf-tile[href="/p/Calice1/"] .sf-cell img');
+  const fit = () => photo.evaluate((img) => getComputedStyle(img).objectFit);
+  assert.equal(await fit(), 'contain');
+  await page.click('.sinsta-gear');
+  await page.uncheck('input[name=gridMosaic]');
+  await page.reload();
+  assert.equal(await fit(), 'cover');
 });

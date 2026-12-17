@@ -83,7 +83,8 @@ Sinsta.views = (() => {
   const isReels = (view) => view === 'reels' || colsKey(view) === 'profile-reels';
   function shape(it, view, grid, mosaic) {
     const { w, h } = it.slides[0];
-    if (isReels(view)) return grid && mosaic ? Math.max(9 / 16, w / h) : 9 / 16;
+    if (grid && mosaic) return Math.max(9 / 16, w / h);
+    if (isReels(view)) return 9 / 16;
     return Math.min(1.91, Math.max(it.kind === 'reel' && !grid ? 9 / 16 : 0.8, w / h));
   }
 
@@ -141,5 +142,5 @@ Sinsta.views = (() => {
     return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
   }
 
-  return { isReels, shape, isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
+  return { shape, isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
 })();
