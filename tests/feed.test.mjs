@@ -3456,6 +3456,7 @@ test('Reels mosaic fits mixed previews, persists on profile Reels and switches b
   await check(2, 1, 'contain');
   await tile(0).hover();
   assert.equal(await tile(0).locator('.sr-preview.sr-on video').evaluate((v) => getComputedStyle(v).objectFit), 'contain');
+  assert.equal(await tile(0).locator('.sr-preview.sr-on').evaluate((host) => getComputedStyle(host).backgroundColor), 'rgb(0, 0, 0)');
   accounts['111'].feeds.following = reels;
   await page.goto(`${ORIGIN}/?variant=following`);
   await check(1, 0.8, 'cover');
