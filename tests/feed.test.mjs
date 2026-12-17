@@ -2460,7 +2460,7 @@ test('Grid: scrubbing straight to a distant photo decodes only that photo, even 
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=', 'base64');
   await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png }));
   await page.goto(ORIGIN + '/explore/');
-  await page.waitForFunction(() => [...document.querySelectorAll('.sf-tile .sf-cell img')].filter((i) => i.naturalWidth).length === 12);
+  await page.waitForFunction(() => [...document.querySelectorAll('.sf-tile .sf-cell img')].filter((i) => i.complete && i.naturalWidth).length === 12);
   const box = await page.locator('.sf-tile').boundingBox();
   await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2);
   await page.waitForFunction(() => {
