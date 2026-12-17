@@ -84,6 +84,61 @@ Object.assign(Sinsta, (() => {
     ready,
   };
 
+  // Each tab holds its own snapshot. Give layout and each view's count
+  // their own keys so a save in an older tab can't roll them back.
+  const SURFACE = 'sinsta-surface';
+  const LAYOUT = 'sinsta-layout';
+  const columns = (view) => 'sinsta-cols:' + view;
+  const prefs = {
+    layout: 'grid',
+    cols: { following: 4, favorites: 3, algo: 3, reels: 4, explore: 4, profile: 4, 'profile-reels': 4, search: 4, saved: 4 },
+    muted: false,
+    volume: 1,
+    speed: 1,
+    comments: true,
+  };
+
+  function write(key, value) {
+    try {
+      if (ext) ext.set({ [key]: value }).catch(() => {});
+      else localStorage.setItem(key, JSON.stringify(value));
+    } catch (_) {}
+  }
+
+  const surfaceSettings = {
+    prefs,
+    saveLayout(layout) {
+      prefs.layout = layout;
+      write(LAYOUT, layout);
+    },
+    saveColumns(view, count) {
+      prefs.cols[view] = count;
+      write(columns(view), count);
+    },
+    save() {
+      // Older installs have only this snapshot. Separate keys always win.
+      write(SURFACE, prefs);
+    },
+    async loadPrefs() {
+      const views = Object.keys(prefs.cols);
+      const keys = [SURFACE, 'sinsta-reels', LAYOUT, ...views.map(columns)];
+      let got;
+      try {
+        got = ext ? await ext.get(keys) : Object.fromEntries(keys.map((k) => [k, JSON.parse(localStorage.getItem(k) || 'null')]));
+      } catch (_) { return; }
+      const stored = got[SURFACE];
+      const old = got['sinsta-reels'];
+      if (stored) Object.assign(prefs, stored, { cols: { ...prefs.cols, ...stored.cols } });
+      else if (old) {
+        prefs.layout = old.grid === false ? 'list' : 'grid';
+        if (old.columns) prefs.cols.reels = old.columns;
+        for (const k of ['muted', 'volume']) if (k in old) prefs[k] = old[k];
+      }
+      prefs.layout = got[LAYOUT] ?? prefs.layout;
+      for (const view of views) prefs.cols[view] = got[columns(view)] ?? prefs.cols[view];
+    },
+  };
+
   // The tab bar's tabs, in its order, once settingsButton has them.
   let order = [];
   const tabShown = (id) => !values.hiddenTabs.includes(id);
@@ -186,5 +241,5 @@ Object.assign(Sinsta, (() => {
     return gear;
   }
 
-  return { settings, settingsButton, tabShown, homeView };
+  return { settings, surfaceSettings, settingsButton, tabShown, homeView };
 })());

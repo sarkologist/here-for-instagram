@@ -3428,9 +3428,8 @@ test('Profile Reels: reels in 9:16 tiles in place of Instagram\'s; opening one f
   await page.keyboard.press('Escape');
   await page.click('#sinsta-surface .sinsta-gear');
   await page.click('#sinsta-settings .sf-step[title^="More"]');
-  const cols = await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-surface') || '{}').cols || {});
-  assert.equal(cols['profile-reels'], 5);
-  assert.notEqual(cols.profile, 5);
+  assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-cols:profile-reels')), '5');
+  assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-cols:profile')), null);
 });
 
 test('Profile Reels: later pages ask with the connection query and its cursor', async () => {
