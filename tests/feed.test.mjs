@@ -2679,6 +2679,17 @@ test('Profile card: a grid already loaded isn\'t asked for again, while the card
   }
 });
 
+test('Your profile shows seen posts without dimming, ticks or Hide seen', async () => {
+  await freshContext({ ...GRID, 'sinsta-seen': { Pa2: NOW - 86400 } });
+  accounts['1'] = { ...accounts['111'], posts: { alice: [media('Pa2', 'alice'), media('Pa3', 'alice')] } };
+  await logIn('1');
+  await page.goto(ORIGIN + '/alice/');
+  assert.ok((await tiles()).includes('/p/Pa2/'));
+  assert.equal(await page.locator('.sf-tile.sf-seen, .sf-tile .sf-mark').count(), 0);
+  await page.waitForSelector('#sinsta-surface .sinsta-toggle', { state: 'attached' });
+  assert.equal(await page.isVisible('#sinsta-surface .sinsta-toggle'), false);
+});
+
 test('Profile: Hide seen leaves out posts seen before this visit; off, they show dimmed', async () => {
   await openProfile({ ...GRID, 'sinsta-seen': { Pa2: NOW - 86400 } });
   assert.ok(!(await tiles()).includes('/p/Pa2/'));
