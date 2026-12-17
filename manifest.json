@@ -46,6 +46,7 @@
       ],
       "css": [
         "content.css",
+        "playback.css",
         "saving.css",
         "tile.css",
         "carousel.css",

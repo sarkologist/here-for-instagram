@@ -8,7 +8,7 @@ Object.assign(Sinsta, (() => {
 
   const {
     gql, forgetTokens, heldBack, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
-    go, nav, title, el, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
+    go, nav, title, el, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
     deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, deckSpare, storyRail, settings, stickersOf, stickerPlaceholder: placeholder,
   } = Sinsta;
 
@@ -68,7 +68,7 @@ Object.assign(Sinsta, (() => {
   const userLink = el('a', { className: 'sv-user' });
   const timeText = el('span', { className: 'sv-time' });
   const muteBtn = el('button', { className: 'sv-btn', type: 'button', title: 'Sound (M)' });
-  const speedBtn = el('button', { className: 'sv-btn sinsta-speed', type: 'button', title: 'Speed (< >)' }, speedLabel(speed));
+  const speedBox = speedControl('sv-btn', setSpeed);
   const seek = seekbar();
   const note = el('div', { className: 'sv-note' });
   const stickerBox = el('div', { className: 'sv-stickers' });
@@ -115,7 +115,7 @@ Object.assign(Sinsta, (() => {
     el('div', { className: 'sv-dim' }),
     el('div', { className: 'sv-top' },
       bars,
-      el('div', { className: 'sv-head' }, avatar, userLink, timeText, el('span', { className: 'sv-gap' }), speedBtn, muteBtn),
+      el('div', { className: 'sv-head' }, avatar, userLink, timeText, el('span', { className: 'sv-gap' }), speedBox.box, muteBtn),
       sub),
     note,
     toast,
@@ -131,7 +131,6 @@ Object.assign(Sinsta, (() => {
 
   closeBtn.addEventListener('click', () => close());
   muteBtn.addEventListener('click', () => setMuted(!muted));
-  speedBtn.addEventListener('click', () => setSpeed(cycleSpeed(speed)));
   // Links within Instagram close the viewer and navigate in place; link
   // stickers open a new tab and pause the story.
   stage.addEventListener('click', (e) => {
@@ -219,6 +218,7 @@ Object.assign(Sinsta, (() => {
   }, true);
 
   function onKey(e) {
+    if (e.target.matches?.('.sinsta-speed-slider') && /^(Arrow|Home|End|Page)/.test(e.key)) return e.stopPropagation();
     // Typing a reply: keep the keys from the viewer and from Instagram.
     if (e.target === replyInput) {
       e.stopPropagation();
@@ -1330,7 +1330,7 @@ Object.assign(Sinsta, (() => {
 
   function setSpeed(value) {
     speed = value;
-    speedBtn.textContent = speedLabel(speed);
+    speedBox.sync(speed);
     if (current && current.tagName === 'VIDEO') setRate(current, speed);
   }
 
@@ -1440,7 +1440,7 @@ Object.assign(Sinsta, (() => {
     if (wantListing) setListing(true);
     wantListing = false;
     nav.at('story', reel.highlight ? `/stories/${storiesName(reel)}/` : `/stories/${reel.username}/${item.pk}/`, { sid, ri, ii, listing });
-    muteBtn.hidden = speedBtn.hidden = seek.row.hidden = item.type !== 'video';
+    muteBtn.hidden = speedBox.box.hidden = seek.row.hidden = item.type !== 'video';
     renderStickers(item);
 
     current = mediaEl(item);

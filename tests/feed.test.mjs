@@ -2063,6 +2063,17 @@ test('Player: a video\'s seekbar and playback speed, the speed remembered', asyn
   await page.keyboard.press('>');
   assert.equal(await speed.textContent(), '1.5×');
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('sinsta-surface'))).speed, 1.5);
+  const slider = page.locator('#sinsta-reel-player .sinsta-speed-slider');
+  await speed.hover();
+  await slider.hover();
+  await slider.click({ position: { x: 16, y: 15 } });
+  assert.equal(await speed.textContent(), '0.5×');
+  await speed.click();
+  assert.equal(await speed.textContent(), '1×');
+  await speed.click();
+  assert.equal(await speed.textContent(), '0.5×');
+  await page.mouse.move(1, 1);
+  await slider.waitFor({ state: 'hidden', timeout: 1000 });
   // Clicking the seekbar at three quarters seeks there, staying on the post.
   const box = await page.locator('#sinsta-reel-player .sinsta-seek').boundingBox();
   await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);

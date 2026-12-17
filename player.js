@@ -7,7 +7,7 @@ const SinstaPlayer = (surface) => {
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, onTop, complete, songFor, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, onTop, complete, songFor, ago,
     likeComment, comments, replies, addComment, sendButton, tagged, tagButton, toggleTags,
   } = Sinsta;
   const {
@@ -88,9 +88,9 @@ const SinstaPlayer = (surface) => {
   const muteBtn = button('sr-btn', 'Sound (M)', SOUND_ON);
   const slider = el('input', { type: 'range', min: 0, max: 1, step: 0.05, title: 'Volume' });
   const volumeBox = el('div', { className: 'sr-volume' }, muteBtn, slider);
-  const speedBtn = el('button', { className: 'sr-btn sinsta-speed', type: 'button', title: 'Speed (< >)' });
+  const speedBox = speedControl('sr-btn', setSpeed, surface.prefs);
   const userMore = el('span');
-  const head = el('div', { className: 'sr-head' }, stageAvatar, el('span', { className: 'sr-names' }, userLink, userMore), songLabel, el('span', { className: 'sr-gap' }), speedBtn, volumeBox);
+  const head = el('div', { className: 'sr-head' }, stageAvatar, el('span', { className: 'sr-names' }, userLink, userMore), songLabel, el('span', { className: 'sr-gap' }), speedBox.box, volumeBox);
   const caption = el('div', { className: 'sr-caption' });
   const foot = el('div', { className: 'sr-foot' }, caption, seek.row);
   const dots = el('div', { className: 'sr-dots' });
@@ -140,10 +140,6 @@ const SinstaPlayer = (surface) => {
   muteBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleMute();
-  });
-  speedBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setSpeed(cycleSpeed(surface.prefs.speed));
   });
   slider.addEventListener('input', () => setVolume(Number(slider.value)));
   slider.addEventListener('click', (e) => e.stopPropagation());
@@ -542,13 +538,13 @@ const SinstaPlayer = (surface) => {
 
   function setSpeed(rate) {
     surface.prefs.speed = rate;
-    save();
     syncSpeed();
+    save();
   }
 
   function syncSpeed() {
     if (video) setRate(video, surface.prefs.speed);
-    speedBtn.textContent = speedLabel(surface.prefs.speed);
+    speedBox.sync(surface.prefs.speed);
   }
 
   function syncSound() {
@@ -612,7 +608,7 @@ const SinstaPlayer = (surface) => {
       });
     }
     seek.attach(video);
-    seek.row.hidden = speedBtn.hidden = !s.video;
+    seek.row.hidden = speedBox.box.hidden = !s.video;
     syncSong();
     syncFoot();
     const many = it.slides.length > 1;
@@ -1057,6 +1053,7 @@ const SinstaPlayer = (surface) => {
   }, true);
 
   function onPlayerKey(e) {
+    if (e.target.matches?.('.sinsta-speed-slider') && /^(Arrow|Home|End|Page)/.test(e.key)) return e.stopPropagation();
     if (e.key === ' ' && e.target.closest?.('.sf-toast')) return; // (it presses the note's Undo)
     // Typing a comment: keep the keys from the player and from Instagram.
     if (panel.contains(e.target) && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) {

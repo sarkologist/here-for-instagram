@@ -1,0 +1,105 @@
+/* Seekbar and playback speed, in the Reels player and the stories viewer. */
+.sinsta-seekrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.sr-foot .sinsta-seekrow {
+  margin-bottom: 0;
+}
+
+.sr-caption[hidden] + .sinsta-seekrow {
+  margin-top: 0;
+}
+
+/* A carousel's dots go above a video slide's seekbar. */
+.sr-stage:has(.sinsta-seekrow:not([hidden])) .sr-dots {
+  bottom: 44px;
+}
+
+.sinsta-seek {
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sinsta-seek::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.sinsta-seek::-moz-range-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: #fff;
+}
+
+.sinsta-seek::-moz-range-thumb {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  transition: width 0.1s, height 0.1s;
+}
+
+.sinsta-seek:hover::-moz-range-thumb,
+.sinsta-seek:active::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+}
+
+.sinsta-clock {
+  opacity: 0.85;
+}
+
+.sinsta-clock:empty {
+  display: none;
+}
+
+#sinsta-viewer .sinsta-speed,
+#sinsta-reel-player .sinsta-speed {
+  min-width: 40px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sinsta-speed-box {
+  position: relative;
+  flex: none;
+  pointer-events: auto;
+}
+
+.sinsta-speed-slider {
+  display: none;
+  position: absolute;
+  top: 100%;
+  right: -16px;
+  z-index: 1;
+  width: 132px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.85);
+  accent-color: white;
+  cursor: pointer;
+}
+
+.sinsta-speed-box:hover .sinsta-speed-slider,
+.sinsta-speed-box:has(:focus-visible) .sinsta-speed-slider,
+.sinsta-speed-slider:active {
+  display: block;
+}
