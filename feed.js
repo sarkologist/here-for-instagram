@@ -416,14 +416,13 @@
     if (tracksSeen(cur)) gridWatch.observe(a);
   }
 
-  // A carousel tile gets all its photos as it comes near the screen, so that
-  // scrubbing through them (see scrub) has them loaded; they are decoded
-  // as the pointer comes onto it and across it.
+  // Load every photo as the tile nears the screen. Only the photo under
+  // the pointer gets an explicit decode (see scrub).
   const nearSeen = (entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       nearWatch.unobserve(e.target);
-      nearCells(e.target, true, false);
+      nearCells(e.target);
     }
   };
   const NEAR = { rootMargin: '50% 0px' };
@@ -484,14 +483,16 @@
 
   const slideOf = (node) => Number(node.dataset.slide || 0);
 
-  // A list post's or grid tile's neighbouring photos, ready to swipe to;
-  // once it is being swiped (`all`), every one, as a swipe can cross several.
-  function nearCells(node, all, decode = true) {
+  // Load the whole track for a swipe. In the grid even a single scrub
+  // fires a scroll event: decoding the whole track here can cost 48 MiB
+  // per full-size photo, even for a tiny tile.
+  function nearCells(node) {
     const it = itemOf(node);
     const t = node && node.querySelector('.sf-track');
     if (!it || !t || it.slides.length < 2) return;
-    const sizes = node.classList.contains('sf-tile') ? tileWidth() : oneList.width(it);
-    fillCells(t, it, cellAt(t), (sl) => picture(sl, sizes), all ? it.slides.length : 1, decode);
+    const grid = node.classList.contains('sf-tile');
+    const sizes = grid ? tileWidth() : oneList.width(it);
+    fillCells(t, it, cellAt(t), (sl) => picture(sl, sizes), it.slides.length, !grid);
   }
 
   // A list post or grid tile at rest on photo i: its video plays there.
@@ -540,7 +541,7 @@
     const j = Math.min(it.slides.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * it.slides.length)));
     scrub.want = j;
     if (j === cellAt(t)) return;
-    nearCells(node, true);
+    nearCells(node);
     // A photo in but not yet decoded shows once it is, if the pointer is
     // still on it (else its first frame would be empty). One not in yet
     // goes in over the one showing, which stays behind it until it is (or
@@ -570,7 +571,7 @@
   watchTracks(content, (t, i) => {
     const node = t.closest('[data-pk]');
     syncDots(node.querySelector('.sf-dots'), i, 'sf-on');
-    nearCells(node, true);
+    nearCells(node);
   }, (t, i) => landOn(t.closest('[data-pk]'), i));
 
   const listVideos = new WeakMap(); // article -> its playing video
@@ -750,7 +751,7 @@
       if (e.intersectionRatio >= 0.6 && !covered()) {
         art.dataset.onScreen = '1';
         startListVideo(art);
-        nearCells(art, true);
+        nearCells(art);
       } else if (e.intersectionRatio < 0.6) {
         delete art.dataset.onScreen;
         stopListVideo(art);
@@ -952,7 +953,6 @@
     if (a === previewTile) return;
     stopPreview();
     if (!a) return;
-    nearCells(a);
     if (e.pointerType !== 'touch') startPreview(a);
   });
 

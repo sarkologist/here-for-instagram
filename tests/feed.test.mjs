@@ -2445,6 +2445,31 @@ test('Grid: moving the pointer across a carousel flips through it; leaving puts 
   assert.equal(await page.evaluate((s) => document.querySelector(`${s} .sf-track`).scrollLeft, node), 0);
 });
 
+test('Grid: scrubbing straight to a distant photo decodes only that photo, even after the track scrolls', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  accounts['111'].explore = [media('Long', 'alice', { following: false, slides: 12 })];
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    window.__decoded = new Set();
+    HTMLImageElement.prototype.decode = function () {
+      if (this.closest('.sf-tile')) window.__decoded.add(this.src);
+      return decode.call(this);
+    };
+  });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=', 'base64');
+  await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png }));
+  await page.goto(ORIGIN + '/explore/');
+  await page.waitForFunction(() => [...document.querySelectorAll('.sf-tile .sf-cell img')].filter((i) => i.complete && i.naturalWidth).length === 12);
+  const box = await page.locator('.sf-tile').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2);
+  await page.waitForFunction(() => {
+    const t = document.querySelector('.sf-tile .sf-track');
+    return Math.round(t.scrollLeft / t.clientWidth) === 6 && document.querySelector('.sf-dots').children[6].classList.contains('sf-on');
+  });
+  assert.deepEqual(await page.evaluate(() => [...window.__decoded]), [ORIGIN + '/test/pic/Long-6.jpg']);
+});
+
 test('Grid: a carousel tile has all its photos ready before it is hovered', async () => {
   await open('following', GRID);
   await page.waitForFunction(() => {
