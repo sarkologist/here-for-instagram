@@ -617,7 +617,7 @@
     const by = people.arrange(all);
     const list = by ? by.draw : all;
     shown = by ? by.shown : all;
-    const head = `${cur}|${prefs.layout}|${cols()}|${by ? by.head : ''}`;
+    const head = `${cur}|${tracksSeen(cur)}|${prefs.layout}|${cols()}|${by ? by.head : ''}`;
     const key = head + list.map((it) => it.pk).join(',');
     if (!force && key === shownKey) return;
     const same = !force && shownKey && shownKey.startsWith(head);

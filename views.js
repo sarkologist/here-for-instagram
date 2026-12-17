@@ -89,7 +89,8 @@ Sinsta.views = (() => {
     const { user } = profileOf(view);
     // The menu can identify you before a cached grid's posts arrive.
     const id = Sinsta.userIds.get(user);
-    return id ? id !== signedInId() : user.toLowerCase() !== Sinsta.menuUsername;
+    const me = id && signedInId();
+    return me ? id !== me : user.toLowerCase() !== Sinsta.menuUsername;
   }
   // Profiles share one column count, but for their Reels tabs, which share
   // another; searches share one too, as do saved posts and collections.

@@ -2690,6 +2690,22 @@ test('Your profile shows seen posts without dimming, ticks or Hide seen', async 
   assert.equal(await page.isVisible('#sinsta-surface .sinsta-toggle'), false);
 });
 
+test('Your cached profile loses its ticks when the same posts confirm the account', async () => {
+  await freshContext(GRID);
+  accounts['1'] = { ...accounts['111'], posts: { alice: [media('Pa1', 'alice')] } };
+  await logIn('1');
+  await page.goto(ORIGIN + '/alice/');
+  await page.waitForFunction(() => localStorage.getItem('sinsta-stored:1'));
+  // The stand-in's menu links to /me/, so only the response identifies Alice.
+  let release;
+  accounts['1'].postsGate = new Promise((r) => { release = r; });
+  await page.reload();
+  await page.waitForSelector('.sf-tile');
+  release();
+  await page.waitForSelector('#sinsta-bar[data-view="settings"]');
+  await page.waitForFunction(() => document.querySelector('.sf-tile') && !document.querySelector('.sf-tile .sf-mark'));
+});
+
 test('Profile: Hide seen leaves out posts seen before this visit; off, they show dimmed', async () => {
   await openProfile({ ...GRID, 'sinsta-seen': { Pa2: NOW - 86400 } });
   assert.ok(!(await tiles()).includes('/p/Pa2/'));
