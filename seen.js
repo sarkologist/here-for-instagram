@@ -72,5 +72,27 @@ Sinsta.seenStore = (() => {
     }
   }
 
-  return { load, add, remove, onChange };
+  // Listen before reading. A change can arrive after the snapshot but
+  // before settings or migration finish. Apply the last change per post
+  // to the snapshot before the first render, then update that map live.
+  function watch(removed) {
+    const pending = new Map();
+    let seen;
+    onChange((id, t) => {
+      if (!seen) pending.set(id, t);
+      else if (t !== undefined) seen.set(id, t);
+      else if (seen.delete(id)) removed();
+    });
+    return (snapshot) => {
+      seen = snapshot;
+      for (const [id, t] of pending) {
+        if (t === undefined) seen.delete(id);
+        else seen.set(id, t);
+      }
+      pending.clear();
+      return seen;
+    };
+  }
+
+  return { load, add, remove, watch };
 })();
