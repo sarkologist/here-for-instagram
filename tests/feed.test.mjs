@@ -2071,7 +2071,7 @@ test('Player: a video\'s seekbar and playback speed, the speed remembered', asyn
   assert.ok(Math.abs(track.y + track.height / 2 - button.y - button.height / 2) < 1);
   await page.mouse.move(track.x + track.width / 2, button.y + button.height / 2, { steps: 5 });
   assert.ok(await slider.isVisible());
-  await slider.click({ position: { x: 16, y: 15 } });
+  await slider.click({ position: { x: 4, y: 15 } });
   assert.equal(await speed.textContent(), '0.5×');
   await speed.click();
   assert.equal(await speed.textContent(), '1×');
