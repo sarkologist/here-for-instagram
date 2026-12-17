@@ -2065,8 +2065,13 @@ test('Player: a video\'s seekbar and playback speed, the speed remembered', asyn
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('sinsta-surface'))).speed, 1.5);
   const slider = page.locator('#sinsta-reel-player .sinsta-speed-slider');
   await speed.hover();
-  await slider.hover();
-  await slider.click({ position: { x: 16, y: 15 } });
+  const button = await speed.boundingBox();
+  const track = await slider.boundingBox();
+  assert.ok(Math.abs(track.x + track.width - button.x) < 1);
+  assert.ok(Math.abs(track.y + track.height / 2 - button.y - button.height / 2) < 1);
+  await page.mouse.move(track.x + track.width / 2, button.y + button.height / 2, { steps: 5 });
+  assert.ok(await slider.isVisible());
+  await slider.click({ position: { x: 4, y: 15 } });
   assert.equal(await speed.textContent(), '0.5×');
   await speed.click();
   assert.equal(await speed.textContent(), '1×');
