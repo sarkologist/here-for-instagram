@@ -314,19 +314,19 @@ Object.assign(Sinsta, (() => {
   // don't find it (one extension paired ours with Instagram's hidden player,
   // clipped its bottom and re-routed its clicks). Returns the video; style and
   // place its host, from hostOf().
-  // A copy of what `src` (a picture, or such a copy) shows, cropped to fill
-  // `box` as object-fit: cover does, to go behind a picture still loading.
+  // A copy of what `src` (a picture, or such a copy) shows, fitted to
+  // `box` like the original, to go behind a picture still loading.
   // Drawn now from what is already decoded: nothing to load, where a CSS
   // background or a second <img> of the same URL may load it again (as
   // with DevTools' Disable Cache), showing nothing meanwhile.
-  function stillOf(src, box) {
+  function stillOf(src, box, contain = false) {
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.round(box.offsetWidth * dpr));
     const h = Math.max(1, Math.round(box.offsetHeight * dpr));
     const c = el('canvas', { className: 'sr-still', width: w, height: h });
     const sw = src.naturalWidth || src.width;
     const sh = src.naturalHeight || src.height;
-    const k = Math.max(w / sw, h / sh);
+    const k = contain ? Math.min(w / sw, h / sh) : Math.max(w / sw, h / sh);
     try {
       c.getContext('2d').drawImage(src, (w - sw * k) / 2, (h - sh * k) / 2, sw * k, sh * k);
     } catch {}
@@ -384,7 +384,7 @@ Object.assign(Sinsta, (() => {
   // Puts what cell `from` shows behind cell `c`, until its photo `img` is in.
   function putBehind(c, img, from) {
     const src = shownIn(from);
-    if (src) setBehind(c, img, stillOf(src, c));
+    if (src) setBehind(c, img, stillOf(src, c, !!c.closest('.sf-mosaic')));
   }
   // Keeps `was`, a loaded <img> of the same photo (from before a redraw),
   // behind `img` until it is in: nothing to load or draw again.
