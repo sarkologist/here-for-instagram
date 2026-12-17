@@ -22,8 +22,6 @@
   // content.js: seen posts, favourites, the tab bar.
   const home = () => Sinsta.home || null;
 
-  const KEY = 'sinsta-surface';
-  const OLD_KEY = 'sinsta-reels'; // before Home was drawn here: { grid, columns }
   const MIN_COLS = 1;
   const MAX_COLS = 8;
   const SEEN_MS = 1000; // as in content.js: on screen this long counts as seen
@@ -40,7 +38,6 @@
   const JUMP_AFTER = 12; // seen posts in a row before jumping
   const JUMP_STEP = 100; // posts a jump reaches past those loaded
   const JUMP_MAX = 200, FIRST_PAGE = 24; // posts one request asks for; the first page of Following and Favourites (skimming shouldn't reach its end while the next keeps its distance); with Hide seen, that many more than got past the run of seen posts at the top last time (Sinsta.stored.reach), in one request rather than many paced ones
-  const storage = typeof browser === 'object' && browser.storage && browser.storage.local;
 
   const GRID = ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'];
   const LIST = ['M6 3.5h12v7H6z', 'M6 13.5h12v7H6z'];
@@ -57,14 +54,7 @@
   const VIEWS = ['following', 'favorites', 'algo', 'reels', 'explore'];
   const SEEN_VIEWS = new Set(['following', 'favorites', 'algo', 'explore']); // where "Hide seen" applies, with profiles
 
-  let prefs = {
-    layout: 'grid',
-    cols: { following: 4, favorites: 3, algo: 3, reels: 4, explore: 4, profile: 4, 'profile-reels': 4, search: 4, saved: 4 },
-    muted: false,
-    volume: 1,
-    speed: 1,
-    comments: true,
-  };
+  const { prefs, save, saveLayout, saveColumns, loadPrefs } = Sinsta.surfaceSettings;
 
   // Which view is on, and what each is of (views.js).
   const { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
@@ -202,8 +192,7 @@
     if (prefs.layout === layout || isPost(cur)) return;
     if (cur && cur !== 'reels' && feed(cur).unavailable) return;
     const anchor = active ? topItem() : null;
-    prefs.layout = layout;
-    save();
+    saveLayout(layout);
     shownKey = '';
     schedule();
     if (anchor) requestAnimationFrame(() => requestAnimationFrame(() => scrollToItem(anchor, 'start')));
@@ -212,8 +201,7 @@
   function setColumns(n) {
     n = Math.max(MIN_COLS, Math.min(MAX_COLS, n));
     if (!cur || n === cols()) return;
-    prefs.cols[colsKey(cur)] = n;
-    save();
+    saveColumns(colsKey(cur), n);
     syncControls();
     reflow();
   }
@@ -1644,36 +1632,9 @@
     requestAnimationFrame(sync);
   }
 
-  function save() {
-    try {
-      if (storage) storage.set({ [KEY]: prefs });
-      else localStorage.setItem(KEY, JSON.stringify(prefs));
-    } catch (_) {}
-  }
-
   // Nothing is drawn until the preferences, stored pages and seen posts are read.
   async function load() {
-    let stored = null;
-    let old = null;
-    const pages = Sinsta.stored.load();
-    try {
-      if (storage) {
-        const got = await storage.get([KEY, OLD_KEY]);
-        stored = got[KEY];
-        old = got[OLD_KEY];
-      } else {
-        stored = JSON.parse(localStorage.getItem(KEY) || 'null');
-        old = JSON.parse(localStorage.getItem(OLD_KEY) || 'null');
-      }
-    } catch (_) {}
-    if (stored) prefs = { ...prefs, ...stored, cols: { ...prefs.cols, ...(stored.cols || {}) } };
-    else if (old) {
-      // The Reels grid's settings: its column count and sound carry over.
-      prefs.layout = old.grid === false ? 'list' : 'grid';
-      if (old.columns) prefs.cols.reels = old.columns;
-      for (const k of ['muted', 'volume']) if (k in old) prefs[k] = old[k];
-    }
-    await Promise.all([pages, home() && home().ready]);
+    await Promise.all([loadPrefs(), Sinsta.stored.load(), home() && home().ready]);
     loaded = true;
     shownKey = '';
     schedule();

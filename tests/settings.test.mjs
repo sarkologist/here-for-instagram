@@ -97,3 +97,25 @@ test('On a profile, the settings stay open as their layout controls scroll the p
   const [gear, panel] = await page.evaluate(() => ['#sinsta-surface .sinsta-gear', '#sinsta-settings'].map((s) => document.querySelector(s).getBoundingClientRect()));
   assert.ok(Math.abs(panel.top - gear.bottom - 8) <= 1, `${panel.top} ${gear.bottom}`);
 });
+
+test('Installed, changing layout in an older tab keeps the column count chosen in another', async () => {
+  await freshContext({}, { asInstalled: true });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice')];
+  const other = await newTab();
+  for (const tab of [page, other]) {
+    await tab.goto(`${ORIGIN}/?variant=following`);
+    await tab.waitForSelector('.sf-tile');
+    await tab.click('#sinsta-bar .sinsta-gear');
+  }
+  await page.click('#sinsta-settings .sf-step[title^="More"]');
+  const count = await page.textContent('#sinsta-settings .sf-count');
+  await other.click('#sinsta-settings .sf-lay[title^="List"]');
+  await other.waitForSelector('.sf-post');
+  await page.reload();
+  await page.waitForSelector('.sf-post');
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.click('#sinsta-settings .sf-lay[title^="Grid"]');
+  assert.equal(await page.textContent('#sinsta-settings .sf-count'), count);
+  await other.close();
+});

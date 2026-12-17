@@ -182,10 +182,11 @@ test('Off the bar\'s tabs, Instagram\'s Home link opens the last tab, Explore as
     else if (lastTab) await page.waitForSelector('#sinsta-surface .sf-tile[href*="Calice1"]', { timeout: 5000 });
   }
   // From Search, on /explore/ already: the grid, in place.
-  await page.evaluate(() => {
-    localStorage.setItem('sinsta-prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('sinsta-prefs') || '{}'), lastTab: 'explore' }));
-    sessionStorage.setItem('sinsta-explore-mode', 'search');
-  });
+  // The previous Home page can still save Algo as the last tab.
+  await freshContext({ ...GRID, 'sinsta-prefs': { lastTab: 'explore' } });
+  await logIn('111');
+  accounts['111'].explore = Array.from({ length: 8 }, (_, i) => media(`Ex${i}`, `user${i}`, { following: false }));
+  await page.addInitScript(() => sessionStorage.setItem('sinsta-explore-mode', 'search'));
   await page.goto(ORIGIN + '/explore/');
   await page.waitForFunction(() => { const box = document.querySelector('main input'); return box && getComputedStyle(box).visibility === 'visible'; }, null, { timeout: 5000 });
   const entries = await page.evaluate(() => history.length);
@@ -3428,9 +3429,8 @@ test('Profile Reels: reels in 9:16 tiles in place of Instagram\'s; opening one f
   await page.keyboard.press('Escape');
   await page.click('#sinsta-surface .sinsta-gear');
   await page.click('#sinsta-settings .sf-step[title^="More"]');
-  const cols = await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-surface') || '{}').cols || {});
-  assert.equal(cols['profile-reels'], 5);
-  assert.notEqual(cols.profile, 5);
+  assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-cols:profile-reels')), '5');
+  assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-cols:profile')), null);
 });
 
 test('Profile Reels: later pages ask with the connection query and its cursor', async () => {
