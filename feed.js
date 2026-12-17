@@ -617,7 +617,7 @@
     const by = people.arrange(all);
     const list = by ? by.draw : all;
     shown = by ? by.shown : all;
-    const head = `${cur}|${prefs.layout}|${cols()}|${by ? by.head : ''}`;
+    const head = `${cur}|${tracksSeen(cur)}|${prefs.layout}|${cols()}|${by ? by.head : ''}`;
     const key = head + list.map((it) => it.pk).join(',');
     if (!force && key === shownKey) return;
     const same = !force && shownKey && shownKey.startsWith(head);
@@ -1648,13 +1648,13 @@
     // The surface's header, or (over Instagram's Reels player) the floating
     // box; null where the bar belongs on Instagram's page.
     barHost(view) {
-      if ((view === cur || ((view === 'profile' || view === 'saved') && inline())) && active) return header;
+      if ((view === cur || ((view === 'profile' || view === 'settings') && inline())) && active) return header;
       if (view === 'reels') return float;
       return null;
     },
     active: () => active,
     // The view's name for the bar if it's inline, in Instagram's page ('profile' for search results too).
-    inline: () => active && inline() && (isSaved(cur) ? 'saved' : 'profile'),
+    inline: () => active && inline() && (tracksSeen(cur) ? 'profile' : 'settings'),
     // Whether /explore/ is Search, Instagram's box alone (see exploreMode).
     searchOnly: () => searchOnly(),
     toTop: () => (active && !inline() ? root.scrollTo({ top: 0 }) : window.scrollTo(0, 0)),

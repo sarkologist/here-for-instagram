@@ -72,9 +72,26 @@ Sinsta.views = (() => {
   // A post's own page: that post alone, as a list, opened in the player
   // (and left when it closes).
   const isPost = (view) => !!view && view.startsWith('post:');
+  // Filtering checks every post. Read the account cookie once per batch.
+  let account;
+  function signedInId() {
+    if (account === undefined) {
+      account = Sinsta.me();
+      queueMicrotask(() => { account = undefined; });
+    }
+    return account;
+  }
+
   // Whether seen posts count there (marked, dimmed, left out by Hide seen):
-  // not in Reels, nor among saved posts, which you go back to on purpose.
-  const tracksSeen = (view) => view !== 'reels' && !isSaved(view);
+  // not in Reels, among saved posts or on your own profile.
+  function tracksSeen(view) {
+    if (!isProfile(view)) return view !== 'reels' && !isSaved(view);
+    const { user } = profileOf(view);
+    // The menu can identify you before a cached grid's posts arrive.
+    const id = Sinsta.userIds.get(user);
+    const me = id && signedInId();
+    return me ? id !== me : user.toLowerCase() !== Sinsta.menuUsername;
+  }
   // Profiles share one column count, but for their Reels tabs, which share
   // another; searches share one too, as do saved posts and collections.
   const colsKey = (view) => (isProfile(view) ? (profileOf(view).tab === 'reels' ? 'profile-reels' : 'profile')

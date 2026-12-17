@@ -23,6 +23,7 @@ Sinsta.savedItem = (changed) => {
     const link = profile && profile.querySelector('a[href]');
     const user = link && (link.getAttribute('href').match(/^\/([^/]+)\/$/) || [])[1];
     if (!user) return;
+    Sinsta.menuUsername = user.toLowerCase();
     const href = `/${user}/saved/`;
     // The copy keeps the classes Profile had when it was made, but Instagram
     // changes them, for instance when the sidebar widens on hover and shows
