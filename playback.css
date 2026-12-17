@@ -86,10 +86,11 @@
 .sinsta-speed-slider {
   display: none;
   position: absolute;
-  top: 100%;
-  right: -16px;
+  top: 50%;
+  right: 100%;
+  transform: translateY(-50%);
   z-index: 1;
-  width: 132px;
+  width: 112px;
   margin: 0;
   padding: 10px 12px;
   border-radius: 12px;
