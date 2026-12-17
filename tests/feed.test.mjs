@@ -569,8 +569,8 @@ test('Grid: a seen post\'s tile shows the mark; clicking it doesn\'t open the po
   assert.equal(await page.evaluate(() => document.querySelectorAll('#sinsta-reel-player').length), 0);
 });
 
-test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing behind it until it is', async () => {
-  await freshContext(GRID);
+for (const gridMosaic of [false, true]) test(`Grid: scrubbing a carousel to a photo not in yet keeps the one showing behind it until it is (mosaic ${gridMosaic})`, async () => {
+  await freshContext({ ...GRID, 'sinsta-settings': { gridMosaic } });
   await logIn('111');
   feeds111();
   // Carol's last photo is held back until let go.
@@ -605,6 +605,10 @@ test('Grid: scrubbing a carousel to a photo not in yet keeps the one showing beh
   }, tile);
   await page.waitForFunction((s) => { const t = document.querySelector(`${s} .sf-track`); return Math.round(t.scrollLeft / t.clientWidth) === 2; }, tile);
   assert.equal(await behind(), '128,128,128,255');
+  // A square photo in a portrait tile leaves space above it only in the mosaic.
+  const top = await page.locator(`${tile} canvas.sr-still`).evaluate((c) =>
+    c.getContext('2d').getImageData(c.width >> 1, 1, 1, 1).data[3]);
+  assert.equal(top, gridMosaic ? 0 : 255);
   await page.waitForTimeout(300);
   assert.equal(await behind(), '128,128,128,255');
   letGo();
