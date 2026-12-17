@@ -621,14 +621,34 @@ Object.assign(Sinsta, (() => {
     const i = SPEEDS.indexOf(rate);
     return SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? SPEEDS.indexOf(1) : i) + delta))];
   }
-  // The next speed up for a click, back to the slowest after the fastest.
-  const cycleSpeed = (rate) => SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length];
+  function speedControl(buttonClass, setSpeed, prefs = {}) {
+    const button = el('button', { className: buttonClass + ' sinsta-speed', type: 'button' });
+    const slider = el('input', {
+      className: 'sinsta-speed-slider', type: 'range', min: 0, max: SPEEDS.length - 1, step: 1,
+      title: 'Playback speed',
+    });
+    const box = el('div', { className: 'sinsta-speed-box' }, button, slider);
+    const toggleRate = () => SPEEDS[slider.value] === 1 ? prefs.lastSpeed || 1.25 : 1;
+    button.addEventListener('click', () => setSpeed(toggleRate()));
+    slider.addEventListener('input', () => setSpeed(SPEEDS[slider.value]));
+    box.addEventListener('click', (e) => e.stopPropagation());
+
+    function sync(rate) {
+      if (rate !== 1) prefs.lastSpeed = rate;
+      slider.value = SPEEDS.indexOf(rate);
+      button.textContent = rate + '×';
+      slider.setAttribute('aria-valuetext', button.textContent);
+      button.title = 'Speed (< >). Click for ' + toggleRate() + '×';
+    }
+    sync(prefs.speed || 1);
+    return { box, sync };
+  }
+
   function setRate(video, rate) {
     // load() resets playbackRate to the default, so set both.
     video.defaultPlaybackRate = rate;
     video.playbackRate = rate;
   }
-  const speedLabel = (rate) => `${rate}×`;
 
   // Show a full-window overlay in the browser's top layer, so it covers
   // whatever Instagram stacks with z-index (in narrow or zoomed windows,
@@ -720,5 +740,5 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
+  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
 })());

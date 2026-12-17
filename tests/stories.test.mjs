@@ -311,6 +311,18 @@ test('Video story: seekbar and playback speed', async () => {
   await page.keyboard.press('<');
   await page.keyboard.press('<');
   assert.equal(await speed.textContent(), '1×');
+  const slider = page.locator('#sinsta-viewer .sinsta-speed-slider');
+  await speed.hover();
+  await slider.hover();
+  await slider.click({ position: { x: 16, y: 15 } });
+  assert.equal(await speed.textContent(), '0.5×');
+  await speed.click();
+  assert.equal(await speed.textContent(), '1×');
+  await speed.click();
+  assert.equal(await speed.textContent(), '0.5×');
+  assert.equal(await rate(), 0.5);
+  await page.mouse.move(1, 1);
+  await slider.waitFor({ state: 'hidden', timeout: 1000 });
   // Clicking the seekbar at three quarters seeks there.
   const box = await page.locator('#sinsta-viewer .sinsta-seek').boundingBox();
   await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
