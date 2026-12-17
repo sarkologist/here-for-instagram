@@ -24,7 +24,7 @@ Object.assign(Sinsta, (() => {
     'M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z',
   ];
 
-  let values = { hiddenTabs: [], cardPerStory: false, byPerson: false };
+  let values = { hiddenTabs: [], cardPerStory: false, byPerson: false, reelsMosaic: false };
   const heard = new Set();
   const tell = () => { for (const fn of heard) fn(values); };
   const take = (got) => {
@@ -107,6 +107,8 @@ Object.assign(Sinsta, (() => {
       });
       return box;
     });
+    const mosaic = el('input', { type: 'checkbox', name: 'reelsMosaic' });
+    mosaic.addEventListener('change', () => settings.set('reelsMosaic', mosaic.checked));
     const perStory = el('input', { type: 'checkbox', name: 'cardPerStory' });
     perStory.addEventListener('change', () => settings.set('cardPerStory', perStory.checked));
     const by = ['time', 'person'].map((v) => {
@@ -118,6 +120,8 @@ Object.assign(Sinsta, (() => {
     const panel = el('div', { id: 'sinsta-settings', hidden: true, role: 'dialog' },
       el('section', { className: 'sinsta-set-layout' }, el('h3', {}, 'Layout'), slot,
         el('p', { className: 'sinsta-set-note' }, 'Each tab keeps its own number of columns.')),
+      el('h3', {}, 'Reels'),
+      row(mosaic, 'Uncropped mosaic'),
       el('h3', {}, 'Following and Favourites'),
       row(by[0], 'Newest first'),
       row(by[1], 'One person at a time'),
@@ -133,6 +137,7 @@ Object.assign(Sinsta, (() => {
       // The last tab showing stays.
       const on = tabBoxes.filter((b) => b.checked);
       for (const b of tabBoxes) b.disabled = on.length === 1 && b.checked;
+      mosaic.checked = !!v.reelsMosaic;
       perStory.checked = !!v.cardPerStory;
       by[0].checked = !v.byPerson;
       by[1].checked = !!v.byPerson;

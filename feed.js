@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, savedPage, feedPage, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, savedPage, feedPage, ago, compact,
     likeMedia, sendButton, tagButton, toggleTags,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -175,6 +175,7 @@
   for (const type of ['load', 'error']) content.addEventListener(type, () => ahead.soon(), true); // (a picture in, or failed)
   const status = el('div', { className: 'sr-status' });
   const root = el('div', { id: 'sinsta-surface', tabIndex: -1 }, header, content, status);
+  const shape = (it) => Sinsta.views.shape(it, cur, isGrid(), mosaic);
   const oneList = Sinsta.list({ root, header, content, status, inline: () => inline(), isGrid: () => isGrid(), shape, compact });
   const newer = Sinsta.newer({ root, content, inline: () => inline(), viewBox, nodeOf });
   // What it says under the view (status.js).
@@ -211,11 +212,22 @@
   function setColumns(n) {
     n = Math.max(MIN_COLS, Math.min(MAX_COLS, n));
     if (!cur || n === cols()) return;
-    // Keep the post at the top of the view in place across the reflow.
-    const anchor = topItem();
     prefs.cols[colsKey(cur)] = n;
     save();
     syncControls();
+    reflow();
+  }
+
+  let mosaic = false;
+  Sinsta.settings?.onChange(({ reelsMosaic }) => {
+    if (mosaic === reelsMosaic) return;
+    mosaic = reelsMosaic;
+    if (active && isGrid() && Sinsta.views.isReels(cur)) reflow();
+  });
+
+  // Keep the post at the top of the view in place across the reflow.
+  function reflow() {
+    const anchor = topItem();
     render(true);
     if (anchor) scrollToItem(anchor, 'start');
     fill();
@@ -309,20 +321,6 @@
   // ---- Rendering --------------------------------------------------------------
 
   const link = (it) => `/${it.kind === 'reel' ? 'reel' : 'p'}/${it.code}/`;
-
-  function compact(n) {
-    if (n >= 1e6) return (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, '') + 'M';
-    if (n >= 1e4) return Math.round(n / 1e3) + 'K';
-    return n.toLocaleString('en');
-  }
-
-  // A post's shape on screen: Instagram's own limits (4:5 to 1.91:1), reels
-  // 9:16 in the Reels grid.
-  function shape(it, view = cur) {
-    const s = it.slides[0];
-    if (view === 'reels' || (isProfile(view) && profileOf(view).tab === 'reels')) return 9 / 16;
-    return Math.min(1.91, Math.max(it.kind === 'reel' && !isGrid() ? 9 / 16 : 0.8, s.w / s.h));
-  }
 
   // A redrawn post (another layout, more or fewer columns) keeps the picture
   // it showed (`redraw`, while render() runs): as its picture if sharp enough
@@ -659,7 +657,8 @@
         for (let i = 0; i < cols(); i++) columns.push({ node: el('div', { className: 'sf-col' }), h: 0 });
         content.append(...columns.map((c) => c.node));
         // No tile taller than the window, however few the columns.
-        const tallest = cur === 'reels' ? 9 / 16 : 0.8;
+        content.classList.toggle('sf-mosaic', mosaic && Sinsta.views.isReels(cur));
+        const tallest = cur === 'reels' || content.classList.contains('sf-mosaic') ? 9 / 16 : 0.8;
         content.style.maxWidth = `calc(${cols()} * (100vh - 120px) * ${tallest} + ${(cols() - 1) * 3}px)`;
       } else {
         content.style.maxWidth = '';
@@ -936,6 +935,7 @@
     if (!src || !cell) return;
     const v = ahead.take(a, cell, src) || shadowVideo({ muted: true, loop: true, playsInline: true, preload: 'auto', src }, 'cover');
     const host = Object.assign(hostOf(v), { className: 'sr-preview' });
+    if (content.classList.contains('sf-mosaic')) v.style.objectFit = 'contain';
     previews.set(host, v);
     for (const type of ['playing', 'suspend', 'error']) v.addEventListener(type, () => (type === 'playing' && host.classList.add('sr-on'), ahead.soon())); // (those near it, held back meanwhile)
     if (host.parentNode !== cell) cell.append(host);
