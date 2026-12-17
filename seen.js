@@ -20,8 +20,22 @@ Sinsta.seenStore = (() => {
     remove: (keys) => { for (const k of [].concat(keys)) localStorage.removeItem(k); },
   };
   const store = ext ? ext.local : local;
-  // Whether it worked.
-  const tryTo = (f) => { try { return Promise.resolve(f()).then(() => true, () => false); } catch (_) { return Promise.resolve(false); } };
+  // Keep the change in this tab. Retrying later could overwrite a newer
+  // decision in another tab. Report the operation without logging post IDs.
+  let warnedAt = -Infinity;
+  async function tryTo(f, action) {
+    try {
+      await f();
+      return true;
+    } catch (error) {
+      if (action && performance.now() - warnedAt >= 30000) {
+        warnedAt = performance.now();
+        console.warn('Hide seen could not ' + action, error?.name);
+        Sinsta.toast("Couldn't save seen history. Some changes may be lost on reload.");
+      }
+      return false;
+    }
+  }
 
   // Map code -> unix seconds; empty if storage can't be read.
   async function load() {
@@ -51,8 +65,8 @@ Sinsta.seenStore = (() => {
     return seen;
   }
 
-  const add = (code, t) => tryTo(() => store.set({ [PREFIX + code]: t }));
-  const remove = (code) => tryTo(() => store.remove(PREFIX + code));
+  const add = (code, t) => tryTo(() => store.set({ [PREFIX + code]: t }), 'mark a post as seen');
+  const remove = (code) => tryTo(() => store.remove(PREFIX + code), 'remove a seen mark');
 
   // fn(code, unix seconds, or undefined when unmarked), for every mark made or
   // taken off, in this tab too in an extension.
@@ -72,5 +86,27 @@ Sinsta.seenStore = (() => {
     }
   }
 
-  return { load, add, remove, onChange };
+  // Listen before reading. A change can arrive after the snapshot but
+  // before settings or migration finish. Apply the last change per post
+  // to the snapshot before the first render, then update that map live.
+  function watch(removed) {
+    const pending = new Map();
+    let seen;
+    onChange((id, t) => {
+      if (!seen) pending.set(id, t);
+      else if (t !== undefined) seen.set(id, t);
+      else if (seen.delete(id)) removed();
+    });
+    return (snapshot) => {
+      seen = snapshot;
+      for (const [id, t] of pending) {
+        if (t === undefined) seen.delete(id);
+        else seen.set(id, t);
+      }
+      pending.clear();
+      return seen;
+    };
+  }
+
+  return { load, add, remove, watch };
 })();

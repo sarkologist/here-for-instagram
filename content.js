@@ -233,7 +233,8 @@
         data[REELS_KEY] = JSON.parse(localStorage.getItem(REELS_KEY) || '{}');
       }
     } catch (_) {}
-    [seen] = await Promise.all([Sinsta.seenStore.load(), Sinsta.settings.ready]);
+    const [snapshot] = await Promise.all([Sinsta.seenStore.load(), Sinsta.settings.ready]);
+    seen = applySeenChanges(snapshot);
     prefs = { ...prefs, ...(data[PREFS_KEY] || {}) };
     seenReels = data[REELS_KEY] || {};
     try {
@@ -290,14 +291,9 @@
     }
   }
 
-  // Marks made or taken off in other tabs (and, in an extension, this one).
-  Sinsta.seenStore.onChange((id, t) => {
-    if (!seen || seen.get(id) === t) return;
-    if (t !== undefined) seen.set(id, t);
-    else if (seen.delete(id)) {
-      buildSeenCss();
-      changed();
-    }
+  const applySeenChanges = Sinsta.seenStore.watch(() => {
+    buildSeenCss();
+    changed();
   });
 
   const timers = new WeakMap();

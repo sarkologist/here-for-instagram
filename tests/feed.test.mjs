@@ -485,6 +485,65 @@ test('Two tabs keep each other\'s seen marks, and hear them as they\'re made', a
   await other.close();
 });
 
+test('A tab loading its seen history keeps marks and removals made after the snapshot', async () => {
+  await open('following', { ...GRID, 'sinsta-seen:Xold': NOW - 10 });
+  await page.evaluate(() => Sinsta.home.ready);
+  const other = await newTab();
+  await other.route('**/test/ext/seen.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: readFileSync(new URL('../seen.js', import.meta.url), 'utf8') + `
+      ;{ const load = Sinsta.seenStore.load;
+        Sinsta.seenStore.load = async () => {
+          const snapshot = await load();
+          await new Promise((resolve) => { window.releaseSnapshot = resolve; });
+          return snapshot;
+        };
+      }`,
+  }));
+  await other.goto(ORIGIN + '/?variant=following');
+  await other.waitForFunction(() => !!window.releaseSnapshot);
+  await other.evaluate(() => {
+    window.delivered = new Promise((done) => {
+      window.addEventListener('storage', (e) => { if (e.key === 'sinsta-seen:Xold') done(true); });
+    });
+  });
+  await page.evaluate(() => {
+    Sinsta.home.markSeen('Xnew');
+    Sinsta.home.setSeen('Xold', false);
+  });
+  await other.evaluate(() => window.delivered);
+  const result = await other.evaluate(async () => {
+    window.releaseSnapshot();
+    await Sinsta.home.ready;
+    return [!!Sinsta.home.seenAt('Xnew'), !!Sinsta.home.seenAt('Xold')];
+  });
+  assert.deepEqual(result, [true, false]);
+  await other.close();
+});
+
+for (const on of [true, false]) {
+  test(`A failed seen ${on ? 'write' : 'removal'} warns and keeps the change in this tab`, async () => {
+    await open('following', { ...GRID, ...(!on && { 'sinsta-seen:Xfailed': NOW - 10 }) });
+    await page.evaluate(() => Sinsta.home.ready);
+    const result = await page.evaluate(async (on) => {
+      const method = on ? 'setItem' : 'removeItem';
+      const original = Storage.prototype[method];
+      Storage.prototype[method] = function (key, ...args) {
+        if (key === 'sinsta-seen:Xfailed') {
+          const error = new DOMException('storage unavailable', 'QuotaExceededError');
+          throw error;
+        }
+        return original.call(this, key, ...args);
+      };
+      Sinsta.home.setSeen('Xfailed', on);
+      return !!Sinsta.home.seenAt('Xfailed');
+    }, on);
+    assert.equal(result, on);
+    await page.getByText("Couldn't save seen history.", { exact: false }).waitFor({ timeout: 3000 });
+    assert.equal(!!(await storedSeen()).Xfailed, !on);
+  });
+}
+
 test('Seen marks kept as one list move to one per post; old ones go', async () => {
   const day = 86400;
   await open('following', { ...LIST, 'sinsta-seen': { Cold: NOW - day, Cancient: NOW - 61 * day }, 'sinsta-seen:Cexpired': NOW - 61 * day, 'sinsta-seen:Ckept': NOW - 2 * day });
