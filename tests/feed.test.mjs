@@ -182,10 +182,11 @@ test('Off the bar\'s tabs, Instagram\'s Home link opens the last tab, Explore as
     else if (lastTab) await page.waitForSelector('#sinsta-surface .sf-tile[href*="Calice1"]', { timeout: 5000 });
   }
   // From Search, on /explore/ already: the grid, in place.
-  await page.evaluate(() => {
-    localStorage.setItem('sinsta-prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('sinsta-prefs') || '{}'), lastTab: 'explore' }));
-    sessionStorage.setItem('sinsta-explore-mode', 'search');
-  });
+  // The previous Home page can still save Algo as the last tab.
+  await freshContext({ ...GRID, 'sinsta-prefs': { lastTab: 'explore' } });
+  await logIn('111');
+  accounts['111'].explore = Array.from({ length: 8 }, (_, i) => media(`Ex${i}`, `user${i}`, { following: false }));
+  await page.addInitScript(() => sessionStorage.setItem('sinsta-explore-mode', 'search'));
   await page.goto(ORIGIN + '/explore/');
   await page.waitForFunction(() => { const box = document.querySelector('main input'); return box && getComputedStyle(box).visibility === 'visible'; }, null, { timeout: 5000 });
   const entries = await page.evaluate(() => history.length);
