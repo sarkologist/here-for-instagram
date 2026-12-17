@@ -670,6 +670,12 @@ Object.assign(Sinsta, (() => {
     return svg;
   }
 
+  function compact(n) {
+    if (n >= 1e6) return (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, '') + 'M';
+    if (n >= 1e4) return Math.round(n / 1e3) + 'K';
+    return n.toLocaleString('en');
+  }
+
   // How long ago a unix time was, as Instagram writes it: 5m, 3h, 2d, 4w.
   function ago(seconds) {
     const mins = Math.max(1, Math.round((Date.now() / 1000 - seconds) / 60));
@@ -714,5 +720,5 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, covers: () => opened, onTop, icon, ago };
+  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, cycleSpeed, setRate, speedLabel, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
 })());

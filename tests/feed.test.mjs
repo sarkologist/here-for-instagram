@@ -3425,3 +3425,42 @@ test('Profile Reposts and Tagged: other accounts\' posts in the same tiles', asy
   assert.equal(tabCalls.filter((c) => c.kind === 'tagged')[0].vars.count, 12);
   assert.ok(await page.evaluate(() => document.querySelector('.sf-tile[href*="Tg1/"] .sf-dots, .sf-tile[href*="Tg1/"] [class*="dot"]') !== null));
 });
+
+test('Reels mosaic fits mixed previews, persists on profile Reels and switches back to uniform tiles', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  accounts['111'].posts = { alice: [media('Pa1', 'alice')] };
+  await page.addInitScript(openShadows);
+  const reels = accounts['111'].reels = [[1600, 900], [900, 1600], [900, 900]].map((size, i) =>
+    media(`Mix${i}`, 'alice', { video: true, size }));
+  accounts['111'].tabs = { alice: { reels } };
+  await page.goto(`${ORIGIN}/reels/`);
+  const tile = (i) => page.locator(`.sf-tile[href*="Mix${i}"]`);
+  const check = async (i, ratio, fit) => {
+    const [actual, style] = await tile(i).evaluate((a) => {
+      const r = a.getBoundingClientRect();
+      return [r.width / r.height, getComputedStyle(a.querySelector('.sf-cell img')).objectFit];
+    });
+    assert.ok(Math.abs(actual - ratio) < 0.01, String(actual));
+    assert.equal(style, fit);
+  };
+  const toggle = async () => {
+    await page.click('.sinsta-gear');
+    await page.click('input[name=reelsMosaic]');
+    await page.keyboard.press('Escape');
+  };
+  await check(0, 9 / 16, 'cover');
+  await toggle();
+  await check(0, 16 / 9, 'contain');
+  await check(1, 9 / 16, 'contain');
+  await check(2, 1, 'contain');
+  await tile(0).hover();
+  assert.equal(await tile(0).locator('.sr-preview.sr-on video').evaluate((v) => getComputedStyle(v).objectFit), 'contain');
+  accounts['111'].feeds.following = reels;
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await check(1, 0.8, 'cover');
+  await page.goto(`${ORIGIN}/alice/reels/`);
+  await check(0, 16 / 9, 'contain');
+  await toggle();
+  await check(0, 9 / 16, 'cover');
+});

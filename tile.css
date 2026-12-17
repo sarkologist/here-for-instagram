@@ -1,3 +1,7 @@
+.sf-mosaic .sf-cell > img {
+  object-fit: contain;
+}
+
 /* A grid tile's overlay: its caption, and a row with its author, its like
    button with the likes counted and its save button, while the pointer is
    on it. */

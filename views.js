@@ -80,6 +80,13 @@ Sinsta.views = (() => {
   const colsKey = (view) => (isProfile(view) ? (profileOf(view).tab === 'reels' ? 'profile-reels' : 'profile')
     : isSearch(view) ? 'search' : isSaved(view) ? 'saved' : view);
 
+  const isReels = (view) => view === 'reels' || colsKey(view) === 'profile-reels';
+  function shape(it, view, grid, mosaic) {
+    const { w, h } = it.slides[0];
+    if (isReels(view)) return grid && mosaic ? Math.max(9 / 16, w / h) : 9 / 16;
+    return Math.min(1.91, Math.max(it.kind === 'reel' && !grid ? 9 / 16 : 0.8, w / h));
+  }
+
   // A post's or reel's own page (/p/<code>/, /reel/<code>/, /tv/<code>/,
   // also under its author's name): its code.
   const postCode = (pathname) => (pathname.match(/^\/(?:[\w.]+\/)?(?:p|reel|tv)\/([\w-]+)\/?$/) || [])[1] || null;
@@ -134,5 +141,5 @@ Sinsta.views = (() => {
     return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
   }
 
-  return { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
+  return { isReels, shape, isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
 })();

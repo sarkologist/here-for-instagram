@@ -582,6 +582,10 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
           },
         });
       }
+      if (vars.data?.container_module === 'clips_tab_desktop_page' && acc.reels) {
+        const edges = acc.reels.map((media) => ({ node: { media } }));
+        return json({ data: { xdt_api__v1__clips__home__connection_v2: { edges, page_info: {} } } });
+      }
       if (vars.reel_ids_arr) {
         const all = [...acc.tray, ...Object.values(acc.highlights || {}).flat()];
         const reels = vars.reel_ids_arr.map((id) => all.find((r) => r.id === id)).filter(Boolean);
