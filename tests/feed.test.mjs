@@ -759,6 +759,14 @@ test('Grid: a video made ready that failed to load is asked for again on hover',
   await page.waitForSelector('.sf-tile[href="/reel/Calice2/"] .sr-preview.sr-on', { timeout: 3000 });
 });
 
+test('Player: saved quarter speeds round to tenths', async () => {
+  await open('following', { 'sinsta-surface': { layout: 'grid', speed: 1, lastSpeed: 1.25 } });
+  await page.click('.sf-tile[href*="Calice2"]');
+  const speed = page.locator('#sinsta-reel-player .sinsta-speed');
+  await speed.click();
+  assert.equal(await speed.textContent(), '1.3×');
+});
+
 test('Player: a video that failed in the list, or on its tile, is asked for again', async () => {
   for (const [storage, node] of [[LIST, '.sf-post .sf-media'], [GRID, '.sf-tile']]) {
     await freshContext(storage);
@@ -2060,9 +2068,10 @@ test('Player: a video\'s seekbar and playback speed, the speed remembered', asyn
   const speed = page.locator('#sinsta-reel-player .sinsta-speed');
   assert.equal(await speed.textContent(), '1×');
   await speed.click();
-  await page.keyboard.press('>');
   assert.equal(await speed.textContent(), '1.5×');
-  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('sinsta-surface'))).speed, 1.5);
+  await page.keyboard.press('>');
+  assert.equal(await speed.textContent(), '1.6×');
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('sinsta-surface'))).speed, 1.6);
   const slider = page.locator('#sinsta-reel-player .sinsta-speed-slider');
   await speed.hover();
   const button = await speed.boundingBox();
@@ -2073,10 +2082,12 @@ test('Player: a video\'s seekbar and playback speed, the speed remembered', asyn
   assert.ok(await slider.isVisible());
   await slider.click({ position: { x: 4, y: 15 } });
   assert.equal(await speed.textContent(), '0.5×');
+  await slider.press('ArrowRight');
+  assert.equal(await speed.textContent(), '0.6×');
   await speed.click();
   assert.equal(await speed.textContent(), '1×');
   await speed.click();
-  assert.equal(await speed.textContent(), '0.5×');
+  assert.equal(await speed.textContent(), '0.6×');
   await page.mouse.move(1, 1);
   await slider.waitFor({ state: 'hidden', timeout: 1000 });
   // Clicking the seekbar at three quarters seeks there, staying on the post.

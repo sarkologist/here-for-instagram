@@ -304,12 +304,13 @@ test('Video story: seekbar and playback speed', async () => {
   const rate = () => page.evaluate(() => document.querySelector('#sinsta-viewer video').playbackRate);
   assert.equal(await speed.textContent(), '1×');
   await speed.click();
-  assert.equal(await speed.textContent(), '1.25×');
-  assert.equal(await rate(), 1.25);
-  await page.keyboard.press('>');
+  assert.equal(await speed.textContent(), '1.5×');
   assert.equal(await rate(), 1.5);
+  await page.keyboard.press('>');
+  assert.ok(Math.abs(await rate() - 1.6) < 0.00001);
   await page.keyboard.press('<');
-  await page.keyboard.press('<');
+  assert.equal(await speed.textContent(), '1.5×');
+  await speed.click();
   assert.equal(await speed.textContent(), '1×');
   const slider = page.locator('#sinsta-viewer .sinsta-speed-slider');
   await speed.hover();

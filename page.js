@@ -615,27 +615,27 @@ Object.assign(Sinsta, (() => {
     return { row, attach };
   }
 
-  // Playback speeds, slowest first; shift(rate, ±1) is the next one along.
-  const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  const MIN_SPEED = 0.5;
+  const MAX_SPEED = 2;
+  // Work in tenths so repeated steps never leave a rounding tail in the label.
   function shiftSpeed(rate, delta) {
-    const i = SPEEDS.indexOf(rate);
-    return SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? SPEEDS.indexOf(1) : i) + delta))];
+    return Math.max(MIN_SPEED, Math.min(MAX_SPEED, (Math.round(rate * 10) + delta) / 10));
   }
   function speedControl(buttonClass, setSpeed, prefs = {}) {
     const button = el('button', { className: buttonClass + ' sinsta-speed', type: 'button' });
     const slider = el('input', {
-      className: 'sinsta-speed-slider', type: 'range', min: 0, max: SPEEDS.length - 1, step: 1,
+      className: 'sinsta-speed-slider', type: 'range', min: MIN_SPEED, max: MAX_SPEED, step: 0.1,
       title: 'Playback speed',
     });
     const box = el('div', { className: 'sinsta-speed-box' }, button, slider);
-    const toggleRate = () => SPEEDS[slider.value] === 1 ? prefs.lastSpeed || 1.25 : 1;
+    const toggleRate = () => slider.valueAsNumber === 1 ? prefs.lastSpeed || 1.5 : 1;
     button.addEventListener('click', () => setSpeed(toggleRate()));
-    slider.addEventListener('input', () => setSpeed(SPEEDS[slider.value]));
+    slider.addEventListener('input', () => setSpeed(slider.valueAsNumber));
     box.addEventListener('click', (e) => e.stopPropagation());
 
     function sync(rate) {
       if (rate !== 1) prefs.lastSpeed = rate;
-      slider.value = SPEEDS.indexOf(rate);
+      slider.value = rate;
       button.textContent = rate + '×';
       slider.setAttribute('aria-valuetext', button.textContent);
       button.title = 'Speed (< >). Click for ' + toggleRate() + '×';

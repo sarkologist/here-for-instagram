@@ -134,6 +134,9 @@ Object.assign(Sinsta, (() => {
         if (old.columns) prefs.cols.reels = old.columns;
         for (const k of ['muted', 'volume']) if (k in old) prefs[k] = old[k];
       }
+      // Round speeds saved on the old quarter-step scale to the nearest tenth.
+      prefs.speed = Sinsta.shiftSpeed(prefs.speed, 0);
+      if (prefs.lastSpeed) prefs.lastSpeed = Sinsta.shiftSpeed(prefs.lastSpeed, 0);
       prefs.layout = got[LAYOUT] ?? prefs.layout;
       for (const view of views) prefs.cols[view] = got[columns(view)] ?? prefs.cols[view];
     },
