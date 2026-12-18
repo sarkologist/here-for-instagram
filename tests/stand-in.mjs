@@ -6,7 +6,8 @@
 // EXT_SRC=dir runs the scripts from dir instead (e.g. an older version).
 
 import { before, after, afterEach } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { connect, createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -215,7 +216,9 @@ function reset() {
 }
 
 // The content scripts and styles, in the order the manifest has Firefox load them.
-const CONTENT = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0];
+const manifest = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
+const CONTENT = manifest.content_scripts[0];
+const guard = new URL('observer-guard.js', import.meta.url);
 const SCRIPTS = CONTENT.js.map((f) => `<script src="/test/ext/${f}"></script>`).join('');
 const STYLES = CONTENT.css.map((f) => `<link rel="stylesheet" href="/test/ext/${f}">`).join('\n');
 
@@ -344,8 +347,26 @@ after(async () => {
   await quiet();
   if (context && installed) await context.close(); // (it has a browser of its own)
   if (browser) await browser.close();
+  if (addonPath) rmSync(addonPath, { recursive: true });
   checkPageErrors("after this file's last test");
 });
+
+// A page init script cannot wrap an installed extension's observers.
+// Prepend the same guard to the test copy only.
+let addonPath;
+function guardedAddon() {
+  if (!addonPath) {
+    addonPath = mkdtempSync(join(tmpdir(), 'sinsta-guard-'));
+    const copy = structuredClone(manifest);
+    for (const file of [...Object.values(copy.icons), ...CONTENT.js, ...CONTENT.css]) {
+      copyFileSync(join(ROOT, file), join(addonPath, file));
+    }
+    copy.content_scripts[0].js.unshift('observer-guard.js');
+    copyFileSync(guard, join(addonPath, 'observer-guard.js'));
+    writeFileSync(join(addonPath, 'manifest.json'), JSON.stringify(copy));
+  }
+  return addonPath;
+}
 
 // Installs the extension as about:debugging's "Load Temporary Add-on" does,
 // over Firefox's remote debugging protocol: JSON packets, each after its
@@ -378,7 +399,7 @@ async function installAddon(port) {
     socket.write(`${Buffer.byteLength(text)}:${text}`);
   });
   const { addonsActor } = await ask({ to: 'root', type: 'getRoot' }, (a) => a.addonsActor);
-  const got = await ask({ to: addonsActor, type: 'installTemporaryAddon', addonPath: ROOT }, (a) => a.from === addonsActor);
+  const got = await ask({ to: addonsActor, type: 'installTemporaryAddon', addonPath: guardedAddon() }, (a) => a.from === addonsActor);
   socket.end();
   if (!got.addon) throw new Error(`the extension didn't install: ${JSON.stringify(got)}`);
 }
@@ -413,7 +434,9 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
     });
     await installAddon(port);
   } else context = await browser.newContext({ viewport });
+  await context.addInitScript({ content: readFileSync(guard, 'utf8') });
   await context.addInitScript((s) => {
+    window.addEventListener('test-observer-loop', (e) => { throw new Error(e.detail); });
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
     for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v));

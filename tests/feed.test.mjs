@@ -3045,16 +3045,9 @@ test('Title: repeated spaces in a caption do not keep triggering the title obser
   await page.goto(ORIGIN + '/?variant=favorites');
   await titled('Favourites • Instagram');
   await page.evaluate(() => {
-    // Bound even the broken case. An observer writing its own input in
-    // a loop can otherwise keep Firefox from running timers or closing.
     window.titleWrites = 0;
-    const title = Object.getOwnPropertyDescriptor(Document.prototype, 'title');
-    Object.defineProperty(document, 'title', {
-      get() { return title.get.call(document); },
-      set(value) {
-        if (++window.titleWrites <= 10) title.set.call(document, value);
-      },
-    });
+    new MutationObserver(() => window.titleWrites++).observe(document.querySelector('title'),
+      { childList: true, characterData: true, subtree: true });
   });
   await page.click('.sf-tile[href="/p/Cspaces/"]');
   await playing('fav_of_a');

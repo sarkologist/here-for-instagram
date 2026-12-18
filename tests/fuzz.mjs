@@ -57,7 +57,7 @@ function dice(seed) {
 // process, and a code made again would find an earlier run's.
 function fill(d, seed) {
   const some = (name, n, users, more = {}) => Array.from({ length: n }, (_, i) => media(`${name}${seed.toString(36)}_${i}`, users[i % users.length], {
-    ago: 60 + i * 300, slides: d.chance(0.4) ? 2 + d.upTo(5) : 1, video: d.chance(0.25), caption: `post ${i}\nmore #x`,
+    ago: 60 + i * 300, slides: d.chance(0.4) ? 2 + d.upTo(5) : 1, video: d.chance(0.25), caption: `post${[' ', '  ', '\t', '\u00a0'][i % 4]}${i}\nmore #x`,
     song: d.chance(0.15) ? `Song ${i}` : null, saved: d.chance(0.1),
     coauthors: d.chance(0.1) ? [{ username: 'carol', following: true }] : [], tags: d.chance(0.2) ? [[{ username: 'carol', x: 0.5, y: 0.5 }]] : [], ...more,
   }));
