@@ -11,10 +11,7 @@ Sinsta.belongs = (view, it) => {
   if (it.ad) return false;
   const h = Sinsta.home || null; // content.js's: favourites, follows
   const now = (u) => h && h.followed ? h.followed.get(u) : undefined;
-  // The owner is followed in those feeds unless unfollowed since; a
-  // collaborator, if the feed or a profile card says so.
-  const follows = (u, owner) => now(u.username) === undefined ? owner || u.following === true : now(u.username);
-  const authors = [{ username: it.username }, ...(it.coauthors || [])];
+  const authors = [{ username: it.username, following: it.ownerFollowing }, ...(it.coauthors || [])];
   // A favourite, unless taken out since. The owner of a post on its own is
   // taken to be one (Favourites has it); of a collab post, as the list
   // of favourites says, once known.
@@ -23,11 +20,14 @@ Sinsta.belongs = (view, it) => {
     && (favs.has(u.username) || (owner && (authors.length === 1 || !favs.size)));
   if (view === 'following') {
     if (favs.has(it.username)) return false;
-    // A collaboration can reach Following through a collaborator alone.
-    // Only assume we follow the owner when Instagram leaves it unspecified.
-    return authors.some((u, i) => !favs.has(u.username) && follows(u, !i && it.ownerFollowing !== false));
+    // If the feed names no followed author, the post may be here for
+    // anyone whose follow status Instagram omitted.
+    const unspecified = !authors.some((u) => u.following);
+    const follows = (u) => now(u.username) ?? u.following ?? unspecified;
+    return authors.some((u) => !favs.has(u.username) && follows(u));
   }
-  if (view === 'favorites') return authors.some((u, i) => follows(u, !i) && fav(u, !i));
+  // Favourites implies a follow for the owner unless the card says otherwise.
+  if (view === 'favorites') return authors.some((u, i) => (now(u.username) ?? (!i || u.following)) && fav(u, !i));
   if (view === 'algo') return it.following === false && !authors.some((u) => now(u.username) === true);
   return true;
 };

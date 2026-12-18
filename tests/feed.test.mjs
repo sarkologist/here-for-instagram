@@ -1139,9 +1139,11 @@ test('Profile card: favouriting the only followed author hides their collaborati
   const coauthors = [{ username: 'alice', following: true }];
   accounts['111'].feeds.following.push(
     media('Cguest', 'dan', { ago: 500, following: false, coauthors }),
-    media('Cboth', 'bob', { ago: 600, coauthors }));
+    media('Cboth', 'bob', { ago: 600, coauthors }),
+    media('CunknownOwner', 'erin', { ago: 700, following: null, coauthors }),
+    media('CunknownGuest', 'frank', { ago: 800, following: false, coauthors: [{ username: 'alice' }] }));
   await page.goto(`${ORIGIN}/?variant=following`);
-  assert.deepEqual(await posts(), ['alice', 'carol', 'alice', 'dan', 'bob']);
+  assert.deepEqual(await posts(), ['alice', 'carol', 'alice', 'dan', 'bob', 'erin', 'frank']);
   await page.hover('.sf-post');
   await page.hover('.sf-post .sf-user');
   await page.route('**/api/graphql', (route) => {
