@@ -1132,6 +1132,34 @@ test('Profile card: a grid tile\'s name and picture, and a list post\'s picture,
   }
 });
 
+test('Profile card: favouriting the only followed author hides their collaborations from Following', async () => {
+  await freshContext(LIST);
+  await logIn('111');
+  feeds111();
+  const coauthors = [{ username: 'alice', following: true }];
+  accounts['111'].feeds.following.push(
+    media('Cguest', 'dan', { ago: 500, following: false, coauthors }),
+    media('Cboth', 'bob', { ago: 600, coauthors }),
+    media('CunknownOwner', 'erin', { ago: 700, following: null, coauthors }),
+    media('CunknownGuest', 'frank', { ago: 800, following: false, coauthors: [{ username: 'alice' }] }));
+  await page.goto(`${ORIGIN}/?variant=following`);
+  assert.deepEqual(await posts(), ['alice', 'carol', 'alice', 'dan', 'bob', 'erin', 'frank']);
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.route('**/api/graphql', (route) => {
+    const form = new URLSearchParams(route.request().postData());
+    if (form.get('doc_id') !== '27833939016209017') return route.fallback();
+    accounts['111'].favourites.push(...JSON.parse(form.get('variables')).input.add);
+    return route.fulfill({ json: { data: { xig_update_feed_favorites: {
+      user_id_and_relationship_infos: [{ relationship_info: { is_feed_favorite: true } }],
+    } } } });
+  });
+  await page.click('.sinsta-card .sinsta-fav');
+  await page.mouse.move(5, 890);
+  await page.waitForFunction(() => !document.querySelector('#sinsta-surface .sf-post .sf-user[href="/alice/"]'));
+  assert.deepEqual(await posts(), ['carol', 'bob']);
+});
+
 test('Collab posts: "alice and bob", or "and 3 others"; the player names them all', async () => {
   for (const storage of [LIST, GRID]) {
     await freshContext(storage);
@@ -1177,13 +1205,14 @@ test('Collab posts: in a view for any of their authors; Following leaves out a f
   const f = accounts['111'].feeds;
   f.following.push(
     media('Cwithfav', 'alice', { ago: 500, coauthors: [{ username: 'fav_of_a', following: true }] }),
+    media('Cwithbob', 'alice', { ago: 550, coauthors: [{ username: 'bob', following: true }] }),
     media('Cfavs', 'fav_of_a', { ago: 600, coauthors: [{ username: 'alice', following: true }] }));
   f.favorites.push(media('Cwithfav2', 'dan', { ago: 500, following: false, coauthors: [{ username: 'fav_of_a', following: true }] }));
   // A suggestion's collaborator you follow: Instagram's feed shows it for them.
   f.home.push(suggested(media('Hwithalice', 'stranger2', { following: false, coauthors: [{ username: 'alice', following: true }] })));
   await page.goto(`${ORIGIN}/?variant=following`);
-  assert.deepEqual(await posts(), ['alice', 'carol', 'alice', 'alice']);
-  // Unfollowing alice keeps her collab post with someone you still follow.
+  assert.deepEqual(await posts(), ['alice', 'carol', 'alice', 'alice', 'alice']);
+  // After unfollowing alice, only bob still qualifies for Following.
   await page.hover('.sf-post');
   await page.hover('.sf-post .sf-user');
   await page.waitForSelector('.sinsta-card .sinsta-card-follow:not(:disabled)');
@@ -1191,7 +1220,7 @@ test('Collab posts: in a view for any of their authors; Following leaves out a f
   await page.click('.sinsta-confirm-yes');
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length === 2);
   assert.deepEqual(await posts(), ['carol', 'alice']);
-  assert.equal(await page.textContent('#sinsta-surface .sf-post:nth-child(2) .sf-names'), 'alice and fav_of_a');
+  assert.equal(await page.textContent('#sinsta-surface .sf-post:nth-child(2) .sf-names'), 'alice and bob');
   await page.goto(`${ORIGIN}/?variant=favorites`);
   assert.deepEqual(await posts(), ['fav_of_a', 'dan']);
   await page.goto(`${ORIGIN}/?variant=`);
