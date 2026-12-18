@@ -4,8 +4,7 @@
 // unfollowed from its profile card since the page loaded goes by that.
 // A collab post is there for any of its authors: Following and Favourites
 // keep it while one of them still qualifies, Algo drops it once you follow
-// one. Whether it's a favourite's (for Following to leave it out) goes by
-// its owner, as Favourites may not have it for a collaborator.
+// one. Following always leaves out a favourite's own posts.
 Sinsta.belongs = (view, it) => {
   'use strict';
 
@@ -22,7 +21,12 @@ Sinsta.belongs = (view, it) => {
   const favs = h ? h.favNames : new Set();
   const fav = (u, owner) => !(h && h.unfavved.has(u.username))
     && (favs.has(u.username) || (owner && (authors.length === 1 || !favs.size)));
-  if (view === 'following') return authors.some((u, i) => follows(u, !i)) && !favs.has(it.username);
+  if (view === 'following') {
+    if (favs.has(it.username)) return false;
+    // A collaboration can reach Following through a collaborator alone.
+    // Only assume we follow the owner when Instagram leaves it unspecified.
+    return authors.some((u, i) => !favs.has(u.username) && follows(u, !i && it.ownerFollowing !== false));
+  }
   if (view === 'favorites') return authors.some((u, i) => follows(u, !i) && fav(u, !i));
   if (view === 'algo') return it.following === false && !authors.some((u) => now(u.username) === true);
   return true;

@@ -530,6 +530,7 @@ const Sinsta = (() => {
       song: slides.every((s) => s.video) ? null : songOf(m),
       // A collab post's other authors (see coauthorsOf).
       coauthors,
+      ownerFollowing: following,
       // Whether you follow the author, or any of them, when the feed says
       // (null when not).
       following: following === true || coauthors.some((u) => u.following) ? true : following,
