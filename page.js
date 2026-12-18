@@ -272,10 +272,15 @@ Object.assign(Sinsta, (() => {
         if (m) named.set(m[1], theirs);
       }
       const top = layers.story || layers.player || layers.view;
-      const want = !top ? theirs
+      const raw = !top ? theirs
         : top.user ? named.get(top.user) || `@${top.user} • Instagram`
           : `${top} • Instagram`;
-      if (want === null || document.title === want) return;
+      // document.title collapses ASCII whitespace on read. Comparing it
+      // with an uncollapsed caption would make each write wake this same
+      // observer again forever, without yielding to the next frame.
+      if (raw === null) return;
+      const want = raw.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
+      if (document.title === want) return;
       document.title = want;
       mine = document.title; // (unchanged while there's no <head> yet)
     }
