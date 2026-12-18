@@ -1314,10 +1314,10 @@
     const want = !(id && favIds.has(id));
     const now = id ? await setFavourite(id, want) : null;
     delete b.dataset.busy;
-    if (now === null) {
-      favNote(b, "Couldn't update Favourites. Try again, or use the menu on their profile.");
-    } else if (now !== want) {
-      favNote(b, 'Instagram refused the change.');
+    if (now !== want) {
+      if (id && want) favNote(b, `Couldn't add to Favourites. If you already have ${FAV_MAX}, remove someone first.`);
+      else if (now === null) favNote(b, "Couldn't update Favourites. Try again, or use the menu on their profile.");
+      else favNote(b, 'Instagram refused the change.');
     }
     if (now !== null) favs.set(id, b.dataset.user, now, true);
     syncFav(b);

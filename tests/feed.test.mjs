@@ -1289,6 +1289,22 @@ test('Profile card: shows with the card\'s three while the grid is on its way, t
   assert.deepEqual(late.box, early.box); // in place, the same size
 });
 
+test('Profile card: a failed add explains the possible limit with fewer than 50 known favourites', async () => {
+  await open('following', LIST);
+  await posts();
+  await page.route('**/api/graphql', (route) => {
+    const form = new URLSearchParams(route.request().postData());
+    if (form.get('doc_id') !== '27833939016209017') return route.fallback();
+    return route.fulfill({ json: { errors: [{ message: 'Failed to save' }] } });
+  });
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  const star = page.locator('.sinsta-card .sinsta-fav');
+  await star.click();
+  assert.match(await page.textContent('.sinsta-card .sinsta-fav-note'), /If you already have 50, remove someone first/);
+  assert.equal(await star.getAttribute('aria-pressed'), 'false');
+});
+
 test('Profile card: Following asks before unfollowing; Follow follows; the grid follows suit', async () => {
   await open('following', LIST);
   await posts();
