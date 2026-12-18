@@ -3038,6 +3038,32 @@ test('Player: Back onto a post just after Instagram went on to another page take
 
 const titled = (t) => page.waitForFunction((want) => document.title === want, t, { timeout: 5000 });
 
+test('Title: repeated spaces in a caption do not keep triggering the title observer', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  accounts['111'].feeds.favorites = [media('Cspaces', 'fav_of_a', { caption: 'one  two\t  three\u00a0four' })];
+  await page.goto(ORIGIN + '/?variant=favorites');
+  await titled('Favourites • Instagram');
+  await page.evaluate(() => {
+    // Bound even the broken case. An observer writing its own input in
+    // a loop can otherwise keep Firefox from running timers or closing.
+    window.titleWrites = 0;
+    const title = Object.getOwnPropertyDescriptor(Document.prototype, 'title');
+    Object.defineProperty(document, 'title', {
+      get() { return title.get.call(document); },
+      set(value) {
+        if (++window.titleWrites <= 10) title.set.call(document, value);
+      },
+    });
+  });
+  await page.click('.sf-tile[href="/p/Cspaces/"]');
+  await playing('fav_of_a');
+  assert.equal(await page.evaluate(() => window.titleWrites), 1);
+  assert.equal(await page.title(), 'fav_of_a: one two three\u00a0four • Instagram');
+  await page.keyboard.press('Escape');
+  await titled('Favourites • Instagram');
+});
+
 test('Title: the view, then the post in the player, over Instagram\'s "Instagram" each time it sets it', async () => {
   await open('following', GRID);
   await titled('Following • Instagram');
