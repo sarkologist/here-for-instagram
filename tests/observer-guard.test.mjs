@@ -65,3 +65,22 @@ test('Many observers answering the same change count as one round', async () => 
   });
   assert.equal(total, 1000);
 });
+
+// No page observer here. Only the installed scripts see all these changes,
+// so the error must make it out of Firefox's isolated extension world.
+test('Installed observers report their registration sites to the test page', async () => {
+  await freshContext({}, { asInstalled: true });
+  const tab = await page.context().newPage();
+  await tab.goto(ORIGIN + '/?variant=following');
+  const error = tab.waitForEvent('pageerror', { timeout: 5000 });
+  await tab.evaluate(async () => {
+    const box = document.body.appendChild(document.createElement('div'));
+    for (let i = 0; i < 800; i++) {
+      box.textContent = String(i);
+      await Promise.resolve();
+    }
+  });
+  const message = (await error).message;
+  assert.match(message, /MutationObserver loop/);
+  assert.match(message, /moz-extension:.*\/page\.js:/);
+});
