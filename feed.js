@@ -749,27 +749,27 @@
   const LIST_AT = { threshold: [0, 0.25, 0.5, 0.6, 0.75, 1] };
   let listWatch = new IntersectionObserver(listSeen, { root, ...LIST_AT });
 
-  // In the grid, where a screen holds many posts, being on screen isn't
-  // enough: a tile counts as seen once it has been wholly on screen for a
-  // second and is then scrolled past (off the top), or once the pointer has
-  // rested on it for a second.
-  const readyTiles = new WeakSet(); // wholly on screen for long enough
+  // Count a tile after one uninterrupted second at 95% visibility.
   const gridSeen = (entries) => {
-    for (const e of entries) {
-      const a = e.target;
+    for (const { target: a, intersectionRatio } of entries) {
       clearTimeout(seenTimers.get(a));
-      if (e.intersectionRatio >= 0.95 && !covered()) {
+      if (intersectionRatio >= 0.95 && !document.hidden && !covered()) {
         seenTimers.set(a, setTimeout(() => {
-          if (!covered()) readyTiles.add(a);
+          if (!document.hidden && !covered()) markTile(a);
         }, SEEN_MS));
-      } else if (!e.isIntersecting && readyTiles.has(a) && e.rootBounds && e.boundingClientRect.bottom <= e.rootBounds.top + 1) {
-        readyTiles.delete(a);
-        markTile(a);
       }
     }
   };
-  const GRID_AT = { threshold: [0, 0.95] };
+  const GRID_AT = { threshold: 0.95 };
   let gridWatch = new IntersectionObserver(gridSeen, { root, ...GRID_AT });
+  document.addEventListener('visibilitychange', () => {
+    dwell(null);
+    gridWatch.disconnect();
+    for (const a of content.querySelectorAll('.sf-tile')) {
+      clearTimeout(seenTimers.get(a));
+      if (!document.hidden && tracksSeen(cur)) gridWatch.observe(a);
+    }
+  });
 
   // The surface scrolls itself; inline, on a profile, the page scrolls. The
   // watchers follow whichever scrolls.
@@ -799,7 +799,7 @@
     dwellNode = node;
     if (!node || !node.classList.contains('sf-tile')) return;
     dwellTimer = setTimeout(() => {
-      if (dwellNode === node && !covered()) markTile(node);
+      if (dwellNode === node && !document.hidden && !covered()) markTile(node);
     }, SEEN_MS);
   }
 
