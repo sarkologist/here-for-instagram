@@ -132,6 +132,7 @@ Sinsta.list = (surface) => {
     top() {
       if (!on()) return false;
       stops();
+      going = null;
       root.scrollTo({ top: 0, behavior: 'instant' });
       return true;
     },

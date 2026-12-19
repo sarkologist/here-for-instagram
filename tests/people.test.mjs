@@ -111,8 +111,8 @@ test('Next under their posts starts the next person at the top in the list', asy
   assert.ok(await page.evaluate(() => document.querySelector('#sinsta-surface').scrollTop > 0));
   await page.click('.sf-next');
   await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
-  await page.waitForSelector('#sinsta-surface .sf-post .sf-user');
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].map((n) => n.textContent)), ['carol']);
+  await page.waitForSelector('#sinsta-surface .sf-content:not(.sf-hold) .sf-post .sf-user');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-content:not(.sf-hold) .sf-post .sf-user')].map((n) => n.textContent)), ['carol']);
   assert.equal(await page.evaluate(() => document.querySelector('#sinsta-surface').scrollTop), 0, "the next person's posts start at the top");
 });
 
