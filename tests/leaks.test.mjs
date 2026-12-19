@@ -76,7 +76,8 @@ test('Round trips leave nothing behind: opening a post in the player and closing
 });
 
 test('Round trips leave nothing behind: to another tab of the bar and back', async () => {
-  await start();
+  // Keep the same tiles on every round trip, including after a tick.
+  await start({ ...GRID, 'sinsta-prefs': { hideSeen: false } });
   await roundTrips(async () => {
     await tab('favorites');
     await tab('algo');

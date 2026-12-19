@@ -159,10 +159,19 @@ for (const layout of ['grid', 'list']) test(`${layout}: picking someone, the pos
   assert.ok(bob.length && bob.every((c) => /^(Cbob|bob$)/.test(c)), bob);
   await page.click('.sf-person[data-user="carol"] .sf-person-pick');
   await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
-  await page.waitForTimeout(500);
-  assert.deepEqual(await showing(), bob, "bob's stay while carol's are held back");
-  go();
+  await page.waitForTimeout(layout === 'grid' ? 1300 : 500);
+  const marked = '.sf-content:not(.sf-hold) .sf-tile .sf-mark[data-on]';
+  try {
+    assert.deepEqual(await showing(), bob, "bob's stay while carol's are held back");
+    if (layout === 'grid') assert.equal(await page.locator(marked).count(), 0);
+  } finally {
+    go();
+  }
   await page.waitForFunction(() => !document.querySelector('.sf-hold'));
+  if (layout === 'grid') {
+    assert.equal(await page.locator(marked).count(), 0);
+    await page.waitForSelector(marked, { state: 'attached', timeout: 3000 });
+  }
   const carol = await showing();
   assert.ok(carol.length && carol.every((c) => /^(Ccarol|carol$)/.test(c)), carol);
 });

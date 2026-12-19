@@ -149,6 +149,9 @@ test('Search results: back to a search, its results show under the query while I
 // ---- Stored pages: reopening the tab ------------------------------------
 
 const ONE = { 'sinsta-surface': { layout: 'grid', cols: { following: 1, favorites: 1, algo: 1 } } };
+// Cache tests compare the same posts across visits, even when the first
+// visit lasted long enough to mark them seen.
+const showAll = (storage) => ({ ...storage, 'sinsta-prefs': { hideSeen: false } });
 // The feed queries wait until let go (`gate.open()`).
 async function holdFeeds() {
   let open;
@@ -165,8 +168,21 @@ const codesSoon = (want) => page.waitForFunction((w) => [...document.querySelect
 const stored = () => page.waitForTimeout(1300); // stored pages are written a moment after they come
 const newOnes = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile:has(> .sf-new)')].map((t) => t.getAttribute('href').split('/')[2]));
 
-test('Reopening the tab: Following\'s last posts show before its feed answers; a newer post then goes on top, the pictures kept', async () => {
+test('Reopening the tab with Hide seen skips the visible tile even before the feed answers', async () => {
   await openFollowing(ONE);
+  await page.waitForSelector('.sf-tile[href="/p/Calice1/"] .sf-mark[data-on]', { state: 'attached', timeout: 4000 });
+  await stored(); // also past the whole second of the mark
+  const gate = await holdFeeds();
+  try {
+    await page.reload();
+    await codesSoon(['Ccarol1', 'Calice2']);
+  } finally {
+    gate.open();
+  }
+});
+
+test('Reopening the tab: Following\'s last posts show before its feed answers; a newer post then goes on top, the pictures kept', async () => {
+  await openFollowing(showAll(ONE));
   await stored();
   accounts['111'].feeds.following.unshift(media('Cnew', 'carol', { ago: 10 }));
   const gate = await holdFeeds();
@@ -199,7 +215,7 @@ test('Reopening the tab: Following\'s last posts show before its feed answers; a
 // stored addresses no longer work; the feed, held until gate.open(), sends
 // them with new ones. `asked`: the videos asked for since.
 async function reopenedClips(storage, names) {
-  await start({ ...storage, 'sinsta-prefs': { hideSeen: false } }); // (the first visit may mark them seen)
+  await start(showAll(storage));
   const clips = names.map((c, i) => media(c, 'alice', { ago: 50 + i, video: true }));
   accounts['111'].feeds.following.unshift(...clips);
   await page.route('**/test/vid/*-old.mp4', (route) => route.fulfill({ status: 403, body: '' }));
@@ -260,7 +276,7 @@ test('Reopening the tab: the player\'s next video, failed from its stored addres
 });
 
 test('Reopening the tab after scrolling: the newer post goes above, the reader\'s place kept, and a pill takes them there', async () => {
-  await openFollowing(ONE);
+  await openFollowing(showAll(ONE));
   await stored();
   accounts['111'].feeds.following.unshift(media('Cnew', 'carol', { ago: 10 }));
   const gate = await holdFeeds();
@@ -289,7 +305,7 @@ test('Reopening the tab after scrolling: the newer post goes above, the reader\'
 });
 
 test('Reopening the tab after only pointing, three columns: the newer post goes in on screen, marked new, and no pill counts it', async () => {
-  await openFollowing();
+  await openFollowing(showAll(GRID));
   await stored();
   accounts['111'].feeds.following.unshift(media('Cnew', 'carol', { ago: 10 }));
   const gate = await holdFeeds();
@@ -311,7 +327,7 @@ test('Reopening the tab after only pointing, three columns: the newer post goes 
 });
 
 test('Reopening the tab on Algo: its stored suggestions stay put, what comes goes after them', async () => {
-  await start(ONE);
+  await start(showAll(ONE));
   accounts['111'].feeds.home = [{ explore_story: { media: media('Hs1', 'stranger', { following: false }) } }, { explore_story: { media: media('Hs2', 'other', { following: false }) } }];
   await page.goto(`${ORIGIN}/`);
   await codesSoon(['Hs1', 'Hs2']);
@@ -325,7 +341,7 @@ test('Reopening the tab on Algo: its stored suggestions stay put, what comes goe
 });
 
 test('Reopening the tab: Favourites\' first visit shows its stored posts at once; another account\'s stay its own', async () => {
-  await start(ONE);
+  await start(showAll(ONE));
   accounts['111'].feeds.favorites = [media('Cfav1', 'fav_of_a', { ago: 200 }), media('Cfav2', 'fav_of_a', { ago: 300 })];
   await page.goto(`${ORIGIN}/?variant=favorites`);
   await codesSoon(['Cfav1', 'Cfav2']);

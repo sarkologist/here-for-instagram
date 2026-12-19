@@ -103,8 +103,8 @@ Sinsta.people = (surface) => {
   }
 
   // Another person's posts. Moving on counts the grid's tiles wholly on
-  // screen as seen: with a person's few posts there's often nothing to
-  // scroll past. (Those showing: held ones, if the last switch isn't in.)
+  // screen as seen even before the second is up. Use the held tiles
+  // if the last switch hasn't finished yet.
   function pick(username) {
     const view = cur();
     if (!on() || username === whoOf[view] || !groups.some((g) => g.username === username)) return;
@@ -231,6 +231,9 @@ Sinsta.people = (surface) => {
     if (!hold) return;
     hold.remove();
     hold = null;
+    // IntersectionObserver sees through the previous person's tiles.
+    // Start the new grid's second on screen only now.
+    if (surface.isGrid()) surface.restartGridWatch();
   }
 
   // ---- Status --------------------------------------------------------------
@@ -297,6 +300,7 @@ Sinsta.people = (surface) => {
   return {
     arrange,
     keep,
+    holding: () => !!hold,
     release,
     drop,
     sync,
