@@ -172,7 +172,7 @@
   const { say, caughtUpButtons } = Sinsta.feedStatus({ status, home, cur: () => cur, RUN_LIMIT, seenRun: (v) => seenRun(v), hidingSeen: (v) => hidingSeen(v),
     syncStatus: () => syncStatus(), fill: () => fill(), loadMore: () => loadMore(), setExploreMode: (m) => setExploreMode(m), isSearch: (v) => isSearch(v), isPost: (v) => isPost(v), inline: () => inline() });
   // Following and Favourites one person at a time (people.js).
-  const people = Sinsta.people({ root, content, header, status, viewBox, home, feed, go, cur: () => cur, on: () => active && !inline(), isGrid: () => isGrid(),
+  const people = Sinsta.people({ root, content, header, status, viewBox, restartGridWatch, home, feed, go, cur: () => cur, on: () => active && !inline(), isGrid: () => isGrid(),
     render: () => render(), toTop: () => oneList.top(), fill: () => fill(), syncStatus: () => syncStatus(), markTile: (a) => markTile(a), caughtUpButtons,
     more: () => ((autoPages = 0), loadMore(cur)), redraw: () => ((shownKey = statusKey = ''), newer.hide(), schedule()) });
   let drawn = []; // what's drawn of shown: all of it, or one person's posts
@@ -749,28 +749,28 @@
   const LIST_AT = { threshold: [0, 0.25, 0.5, 0.6, 0.75, 1] };
   let listWatch = new IntersectionObserver(listSeen, { root, ...LIST_AT });
 
-  // Count a tile after one uninterrupted second at 95% visibility.
+  const gridVisible = () => !document.hidden && !covered() && !people.holding();
   const gridSeen = (entries) => {
     for (const { target: a, intersectionRatio } of entries) {
       clearTimeout(seenTimers.get(a));
-      if (intersectionRatio >= 0.95 && !document.hidden && !covered()) {
+      if (intersectionRatio >= 0.95 && gridVisible()) {
         seenTimers.set(a, setTimeout(() => {
-          if (!document.hidden && !covered()) markTile(a);
+          if (gridVisible()) markTile(a);
         }, SEEN_MS));
       }
     }
   };
   const GRID_AT = { threshold: 0.95 };
   let gridWatch = new IntersectionObserver(gridSeen, { root, ...GRID_AT });
-  document.addEventListener('visibilitychange', () => {
+  document.addEventListener('visibilitychange', restartGridWatch);
+  function restartGridWatch() {
     dwell(null);
     gridWatch.disconnect();
     for (const a of content.querySelectorAll('.sf-tile')) {
       clearTimeout(seenTimers.get(a));
       if (!document.hidden && tracksSeen(cur)) gridWatch.observe(a);
     }
-  });
-
+  }
   // The surface scrolls itself; inline, on a profile, the page scrolls. The
   // watchers follow whichever scrolls.
   let watchRoot = root;
@@ -799,7 +799,7 @@
     dwellNode = node;
     if (!node || !node.classList.contains('sf-tile')) return;
     dwellTimer = setTimeout(() => {
-      if (dwellNode === node && !document.hidden && !covered()) markTile(node);
+      if (dwellNode === node && gridVisible()) markTile(node);
     }, SEEN_MS);
   }
 

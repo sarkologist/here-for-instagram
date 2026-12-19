@@ -231,6 +231,9 @@ Sinsta.people = (surface) => {
     if (!hold) return;
     hold.remove();
     hold = null;
+    // IntersectionObserver sees through the previous person's tiles.
+    // Start the new grid's second on screen only now.
+    if (surface.isGrid()) surface.restartGridWatch();
   }
 
   // ---- Status --------------------------------------------------------------
@@ -297,6 +300,7 @@ Sinsta.people = (surface) => {
   return {
     arrange,
     keep,
+    holding: () => !!hold,
     release,
     drop,
     sync,
