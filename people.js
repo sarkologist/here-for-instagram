@@ -118,7 +118,7 @@ Sinsta.people = (surface) => {
     whoOf[view] = username;
     switching = true;
     surface.render();
-    root.scrollTop = 0;
+    if (!surface.toTop()) root.scrollTop = 0;
     const r = rows.get(username);
     if (r) r.row.scrollIntoView({ block: 'nearest' });
     surface.syncStatus();

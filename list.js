@@ -127,6 +127,14 @@ Sinsta.list = (surface) => {
       if (!e.repeat || !going) step(by); // (held down, a post at a time)
       return true;
     },
+    // Back to the top: measure the posts just drawn first, or the browser
+    // keeps its snap at the status under the old ones (see pick in people.js).
+    top() {
+      if (!on()) return false;
+      stops();
+      root.scrollTo({ top: 0, behavior: 'instant' });
+      return true;
+    },
     // The posts are about to be drawn again, some gone or new ones above: the
     // one showing stays, else the next one left after it takes its place.
     keep() {

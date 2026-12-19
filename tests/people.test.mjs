@@ -94,6 +94,28 @@ test('Under their posts: on to the next person', async () => {
   await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
 });
 
+test('Next under their posts starts the next person at the top in the list', async () => {
+  await freshContext({ ...BY, 'sinsta-surface': { layout: 'list' } });
+  await logIn('111');
+  accounts['111'].feeds.following = [
+    media('Cbob1', 'bob', { ago: 600 }),
+    media('Ccarol1', 'carol', { ago: 1200 }),
+    media('Calice1', 'alice', { ago: 1800 }),
+  ];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('.sf-people .sf-person');
+  await page.waitForSelector('.sf-post');
+  // Down at the status under bob's post.
+  await page.evaluate(() => { const r = document.querySelector('#sinsta-surface'); r.scrollTop = r.scrollHeight; });
+  await page.waitForTimeout(500);
+  assert.ok(await page.evaluate(() => document.querySelector('#sinsta-surface').scrollTop > 0));
+  await page.click('.sf-next');
+  await page.waitForFunction(() => document.querySelector('.sf-person[aria-current]')?.dataset.user === 'carol');
+  await page.waitForSelector('#sinsta-surface .sf-post .sf-user');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-post .sf-user')].map((n) => n.textContent)), ['carol']);
+  assert.equal(await page.evaluate(() => document.querySelector('#sinsta-surface').scrollTop), 0, "the next person's posts start at the top");
+});
+
 test("A ringed picture plays that person's story alone; the rest of the row picks them", async () => {
   await open(GRID);
   await settled(posts);

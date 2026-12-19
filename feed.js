@@ -173,7 +173,7 @@
     syncStatus: () => syncStatus(), fill: () => fill(), loadMore: () => loadMore(), setExploreMode: (m) => setExploreMode(m), isSearch: (v) => isSearch(v), isPost: (v) => isPost(v), inline: () => inline() });
   // Following and Favourites one person at a time (people.js).
   const people = Sinsta.people({ root, content, header, status, viewBox, home, feed, go, cur: () => cur, on: () => active && !inline(), isGrid: () => isGrid(),
-    render: () => render(), fill: () => fill(), syncStatus: () => syncStatus(), markTile: (a) => markTile(a), caughtUpButtons,
+    render: () => render(), toTop: () => oneList.top(), fill: () => fill(), syncStatus: () => syncStatus(), markTile: (a) => markTile(a), caughtUpButtons,
     more: () => ((autoPages = 0), loadMore(cur)), redraw: () => ((shownKey = statusKey = ''), newer.hide(), schedule()) });
   let drawn = []; // what's drawn of shown: all of it, or one person's posts
   // Holds the tab bar over Instagram's own Reels player.
