@@ -16,7 +16,7 @@
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, savedPage, feedPage, ago, compact,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, icon, photo, slideOfImg, sharpFor, laterBehind, keepBehind, PHOTO, reelsPage, explorePage, profilePage, profileTabPage, searchPage, reelByCode, postPage, savedPage, feedPage, ago, compact,
     likeMedia, sendButton, tagButton, toggleTags,
   } = Sinsta;
   // content.js: seen posts, favourites, the tab bar.
@@ -247,7 +247,7 @@
   // ---- Which posts show -----------------------------------------------------
 
   const { belongs } = Sinsta; // (belongs.js)
-  const { trackOf, cellAt, fillCells, decoded, syncDots, watchTracks } = Sinsta.tracks; // (tracks.js)
+  const { trackOf, cellAt, fillCells, scrubTo, syncDots, watchTracks } = Sinsta.tracks; // (tracks.js)
 
   // Seen before this visit (see content.js), in the views that track it.
   function seenBefore(view, it) {
@@ -530,18 +530,8 @@
     scrub.want = j;
     if (j === cellAt(t)) return;
     nearCells(node);
-    // A photo in but not yet decoded shows once it is, if the pointer is
-    // still on it (else its first frame would be empty). One not in yet
-    // goes in over the one showing, which stays behind it until it is (or
-    // fails): Instagram's photos are progressive JPEGs, so it comes in
-    // blurry, then sharp, over the last one rather than over the empty tile.
-    const img = t.children[j].querySelector(PHOTO);
-    const flip = () => {
-      if (scrub && scrub.node === node && scrub.want === j) t.scrollLeft = j * t.clientWidth;
-    };
-    if (img && img.complete && img.naturalWidth) return void decoded(img).then(flip);
-    if (img && !img.complete) putBehind(t.children[j], img, t.children[cellAt(t)]);
-    flip();
+    const visit = scrub;
+    scrubTo(t, j, visit, () => scrub === visit, it.slides[j].video);
   });
 
   // A swipe (sideways wheel events) while scrubbing moves where it rests.
