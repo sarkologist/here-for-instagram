@@ -2927,14 +2927,14 @@ test('Profile and back to Home, within the page: the grid moves between the page
   }, [path, html]);
   const profileMain = await page.evaluate(async () => (await (await fetch('/alice/')).text()).match(/<main>[\s\S]*<\/main>/)[0]);
   await nav('/alice/', profileMain);
-  await page.waitForFunction(() => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post'));
-  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), true);
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'hidden');
+  await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-post'));
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), false);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'visible');
   // Instagram's next page takes the grid away with the profile's.
   await nav('/direct/inbox/', '<main><div>messages</div></main>');
   await page.waitForFunction(() => !Sinsta.surface.active());
   await nav('/alice/', profileMain);
-  await page.waitForFunction(() => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post'));
+  await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-post'));
   await nav('/?variant=following', homeMain);
   assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
   const back = await page.evaluate(() => ({
@@ -3228,7 +3228,7 @@ test('Closing a post onto its author in List: Instagram\'s page doesn\'t show wh
       window.__frames.push({
         at,
         theirs: !!main && getComputedStyle(main).visibility !== 'hidden',
-        ours: at && !!document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post a[href="/p/Pa1/"]'),
+        ours: !!document.querySelector('main #sinsta-surface.sf-inline .sf-post a[href="/p/Pa1/"]'),
       });
       requestAnimationFrame(loop);
     };
@@ -3237,13 +3237,13 @@ test('Closing a post onto its author in List: Instagram\'s page doesn\'t show wh
   await page.keyboard.press('Escape');
   await closed();
   await page.waitForFunction(() => location.pathname === '/alice/');
-  await page.waitForSelector('#sinsta-surface:not(.sf-inline) .sf-post a[href="/p/Pa1/"]');
+  await page.waitForSelector('main #sinsta-surface.sf-inline .sf-post a[href="/p/Pa1/"]');
   await page.waitForTimeout(100);
   const frames = (await page.evaluate(() => window.__frames)).filter((f) => f.at);
   const first = frames.findIndex((f) => f.ours);
   assert.ok(first > 0);
-  assert.deepEqual(frames.filter((f) => f.theirs), []);
-  assert.ok(frames.slice(first).every((f) => f.ours));
+  assert.deepEqual(frames.slice(0, first).filter((f) => f.theirs), []);
+  assert.ok(frames.slice(first).every((f) => f.theirs && f.ours));
 });
 
 test('A post linked from another page: closing the player, or Back, goes back there', async () => {
@@ -3611,10 +3611,10 @@ test('Profile Reels: reels in 9:16 tiles in place of Instagram\'s; opening one f
   assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-cols:profile')), null);
 });
 
-test('Profile Reels in List: the same full-surface list; opening one fetches its video and caption', async () => {
+test('Profile Reels in List: the timeline list in the page under the profile\'s tabs; opening one fetches its video and caption', async () => {
   await openTab('reels', LIST);
-  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface:not(.sf-inline) .sf-post').length >= 12);
-  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), true);
+  await page.waitForFunction(() => document.querySelectorAll('main #sinsta-surface.sf-inline .sf-post').length >= 12);
+  assert.equal(await page.evaluate(() => document.querySelector('#sinsta-surface').hasAttribute('data-sf-wide')), true);
   assert.equal(tabCalls[0].kind, 'reels');
   assert.equal(songLookups.length, 0);
   await page.click('#sinsta-surface .sf-post .sf-media');

@@ -247,32 +247,36 @@ test('List: closing the player leaves the post it was on showing', async () => {
   assert.deepEqual(await showing(), [3]);
 });
 
-test('List: on a profile, the same one-post list as the timeline, over Instagram\'s page', async () => {
+test('List: on a profile, the timeline list sits in the page under its header and tabs, snapping post to post', async () => {
   await freshContext({ 'sinsta-surface': { layout: 'list' } });
   await logIn('111');
   accounts['111'].posts = { alice: Array.from({ length: 6 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i })) };
   await page.goto(`${ORIGIN}/alice/`);
-  await page.waitForSelector('#sinsta-surface:not(.sf-inline) .sf-post');
+  await page.waitForSelector('main #sinsta-surface.sf-inline .sf-post');
   await page.waitForSelector('#sinsta-surface #sinsta-bar');
   const layout = await page.evaluate(() => {
     const s = document.getElementById('sinsta-surface');
     return {
       position: getComputedStyle(s).position,
-      snap: getComputedStyle(s).scrollSnapType,
+      snap: getComputedStyle(document.documentElement).scrollSnapType,
       inMain: !!document.querySelector('main #sinsta-surface'),
       main: getComputedStyle(document.querySelector('main')).visibility,
+      header: getComputedStyle(document.querySelector('main header')).visibility,
+      tabs: getComputedStyle(document.querySelector('main .tabs')).visibility,
+      afterTabs: document.querySelector('main .tabs').getBoundingClientRect().bottom <= s.getBoundingClientRect().top + 1,
+      wide: s.hasAttribute('data-sf-wide'),
       bar: s.querySelector('#sinsta-bar').dataset.view,
     };
   });
-  assert.deepEqual(layout, { position: 'fixed', snap: 'y mandatory', inMain: false, main: 'hidden', bar: 'profile' });
-  assert.deepEqual(await showing(), [0]);
-  await press('ArrowDown');
-  assert.deepEqual(await showing(), [1]);
-  await wheel(40);
-  assert.deepEqual(await showing(), [2]);
-  // Beside each post are its author and buttons, as on the timeline.
+  assert.deepEqual(layout, {
+    position: 'static', snap: 'y mandatory', inMain: true, main: 'visible', header: 'visible', tabs: 'visible',
+    afterTabs: true, wide: true, bar: 'profile',
+  });
+  // The first post fits the window as the timeline's does, with its buttons beside it.
+  const photo = '#sinsta-surface .sf-post .sf-media';
+  assert.ok((await page.locator(photo).first().boundingBox()).width > 470);
   const side = await page.evaluate(() => {
-    const art = document.querySelectorAll('#sinsta-surface .sf-post')[2];
+    const art = document.querySelectorAll('#sinsta-surface .sf-post')[0];
     const acts = art.querySelector('.sf-side');
     const photo = art.querySelector('.sf-media').getBoundingClientRect();
     return {
@@ -282,6 +286,19 @@ test('List: on a profile, the same one-post list as the timeline, over Instagram
     };
   });
   assert.deepEqual(side, { author: '/alice/', likes: false, beside: true });
+  // Arrow keys move the page a post at a time, coming to rest with it centred.
+  const centered = (i) => page.waitForFunction((k) => {
+    const r = document.querySelectorAll('#sinsta-surface .sf-post')[k].getBoundingClientRect();
+    return Math.abs((r.top + r.bottom) / 2 - window.innerHeight / 2) <= 2;
+  }, i, { timeout: 5000 });
+  await page.keyboard.press('ArrowDown');
+  await centered(0);
+  await page.keyboard.press('ArrowDown');
+  await centered(1);
+  await page.waitForTimeout(500);
+  await page.mouse.move(640, 450);
+  await page.mouse.wheel(0, 300);
+  await centered(2);
 });
 
 test('List: on a profile, Hide seen leaves out seen posts and shows them dimmed when off', async () => {
@@ -301,31 +318,11 @@ test('List: on a profile, when its posts end it says so under the last one', asy
   await logIn('111');
   accounts['111'].posts = { alice: Array.from({ length: 2 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i })) };
   await page.goto(`${ORIGIN}/alice/`);
-  await page.waitForSelector('#sinsta-surface:not(.sf-inline) .sf-post');
+  await page.waitForSelector('main #sinsta-surface.sf-inline .sf-post');
   await page.waitForFunction(() => document.querySelector('#sinsta-surface .sr-status').textContent.includes("That's all of their posts."));
 });
 
-test('List: a profile with no posts leaves Instagram\'s own page showing', async () => {
-  await freshContext({ 'sinsta-surface': { layout: 'list' } });
-  await logIn('111');
-  accounts['111'].posts = { alice: [] };
-  let go;
-  const gate = new Promise((r) => { go = r; });
-  await page.route('**/api/graphql**', async (route) => {
-    await gate;
-    await route.fallback();
-  });
-  await page.goto(`${ORIGIN}/alice/`);
-  await page.waitForSelector('#sinsta-surface .sr-spinner');
-  go();
-  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-sinsta-surface')
-    && !document.documentElement.hasAttribute('data-sinsta-wait')
-    && getComputedStyle(document.querySelector('main')).visibility === 'visible'
-    && !!document.querySelector('main .profile header'));
-  assert.equal(await page.$('#sinsta-surface:not(.sf-inline) .sf-post'), null);
-});
-
-test('List: a profile switches between its grid in the page and the full surface list', async () => {
+test('List: a profile switches between its grid and the timeline list, both in the page under its header and tabs', async () => {
   await freshContext({ 'sinsta-surface': { layout: 'grid', cols: { profile: 3 } } });
   await logIn('111');
   accounts['111'].posts = { alice: Array.from({ length: 6 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i })) };
@@ -333,22 +330,23 @@ test('List: a profile switches between its grid in the page and the full surface
   await page.waitForSelector('main #sinsta-surface.sf-inline .sf-tile');
   const layout = () => page.evaluate(() => {
     const s = document.getElementById('sinsta-surface');
-    return { inline: s.classList.contains('sf-inline'), inMain: !!document.querySelector('main #sinsta-surface'), posts: !!s.querySelector('.sf-post'), tiles: !!s.querySelector('.sf-tile') };
+    return {
+      inline: s.classList.contains('sf-inline'),
+      inMain: !!document.querySelector('main #sinsta-surface'),
+      wide: s.hasAttribute('data-sf-wide'),
+      posts: !!s.querySelector('.sf-post'),
+      tiles: !!s.querySelector('.sf-tile'),
+      header: getComputedStyle(document.querySelector('main header')).visibility,
+      tabs: getComputedStyle(document.querySelector('main .tabs')).visibility,
+    };
   });
   await page.click('#sinsta-surface .sinsta-gear');
   await page.click('#sinsta-settings .sf-lay[title^="List"]');
-  await page.waitForFunction(() => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post'));
-  assert.deepEqual(await layout(), { inline: false, inMain: false, posts: true, tiles: false });
-  // The list works at once, as the timeline's does.
-  await page.evaluate(() => document.getElementById('sinsta-surface').focus());
-  await press('Home');
-  assert.deepEqual(await showing(), [0]);
-  await press('ArrowDown');
-  assert.deepEqual(await showing(), [1]);
-  await press('Home');
+  await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-post'));
+  assert.deepEqual(await layout(), { inline: true, inMain: true, wide: true, posts: true, tiles: false, header: 'visible', tabs: 'visible' });
   await page.click('#sinsta-settings .sf-lay[title^="Grid"]');
   await page.waitForSelector('main #sinsta-surface.sf-inline .sf-tile');
-  assert.deepEqual(await layout(), { inline: true, inMain: true, posts: false, tiles: true });
+  assert.deepEqual(await layout(), { inline: true, inMain: true, wide: false, posts: false, tiles: true, header: 'visible', tabs: 'visible' });
 });
 
 test('List: without posts to show, what the feed says is on screen: loading, then caught up with its button', async () => {
@@ -464,7 +462,7 @@ test('List: leaving while a key scrolls doesn\'t move the view opened next from 
   await page.keyboard.press('ArrowUp');
   await page.waitForTimeout(60);
   await nav('/alice/', pages.alice);
-  await page.waitForFunction(() => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post .sf-user')?.textContent === 'alice');
+  await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-post .sf-user')?.textContent === 'alice');
   await nav('/?variant=favorites', pages.home);
   await view('fav_of_a');
   assert.deepEqual(await showing(), [3]);

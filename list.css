@@ -1,17 +1,45 @@
 /* The list, one post at a time (see list.js): a screen for each post, which
    scrolling comes to rest on. Without posts, what the feed has to say is right
-   under the tab bar, as in the grid. Not on search results and saved posts
-   (.sf-inline), where Instagram's page scrolls. */
+   under the tab bar, as in the grid. On search results and saved posts
+   (.sf-inline, without data-sf-wide), Instagram's page scrolls them freely. */
 #sinsta-surface:not(.sf-inline):has(> .sf-list:not(:empty)) {
   --sf-screen: calc(100vh - var(--sr-bottom, 0px));
   scroll-snap-type: y mandatory;
+}
+
+/* A profile's list sits in Instagram's page under its header and tabs: the
+   page scrolls, coming to rest on its profile header, tabs and posts. */
+#sinsta-surface.sf-inline[data-sf-wide]:has(> .sf-list:not(:empty)) {
+  --sf-screen: calc(100vh - var(--sr-bottom, 0px));
+}
+
+html:has(#sinsta-surface.sf-inline[data-sf-wide] > .sf-list:not(:empty)) {
+  scroll-snap-type: y mandatory;
+}
+
+/* The top of the page, where it starts, before the profile's header. */
+html:has(#sinsta-surface.sf-inline[data-sf-wide] > .sf-list:not(:empty)) body::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  scroll-snap-align: start;
+}
+
+html:has(#sinsta-surface.sf-inline[data-sf-wide] > .sf-list:not(:empty)) main header,
+html:has(#sinsta-surface.sf-inline[data-sf-wide] > .sf-list:not(:empty)) main a[aria-selected="true"] {
+  scroll-snap-align: start;
 }
 
 #sinsta-surface:not(.sf-inline):has(> .sf-list:not(:empty)) > .sf-header {
   scroll-snap-align: start;
 }
 
-#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) {
+#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty),
+#sinsta-surface.sf-inline[data-sf-wide] > .sf-list:not(:empty) {
   display: grid;
   grid-template-columns: 100%;
   grid-auto-rows: var(--sf-screen);
@@ -20,7 +48,8 @@
   gap: 0;
 }
 
-#sinsta-surface:not(.sf-inline) > .sf-list > .sf-post {
+#sinsta-surface:not(.sf-inline) > .sf-list > .sf-post,
+#sinsta-surface.sf-inline[data-sf-wide] > .sf-list > .sf-post {
   --sf-room: var(--sf-screen);
   --sf-side: 66px; /* its buttons, and the gap before them */
   /* Whole pixels, so that a carousel's photos rest exactly in place. */
@@ -33,7 +62,8 @@
   scroll-snap-stop: always;
 }
 
-#sinsta-surface:not(.sf-inline) > .sf-list > .sf-post > .sf-media {
+#sinsta-surface:not(.sf-inline) > .sf-list > .sf-post > .sf-media,
+#sinsta-surface.sf-inline[data-sf-wide] > .sf-list > .sf-post > .sf-media {
   overflow: hidden;
   border-radius: 4px;
 }
@@ -141,7 +171,8 @@
 
 /* After the last post: loading, caught up. Between two pages it says nothing,
    but more is coming: it stays, with a spinner, for whoever waits there. */
-#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) ~ .sr-status {
+#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) ~ .sr-status,
+#sinsta-surface.sf-inline[data-sf-wide] > .sf-list:not(:empty) ~ .sr-status {
   box-sizing: border-box;
   justify-content: center;
   height: var(--sf-screen);
@@ -149,7 +180,8 @@
   scroll-snap-stop: always;
 }
 
-#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) ~ .sr-status:empty::after {
+#sinsta-surface:not(.sf-inline) > .sf-list:not(:empty) ~ .sr-status:empty::after,
+#sinsta-surface.sf-inline[data-sf-wide] > .sf-list:not(:empty) ~ .sr-status:empty::after {
   content: "";
   width: 24px;
   height: 24px;

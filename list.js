@@ -2,33 +2,40 @@
 // fit it, and scrolling always comes to rest on one (the browser's own scroll
 // snapping, see list.css). The tab bar and stories share the first post's
 // screen, and what the feed has to say (loading, caught up) has the last one.
-// A post's buttons are beside it. On search results and saved posts, which
-// sit in Instagram's page, the list scrolls freely, with the buttons over the
-// posts. feed.js makes this once, giving it the parts of the surface it uses
-// (`surface`).
+// A post's buttons are beside it. On a profile the list sits in Instagram's
+// page under the profile's header and tabs, scrolling the page with the same
+// posts and keys; on search results and saved posts it scrolls freely, with
+// the buttons over the posts. feed.js makes this once, giving it the parts of
+// the surface it uses (`surface`).
 Sinsta.list = (surface) => {
   'use strict';
 
   const { el } = Sinsta;
-  const { root, header, content, status, inline, isGrid, shape, compact } = surface;
+  const { root, header, content, status, inline, isGrid, timeline, shape, compact } = surface;
   const EDGE = 16; // px around a post, as in list.css
   const SIDE = 66; // px its buttons take beside it (--sf-side)
   const FIRST_MIN = 320; // px the first post needs beside the tab bar, else it has its own screen
   let going = null; // the node a key press is scrolling to, so that quick presses add up
-  const on = () => root.isConnected && !inline() && !isGrid();
+  const on = () => root.isConnected && timeline();
+  const page = () => inline(); // (the window scrolls instead of the surface)
+
+  // Where the surface or page is scrolled to, and scrolling it there.
+  const at = () => (page() ? window.scrollY : root.scrollTop);
+  const scrollTo = (top, behavior = 'instant') => (page() ? window.scrollTo({ top, behavior }) : root.scrollTo({ top, behavior }));
+  const maxTop = () => (page() ? Math.max(0, document.documentElement.scrollHeight - window.innerHeight) : root.scrollHeight - root.clientHeight);
 
   // How wide a post shows, for picking its photo's size.
   function width(it) {
-    if (inline()) return `${Math.min(470, window.innerWidth)}px`;
+    if (page() && !timeline()) return `${Math.min(470, window.innerWidth)}px`;
     const w = (root.clientWidth || window.innerWidth) - 2 * EDGE - SIDE;
-    const h = (root.clientHeight || window.innerHeight) - 2 * EDGE;
-    return `${Math.ceil(Math.min(w, h * shape(it)))}px`;
+    const room = page() ? window.innerHeight - (parseFloat(root.style.getPropertyValue('--sr-bottom')) || 0) : root.clientHeight;
+    return `${Math.ceil(Math.min(w, (room - 2 * EDGE) * shape(it)))}px`;
   }
 
   // A new post's buttons go from over its photos to beside them, under its
   // author's picture, with the likes and comments counted under theirs.
   function side(art, it) {
-    if (inline()) return;
+    if (!timeline()) return;
     const acts = art.querySelector('.sf-acts');
     acts.className = 'sf-side';
     for (const b of acts.querySelectorAll('[data-act="like"], [data-act="comments"]')) b.append(el('span', { className: 'sf-n' }));
@@ -57,12 +64,12 @@ Sinsta.list = (surface) => {
   const sizes = new ResizeObserver(() => {
     if (!on()) going = null; // (gone from the page mid-scroll, without a scrollend)
     const top = header.offsetHeight;
-    const share = root.clientHeight - top >= FIRST_MIN;
+    const share = !page() && root.clientHeight - top >= FIRST_MIN;
     root.toggleAttribute('data-sf-share', share);
     root.style.setProperty('--sf-top', `${top}px`);
     // On its way to a post, which has moved: there at once.
     const to = going && on() && stops().find((s) => s.node === going);
-    if (to) root.scrollTo({ top: to.top, behavior: 'instant' });
+    if (to) scrollTo(to.top);
   });
   sizes.observe(header);
   sizes.observe(root);
@@ -75,20 +82,20 @@ Sinsta.list = (surface) => {
       near.unobserve(e.target);
       for (const img of e.target.querySelectorAll('.sf-cell > img[loading="lazy"]')) img.loading = 'eager';
     }
-  }, { root, rootMargin: '100% 0px' });
+  }, { root: null, rootMargin: '100% 0px' });
 
   // ---- Moving a post at a time ----------------------------------------------
 
   // Where scrolling comes to rest, in order: [{ node, top }].
   function stops() {
-    const box = root.getBoundingClientRect();
-    const max = root.scrollHeight - root.clientHeight;
+    const box = page() ? { top: 0, height: window.innerHeight } : root.getBoundingClientRect();
+    const max = maxTop(), y = at();
     const middle = (n) => {
       const r = n.getBoundingClientRect();
-      return Math.round(Math.max(0, Math.min(max, root.scrollTop + (r.top + r.bottom) / 2 - (box.top + root.clientHeight / 2))));
+      return Math.round(Math.max(0, Math.min(max, y + (r.top + r.bottom) / 2 - (box.top + box.height / 2))));
     };
     const posts = [...content.children];
-    const own = root.hasAttribute('data-sf-share') ? posts.slice(1) : posts;
+    const own = !page() && root.hasAttribute('data-sf-share') ? posts.slice(1) : posts;
     const rest = posts.length ? [status] : [];
     return [{ node: header, top: 0 }, ...[...own, ...rest].map((node) => ({ node, top: middle(node) }))];
   }
@@ -96,17 +103,23 @@ Sinsta.list = (surface) => {
   const nearest = (all, top) => all.reduce((best, s, i) => (Math.abs(s.top - top) < Math.abs(all[best].top - top) ? i : best), 0);
 
   root.addEventListener('scrollend', (e) => {
-    if (e.target === root) going = null;
+    if (!page() && e.target === root) going = null;
   });
-  for (const type of ['wheel', 'pointerdown']) root.addEventListener(type, () => (going = null), { passive: true });
+  window.addEventListener('scrollend', () => {
+    if (page()) going = null;
+  });
+  for (const type of ['wheel', 'pointerdown']) {
+    root.addEventListener(type, () => (going = null), { passive: true });
+    window.addEventListener(type, () => page() && (going = null), { passive: true });
+  }
 
   function step(by) {
     const all = stops();
     const from = all.findIndex((s) => s.node === going);
-    const to = all[Math.max(0, Math.min(all.length - 1, (from < 0 ? nearest(all, root.scrollTop) : from) + by))];
-    if (Math.abs(to.top - root.scrollTop) < 1) return;
+    const to = all[Math.max(0, Math.min(all.length - 1, (from < 0 ? nearest(all, at()) : from) + by))];
+    if (Math.abs(to.top - at()) < 1) return;
     going = to.node;
-    root.scrollTo({ top: to.top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    scrollTo(to.top, matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
   }
 
   const BY = { ArrowUp: -1, PageUp: -1, ArrowDown: 1, PageDown: 1 };
@@ -115,9 +128,10 @@ Sinsta.list = (surface) => {
     width,
     side,
     count,
-    // (Inline, the surface is as tall as its posts: all would be near.)
-    watch: (art) => !inline() && near.observe(art),
+    // (Inline, a compact surface is as tall as its posts: all would be near.)
+    watch: (art) => timeline() && near.observe(art),
     unwatch: (art) => near.unobserve(art), // (a redraw: else it keeps the post)
+    reset: () => (going = null), // (another view: its posts are gone)
     // A scrolling key moves a post; false leaves it to the surface.
     key(e) {
       const by = e.key === ' ' ? (e.shiftKey ? -1 : 1) : BY[e.key];
@@ -133,7 +147,7 @@ Sinsta.list = (surface) => {
       if (!on()) return false;
       stops();
       going = null;
-      root.scrollTo({ top: 0, behavior: 'instant' });
+      scrollTo(0);
       return true;
     },
     // The posts are about to be drawn again, some gone or new ones above: the
@@ -141,7 +155,7 @@ Sinsta.list = (surface) => {
     keep() {
       if (!on() || !content.children.length) return null;
       const all = stops();
-      const { node } = all[nearest(all, root.scrollTop)];
+      const { node } = all[nearest(all, at())];
       const posts = [...content.children];
       const from = node === header ? 0 : node === status ? posts.length : posts.indexOf(node);
       const pks = posts.slice(from).map((n) => n.dataset.pk);
@@ -151,7 +165,7 @@ Sinsta.list = (surface) => {
         const to = left.get(pks.find((pk) => left.has(pk))) || (node === status && status) || content.lastElementChild;
         // At the top stays at the top, unless newer posts came in above.
         const stop = (node !== header || to !== content.firstElementChild) && stops().find((s) => s.node === to);
-        root.scrollTo({ top: stop ? stop.top : 0, behavior: 'instant' });
+        scrollTo(stop ? stop.top : 0);
       };
     },
     // Posts about to be added at the end: someone waiting there, past the last
@@ -160,12 +174,12 @@ Sinsta.list = (surface) => {
       if (!on() || !content.children.length) return () => {};
       const all = stops();
       const last = content.lastElementChild;
-      const waiting = all[nearest(all, root.scrollTop)].node === status || going === status;
+      const waiting = all[nearest(all, at())].node === status || going === status;
       return () => {
         const next = last.nextElementSibling;
         if (!waiting || !next) return;
         going = null;
-        root.scrollTo({ top: stops().find((s) => s.node === next).top, behavior: 'instant' });
+        scrollTo(stops().find((s) => s.node === next).top);
       };
     },
   };

@@ -57,7 +57,7 @@
   const { prefs, save, saveLayout, saveColumns, loadPrefs } = Sinsta.surfaceSettings;
 
   // Which view is on, and what each is of (views.js).
-  const { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInlineKind, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
+  const { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
   const viewOf = () => Sinsta.views.at(exploreMode === 'search');
 
   // Instagram's menu has Search lead to /explore/: its search box over its
@@ -166,7 +166,7 @@
   const status = el('div', { className: 'sr-status' });
   const root = el('div', { id: 'sinsta-surface', tabIndex: -1 }, header, content, status);
   const shape = (it) => Sinsta.views.shape(it, cur, isGrid(), mosaic);
-  const oneList = Sinsta.list({ root, header, content, status, inline: () => inline(), isGrid: () => isGrid(), shape, compact });
+  const oneList = Sinsta.list({ root, header, content, status, inline: () => inline(), isGrid: () => isGrid(), timeline: () => !isGrid() && (isProfile(cur) || !inline()), shape, compact });
   const newer = Sinsta.newer({ root, content, inline: () => inline(), viewBox, nodeOf });
   // What it says under the view (status.js).
   const { say, caughtUpButtons } = Sinsta.feedStatus({ status, home, cur: () => cur, RUN_LIMIT, seenRun: (v) => seenRun(v), hidingSeen: (v) => hidingSeen(v),
@@ -184,7 +184,7 @@
   fewer.addEventListener('click', () => setColumns(cols() - 1));
   more.addEventListener('click', () => setColumns(cols() + 1));
 
-  const inline = (view = cur) => isInline(view, prefs.layout);
+  const inline = (view = cur) => isInline(view);
   const cols = () => prefs.cols[colsKey(cur)] || 3;
   const isGrid = () => prefs.layout === 'grid' && !isPost(cur);
 
@@ -257,7 +257,7 @@
 
   function hidingSeen(view) {
     const h = home();
-    return (SEEN_VIEWS.has(view) || isInlineKind(view)) && tracksSeen(view) && !!h && h.hideSeen();
+    return (SEEN_VIEWS.has(view) || isInline(view)) && tracksSeen(view) && !!h && h.hideSeen();
   }
 
   // A post's seen mark: on once it counts as seen, and a button to mark it
@@ -1310,7 +1310,7 @@
       return;
     }
     // Inline, the keys scroll the page, as usual; in the settings and on a note's Undo, they press.
-    if (!SCROLL_KEYS.has(e.key) || (t.closest && t.closest('#sinsta-settings, .sf-toast')) || inline() || oneList.key(e)) return;
+    if ((!SCROLL_KEYS.has(e.key) || (t.closest && t.closest('#sinsta-settings, .sf-toast')) || oneList.key(e) || inline())) return;
     e.stopPropagation();
     // Scroll it here unless it has the focus itself, so that Space on a
     // focused button (the column count, a like) scrolls rather than presses.
@@ -1475,13 +1475,12 @@
   });
 
   // Whether the surface shows this view: home views, Explore, search results
-  // and profiles unless their feed couldn't be loaded (or, on a profile or
-  // search results, until there's a spot for it in Instagram's page), Reels
-  // in the grid layout; a profile's list with no posts, Instagram's own page.
+  // and profiles unless their feed couldn't be loaded, or until there's a
+  // spot for it in Instagram's page, Reels in the grid layout.
   function wants(view) {
     if (!view) return false;
     if (view === 'reels') return isGrid();
-    if ((inline(view) && !spot(view)) || (isProfile(view) && !inline(view) && feed(view).ended && !feed(view).items.length)) return false;
+    if (inline(view) && !spot(view)) return false;
     return !feed(view).unavailable;
   }
 
@@ -1536,11 +1535,12 @@
       statusKey = '';
       restore = true;
       newer.hide();
-      people.drop();
+      people.drop(); oneList.reset();
     }
     const want = wants(view);
     syncWait(view, want);
     const inl = want && inline();
+    root.toggleAttribute('data-sf-wide', inl && !isGrid() && (isProfile(cur) || !inline()));
     setWatchRoot(inline() ? null : root);
     const html = document.documentElement;
     html.toggleAttribute('data-sinsta-surface', want && !inl);
@@ -1648,13 +1648,13 @@
     // The surface's header, or (over Instagram's Reels player) the floating
     // box; null where the bar belongs on Instagram's page.
     barHost(view) {
-      if (active && (view === cur || ((view === 'profile' || view === 'settings') && (inline() || isProfile(cur))))) return header;
+      if (active && (view === cur || ((view === 'profile' || view === 'settings') && inline()))) return header;
       if (view === 'reels') return float;
       return null;
     },
     active: () => active,
     // The view whose bar goes atop the surface when it isn't one of the bar's tabs ('profile' for search results too).
-    barView: () => active && (inline() || isProfile(cur)) && (tracksSeen(cur) ? 'profile' : 'settings'),
+    barView: () => active && inline() && (tracksSeen(cur) ? 'profile' : 'settings'),
     // Whether /explore/ is Search, Instagram's box alone (see exploreMode).
     searchOnly: () => searchOnly(),
     toTop: () => (active && !inline() ? root.scrollTo({ top: 0 }) : window.scrollTo(0, 0)),
