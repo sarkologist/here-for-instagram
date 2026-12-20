@@ -190,16 +190,13 @@ const SinstaInline = (surface) => {
   // Until the surface can go in (see spot), a profile or search shows
   // neither page: not Instagram's as it was (the post just closed, the last
   // profile), nor its own loading. Instagram's shows if it settles without
-  // a grid (a private profile), or after WAIT_MS. A profile's list also
-  // waits for the profile's page, though it takes the surface rather than a
-  // spot in it.
+  // a grid (a private profile), or after WAIT_MS.
   const WAIT_MS = 2000;
   let waitFor = null; // { view, since }
   function syncWait(shown, want) {
     const view = shown || comingProfile();
     if (alone !== view) alone = null;
-    const empty = isProfile(view) && !isInline(view) && feed(view).ended && !feed(view).items.length;
-    if (want || !(isInline(view) || isProfile(view)) || empty || feed(view).unavailable) waitFor = null;
+    if (want || !isInline(view) || feed(view).unavailable) waitFor = null;
     else if (!waitFor || waitFor.view !== view) {
       waitFor = { view, since: performance.now() };
       setTimeout(schedule, WAIT_MS + 50); // (a coarse clock may not have it over yet on the dot)

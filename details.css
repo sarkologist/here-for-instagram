@@ -95,8 +95,8 @@
   --st-foot: 72px;
 }
 
-/* On a profile, the foot holds the buttons as well. */
-.sf-inline .sf-post .st-list {
+/* On saved posts in the page, the foot holds the buttons as well. */
+.sf-inline:not([data-sf-wide]) .sf-post .st-list {
   --st-foot: 130px;
 }
 
@@ -105,7 +105,7 @@
   --st-foot: 84px;
 }
 
-.sf-inline .sf-post:has(.sf-dots) .st-list {
+.sf-inline:not([data-sf-wide]) .sf-post:has(.sf-dots) .st-list {
   --st-foot: 142px;
 }
 

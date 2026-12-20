@@ -90,9 +90,9 @@ test('Profile: back to one whose posts are known, they show under its header whi
 test('Profile: opened from a name whose card loaded its grid, it shows without asking again or waiting on Instagram\'s grid', async () => {
   await openFollowing(LIST);
   const home = await page.evaluate(() => document.querySelector('main').outerHTML);
-  // Another profile first.
+  // Another profile first, where the grid's place in Instagram's page is learned.
   await nav('/carol/', await mainOf('/carol/'));
-  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface:not(.sf-inline) .sf-post').length === 3);
+  await page.waitForFunction(() => document.querySelectorAll('main #sinsta-surface .sf-post').length === 3);
   await nav('/?variant=following', home);
   await page.waitForSelector('#sinsta-surface:not(.sf-inline) .sf-post');
   await page.hover('#sinsta-surface .sf-post');
@@ -102,11 +102,8 @@ test('Profile: opened from a name whose card loaded its grid, it shows without a
   assert.equal(asked, 1);
   await page.mouse.move(5, 890);
   await nav('/alice/', await mainOf('/alice/', { grid: false }));
-  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface:not(.sf-inline) .sf-post').length === 12, null, { timeout: 1000 });
-  assert.deepEqual(await page.evaluate(() => ({
-    inline: document.querySelector('#sinsta-surface').classList.contains('sf-inline'),
-    main: getComputedStyle(document.querySelector('main')).visibility,
-  })), { inline: false, main: 'hidden' });
+  await page.waitForFunction(() => document.querySelectorAll('main #sinsta-surface.sf-inline .sf-post').length === 12, null, { timeout: 1000 });
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'visible');
   await page.waitForTimeout(300);
   assert.equal(queryLog.filter((q) => q.doc === GRID_DOC && q.vars.username === 'alice').length, asked);
 });

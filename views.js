@@ -66,12 +66,9 @@ Sinsta.views = (() => {
     for (const c of f.log) applyTo(view, items, c); // (made since it was asked for)
     return { items, after: alone ? page.after : after };
   }
-  // Whether a view draws in Instagram's page at all (see isInline).
-  const isInlineKind = (view) => isProfile(view) || isSearch(view) || isSaved(view);
-  // A profile's grid, search results' and saved posts' sit in Instagram's
-  // page, which scrolls, rather than over it. A profile's list takes the
-  // surface instead, as Home's does.
-  const isInline = (view, layout) => isInlineKind(view) && !(isProfile(view) && layout === 'list');
+  // A profile's, search results' and saved posts' sit in Instagram's page,
+  // which scrolls, rather than over it.
+  const isInline = (view) => isProfile(view) || isSearch(view) || isSaved(view);
   // A post's own page: that post alone, as a list, opened in the player
   // (and left when it closes).
   const isPost = (view) => !!view && view.startsWith('post:');
@@ -162,5 +159,5 @@ Sinsta.views = (() => {
     return q ? (q.startsWith('#') ? q : `Search: ${q}`) : null;
   }
 
-  return { shape, isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInlineKind, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
+  return { shape, isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile, at, title };
 })();
