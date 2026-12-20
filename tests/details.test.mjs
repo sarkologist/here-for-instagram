@@ -130,6 +130,8 @@ test('List, profile and player: twenty names under a long caption all show and t
   await page.hover(inline);
   await page.click(`${inline} .st-btn`);
   assert.equal(await reachable(inline), 20);
+  // The timeline list's foot (no buttons over the photo).
+  assert.equal(await page.evaluate((s) => getComputedStyle(document.querySelector(`${s} .st-list`)).getPropertyValue('--st-foot').trim(), inline), '72px');
   // A wide carousel on a profile has less room than its photo: the list scrolls.
   accounts['111'].posts = { alice: [media('Pwide', 'alice', { caption: CAPTION, slides: 2, size: [1080, 566], tags: [crowd, []] })] };
   await page.goto(`${ORIGIN}/alice/`);
@@ -138,6 +140,7 @@ test('List, profile and player: twenty names under a long caption all show and t
   await page.click(`${inline} .st-btn`);
   assert.ok(await page.evaluate((s) => { const l = document.querySelector(`${s} .st-list`); return l.scrollHeight > l.clientHeight; }, inline));
   assert.equal(await reachable(inline), 20);
+  assert.equal(await page.evaluate((s) => getComputedStyle(document.querySelector(`${s} .st-list`)).getPropertyValue('--st-foot').trim(), inline), '84px');
 
   await open(GRID, [media('Ccrowd', 'alice', { ago: 100, caption: CAPTION, tags: [crowd] }), media('Cnext', 'bob', { ago: 200 })]);
   await page.click('.sf-tile[href="/p/Ccrowd/"]');

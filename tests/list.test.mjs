@@ -309,7 +309,8 @@ test('List: on a profile, Hide seen leaves out seen posts and shows them dimmed 
   await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length === 2);
   await page.waitForFunction(() => document.querySelector('#sinsta-surface .sinsta-toggle .sinsta-count').textContent === '1');
   assert.equal(await page.locator('#sinsta-surface .sf-post:has(a[href="/p/Cg1/"])').count(), 0);
-  await page.click('#sinsta-surface .sinsta-toggle');
+  // (The page snaps, so a pointer click would scroll the control into view and could land astray.)
+  await page.$eval('#sinsta-surface .sinsta-toggle', (b) => b.click());
   await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-post:has(a[href="/p/Cg1/"])')?.classList.contains('sf-seen'));
 });
 
@@ -320,6 +321,71 @@ test('List: on a profile, when its posts end it says so under the last one', asy
   await page.goto(`${ORIGIN}/alice/`);
   await page.waitForSelector('main #sinsta-surface.sf-inline .sf-post');
   await page.waitForFunction(() => document.querySelector('#sinsta-surface .sr-status').textContent.includes("That's all of their posts."));
+});
+
+test('List: a profile with no posts keeps its header and tabs and says so', async () => {
+  await freshContext({ 'sinsta-surface': { layout: 'list' } });
+  await logIn('111');
+  accounts['111'].posts = { alice: [] };
+  await page.goto(`${ORIGIN}/alice/`);
+  await page.waitForSelector('main #sinsta-surface.sf-inline');
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sr-status').textContent.includes("That's all of their posts."));
+  assert.deepEqual(await page.evaluate(() => ({
+    header: getComputedStyle(document.querySelector('main header')).visibility,
+    tabs: getComputedStyle(document.querySelector('main .tabs')).visibility,
+    afterTabs: document.querySelector('main .tabs').getBoundingClientRect().bottom <= document.getElementById('sinsta-surface').getBoundingClientRect().top + 1,
+    posts: document.querySelectorAll('#sinsta-surface .sf-post').length,
+  })), { header: 'visible', tabs: 'visible', afterTabs: true, posts: 0 });
+});
+
+test('List: keys on a control in Instagram\'s profile page stay with the page, not the list', async () => {
+  await freshContext({ 'sinsta-surface': { layout: 'list' } });
+  await logIn('111');
+  accounts['111'].posts = { alice: Array.from({ length: 6 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i })) };
+  await page.goto(`${ORIGIN}/alice/`);
+  await page.waitForSelector('main #sinsta-surface.sf-inline .sf-post');
+  await page.evaluate(() => {
+    const b = document.createElement('button');
+    b.id = 'ig-control';
+    b.textContent = 'Control';
+    window.__igClicks = 0;
+    b.addEventListener('click', () => window.__igClicks++);
+    document.querySelector('main header').append(b);
+    b.focus({ preventScroll: true });
+  });
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await page.keyboard.press(' ');
+  await page.waitForFunction(() => window.__igClicks === 1);
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+});
+
+test('List: a profile list keeps its place after leaving for Home and coming back', async () => {
+  await freshContext({ 'sinsta-surface': { layout: 'list' } });
+  await logIn('111');
+  accounts['111'].feeds.following = Array.from({ length: 12 }, (_, i) => media(`Cl${i}`, 'alice', { ago: 100 + i }));
+  accounts['111'].posts = { alice: Array.from({ length: 12 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i })) };
+  await page.goto(`${ORIGIN}/alice/`);
+  await page.waitForSelector('main #sinsta-surface.sf-inline .sf-post');
+  const pages = await page.evaluate(async () => ({
+    profile: (await (await fetch('/alice/')).text()).match(/<main>[\s\S]*<\/main>/)[0],
+    home: (await (await fetch('/?variant=following')).text()).match(/<main>[\s\S]*<\/main>/)[0],
+  }));
+  const nav = (path, html) => page.evaluate(([p, h]) => {
+    history.pushState({}, '', p);
+    document.querySelector('main').outerHTML = h;
+  }, [path, html]);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => {
+    const r = document.querySelectorAll('#sinsta-surface .sf-post')[0].getBoundingClientRect();
+    return Math.abs((r.top + r.bottom) / 2 - window.innerHeight / 2) <= 2;
+  }, null, { timeout: 5000 });
+  const y = await page.evaluate(() => window.scrollY);
+  assert.ok(y > 0);
+  await nav('/?variant=following', pages.home);
+  await page.waitForSelector('#sinsta-surface:not(.sf-inline) .sf-post');
+  await nav('/alice/', pages.profile);
+  await page.waitForSelector('main #sinsta-surface.sf-inline .sf-post');
+  await page.waitForFunction((want) => Math.abs(window.scrollY - want) <= 2, y, { timeout: 3000 });
 });
 
 test('List: a profile switches between its grid and the timeline list, both in the page under its header and tabs', async () => {
@@ -344,7 +410,10 @@ test('List: a profile switches between its grid and the timeline list, both in t
   await page.click('#sinsta-settings .sf-lay[title^="List"]');
   await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-post'));
   assert.deepEqual(await layout(), { inline: true, inMain: true, wide: true, posts: true, tiles: false, header: 'visible', tabs: 'visible' });
-  await page.click('#sinsta-settings .sf-lay[title^="Grid"]');
+  // The list's keys work at once after the switch.
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.scrollY > 0);
+  await page.$eval('#sinsta-settings .sf-lay[title^="Grid"]', (b) => b.click());
   await page.waitForSelector('main #sinsta-surface.sf-inline .sf-tile');
   assert.deepEqual(await layout(), { inline: true, inMain: true, wide: false, posts: false, tiles: true, header: 'visible', tabs: 'visible' });
 });

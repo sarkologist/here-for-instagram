@@ -1217,7 +1217,7 @@
   }, true);
 
   root.addEventListener('scroll', () => (fill(), ahead.moved(), newer.reached()), { passive: true });
-  window.addEventListener('scroll', () => inline() && (fill(), ahead.moved(), newer.reached()), { passive: true });
+  window.addEventListener('scroll', () => inline() && (root.isConnected && cur && (feed(cur).scroll = window.scrollY), fill(), ahead.moved(), newer.reached()), { passive: true });
   window.addEventListener('resize', () => {
     measuredAt = 0;
     // Photos kept from an earlier size (see picture) included: the browser
@@ -1310,7 +1310,7 @@
       return;
     }
     // Inline, the keys scroll the page, as usual; in the settings and on a note's Undo, they press.
-    if ((!SCROLL_KEYS.has(e.key) || (t.closest && t.closest('#sinsta-settings, .sf-toast')) || oneList.key(e) || inline())) return;
+    if ((!SCROLL_KEYS.has(e.key) || (t.closest && t.closest('#sinsta-settings, .sf-toast')) || ((!t || t === document.body || t === document.documentElement || root.contains(t)) && oneList.key(e)) || inline())) return;
     e.stopPropagation();
     // Scroll it here unless it has the focus itself, so that Space on a
     // focused button (the column count, a like) scrolls rather than presses.
@@ -1527,7 +1527,7 @@
 
     let restore = false;
     if (view !== cur) {
-      if (cur && active) feed(cur).scroll = root.scrollTop;
+      if (cur && active) feed(cur).scroll = inline() ? (root.isConnected ? window.scrollY : feed(cur).scroll) : root.scrollTop;
       closePlayer(), closeSaveTo();
       cur = view;
       if (view && feeds[view]) reload(feeds[view]);
@@ -1540,8 +1540,7 @@
     const want = wants(view);
     syncWait(view, want);
     const inl = want && inline();
-    root.toggleAttribute('data-sf-wide', inl && !isGrid() && (isProfile(cur) || !inline()));
-    setWatchRoot(inline() ? null : root);
+    root.toggleAttribute('data-sf-wide', inl && !isGrid() && (isProfile(cur) || !inline())); setWatchRoot(inline() ? null : root);
     const html = document.documentElement;
     html.toggleAttribute('data-sinsta-surface', want && !inl);
     html.toggleAttribute('data-sinsta-inline', inl);
@@ -1569,10 +1568,10 @@
           v.muted = true;
           v.pause();
         }
-      }
+      } else if (restore) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, feed(view).scroll)));
     } else if (!want && (root.isConnected || active)) {
       // (Inline, Instagram may have taken the box away with its page.)
-      if (cur && !restore) feed(cur).scroll = root.scrollTop;
+      if (cur && !restore) feed(cur).scroll = inline() ? (root.isConnected ? window.scrollY : feed(cur).scroll) : root.scrollTop;
       stopPreview(), ahead.clear(), nearWatch.disconnect(), gridWatch.disconnect();
       closePlayer();
       for (const art of content.querySelectorAll('.sf-post')) {
@@ -1588,6 +1587,7 @@
       active = true;
       placeInline(view);
       render();
+      if (restore) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, feed(view).scroll)));
     } else if (want) {
       active = true;
       rehost();
