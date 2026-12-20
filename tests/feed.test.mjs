@@ -616,7 +616,43 @@ for (const gridMosaic of [false, true]) test(`Grid: scrubbing a carousel to a ph
   await page.waitForFunction((s) => !document.querySelector(`${s} .sf-track canvas`), tile);
 });
 
-test('Grid: scrubbing a carousel to a photo in but not decoded keeps the one showing until it is', async () => {
+for (const video of [false, true]) test(`Grid: missing carousel image keeps the last photo unless a video can play (video ${video})`, async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  if (video) accounts['111'].feeds.following[2].carousel_media[2].video_versions = [{ url: `${ORIGIN}/test/vid/Ccarol1.mp4` }];
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=', 'base64');
+  await page.route('**/test/pic/**', async (route) => {
+    if (!route.request().url().endsWith('/Ccarol1-2.jpg')) return route.fulfill({ contentType: 'image/png', body: png });
+    await held;
+    await route.fulfill({ status: 404 });
+  });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const tile = page.locator('.sf-tile[href="/p/Ccarol1/"]');
+  const track = tile.locator('.sf-track');
+  const photos = track.locator('.sf-cell > img');
+  await photos.nth(1).evaluate((img) => img.decode());
+  const box = await tile.boundingBox();
+  const move = (i) => page.mouse.move(box.x + box.width * (i + .5) / 3, box.y + box.height / 2);
+  const at = async (i) => page.waitForFunction(([t, i]) => Math.round(t.scrollLeft / t.clientWidth) === i,
+    [await track.elementHandle(), i], { timeout: 3000 });
+  await move(1);
+  await at(1);
+  await move(2);
+  await at(2); // progressive loading, with the previous photo behind
+  release();
+  await page.waitForFunction((img) => img.complete && !img.naturalWidth, await photos.nth(2).elementHandle());
+  if (video) await tile.locator('.sr-preview.sr-on').waitFor({ timeout: 3000 });
+  await at(video ? 2 : 1);
+  await move(0);
+  await at(0);
+  await move(2); // already known to be missing
+  await at(video ? 2 : 0);
+});
+
+for (const leave of [false, true]) test(`Grid: scrubbing a carousel waits for decode and respects the latest selection (leave and return ${leave})`, async () => {
   await freshContext(GRID);
   await logIn('111');
   feeds111();
@@ -648,7 +684,20 @@ test('Grid: scrubbing a carousel to a photo in but not decoded keeps the one sho
   await page.mouse.move(box.x + box.width - 2, y); // the third, its decode held
   await page.waitForTimeout(300);
   assert.equal(await shown(), 1);
+  assert.ok(await page.evaluate(() => window.__held.length));
+  if (leave) {
+    await page.mouse.move(0, 0);
+    await page.waitForFunction((s) => document.querySelector(`${s} .sf-track`).scrollLeft === 0, tile);
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.waitForFunction((s) => document.querySelector(`${s} .sf-track`).scrollLeft > 0, tile);
+    assert.equal(await shown(), 1);
+  }
   await page.evaluate(() => window.__held.forEach((r) => r()));
+  if (leave) {
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await shown(), 1);
+    return;
+  }
   await page.waitForFunction((s) => { const t = document.querySelector(`${s} .sf-track`); return Math.round(t.scrollLeft / t.clientWidth) === 2; }, tile);
 });
 

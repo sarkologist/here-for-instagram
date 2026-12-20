@@ -3,7 +3,7 @@
 Sinsta.tracks = (() => {
   'use strict';
 
-  const { el, PHOTO, laterBehind, keepBehind } = Sinsta; // (page.js)
+  const { el, PHOTO, laterBehind, keepBehind, putBehind } = Sinsta; // (page.js)
   const SETTLE_MS = 150; // ms without scrolling after which a carousel has come to rest
 
   // A post's photos side by side, in a track that scrolls sideways natively
@@ -19,6 +19,46 @@ Sinsta.tracks = (() => {
 
   // The cell a track is (nearest to) showing.
   const cellAt = (t) => Math.max(0, Math.min(t.children.length - 1, Math.round(t.scrollLeft / (t.clientWidth || 1))));
+
+  const pending = new WeakMap(); // loading photo -> latest fallback
+  function finishPhoto(e) {
+    const img = e.target;
+    if (e.type === 'error') pending.get(img)?.();
+    pending.delete(img);
+    img.removeEventListener('load', finishPhoto);
+    img.removeEventListener('error', finishPhoto);
+  }
+
+  // Grid hover. Decode a loaded photo before switching. A progressive
+  // JPEG can paint as it arrives over a copy of the previous photo.
+  function scrubTo(t, j, visit, active, video) {
+    const img = t.children[j].querySelector(PHOTO);
+    const show = (i) => { t.scrollLeft = i * t.clientWidth; };
+    const from = cellAt(t);
+    const previous = t.children[from].querySelector(PHOTO);
+    if (previous?.complete && previous.naturalWidth) visit.good = from;
+    if (img?.complete) {
+      if (img.naturalWidth) decoded(img).then(() => {
+        if (active() && visit.want === j && img.naturalWidth) show(j);
+      });
+      // With no photo yet, keep navigation (including videos) available.
+      else if (video || visit.good == null) show(j);
+      return;
+    }
+    if (img) {
+      putBehind(t.children[j], img, t.children[from]);
+      // The copy goes away on error too. Return to the last loaded
+      // photo unless another hover or a swipe has taken over.
+      if (!video) {
+        pending.set(img, () => {
+          if (active() && visit.want !== -1 && cellAt(t) === j && visit.good != null) show(visit.good);
+        });
+        img.addEventListener('error', finishPhoto);
+        img.addEventListener('load', finishPhoto);
+      }
+    }
+    show(j);
+  }
 
   // Cell i and `span` cells either side get their photo, `make(slide)`,
   // loaded now (lazily they would wait until scrolled into view, and show
@@ -79,5 +119,5 @@ Sinsta.tracks = (() => {
     }, true);
   }
 
-  return { trackOf, cellAt, fillCells, decoded, syncDots, watchTracks };
+  return { trackOf, cellAt, fillCells, scrubTo, decoded, syncDots, watchTracks };
 })();
