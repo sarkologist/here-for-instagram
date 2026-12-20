@@ -409,15 +409,18 @@ async function withAddons(port, fn) {
 async function installAddon(port) {
   const got = await withAddons(port, (ask, addonsActor) =>
     ask({ to: addonsActor, type: 'installTemporaryAddon', addonPath: guardedAddon() }, (a) => a.from === addonsActor));
-  if (!got.addon) throw new Error(`the extension didn't install: ${JSON.stringify(got)}`);
+  if (got.error || !got.addon) throw new Error(`the extension didn't install: ${JSON.stringify(got)}`);
 }
 // Unloading the temporary extension clears its own storage, as Firefox does
 // for any uninstall; loading it again gives it the same ID and storage area.
 export async function unloadExtension() {
-  await withAddons(installedPort, (ask, addonsActor) =>
+  if (!installed || !installedPort) throw new Error('no installed extension to unload');
+  const got = await withAddons(installedPort, (ask, addonsActor) =>
     ask({ to: addonsActor, type: 'uninstallAddon', addonId: manifest.browser_specific_settings.gecko.id }, (a) => a.from === addonsActor));
+  if (got.error) throw new Error(`the extension didn't unload: ${JSON.stringify(got)}`);
 }
 export function loadExtension() {
+  if (!installed || !installedPort) throw new Error('no installed browser profile to load the extension into');
   return installAddon(installedPort);
 }
 
@@ -452,7 +455,10 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
       firefoxUserPrefs: { ...SILENT, 'devtools.debugger.remote-enabled': true, 'devtools.debugger.prompt-connection': false, 'devtools.chrome.enabled': true, 'network.proxy.failover_direct': false },
     });
     await installAddon(port);
-  } else context = await browser.newContext({ viewport });
+  } else {
+    installedPort = 0;
+    context = await browser.newContext({ viewport });
+  }
   await context.addInitScript({ content: readFileSync(guard, 'utf8') });
   await context.addInitScript((s) => {
     window.addEventListener('test-observer-loop', (e) => { throw new Error(e.detail); });

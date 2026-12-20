@@ -33,16 +33,14 @@ Object.assign(Sinsta, (() => {
   const writeLocal = (key, value) => {
     try {
       localStorage.setItem(key, JSON.stringify(value));
-    } catch (_) {}
+      return true;
+    } catch (_) { return false; }
   };
   // An old copy in the extension's storage is moved over, then removed, so
   // it can't come back if the page's storage is cleared later.
-  const dropExt = (keys) => {
-    if (!ext) return;
-    try {
-      const done = ext.remove(keys);
-      if (done && done.catch) done.catch(() => {});
-    } catch (_) {}
+  const dropExt = async (keys) => {
+    if (!ext || !keys.length) return;
+    try { await ext.remove(keys); } catch (_) {}
   };
 
   let values = { hiddenTabs: [], cardPerStory: false, byPerson: false, gridMosaic: false };
@@ -57,22 +55,40 @@ Object.assign(Sinsta, (() => {
 
   const ready = (async () => {
     let got = readLocal(KEY);
-    if (ext) {
-      try {
-        const old = await ext.get([KEY, OLD_PER_STORY]);
-        if (got === undefined) {
-          if (old[KEY] !== undefined) got = old[KEY];
-          else if (old[OLD_PER_STORY] !== undefined) got = { cardPerStory: !!old[OLD_PER_STORY] };
-        }
-        const moved = [KEY, OLD_PER_STORY].filter((k) => old[k] !== undefined);
-        if (moved.length) dropExt(moved);
-      } catch (_) { /* (the local copy still loads) */ }
-    }
-    take(got);
-    if (got) writeLocal(KEY, values);
     window.addEventListener('storage', (e) => {
       if (e.storageArea === localStorage && e.key === KEY) take(readLocal(KEY));
     });
+    if (ext && got !== undefined) {
+      take(got);
+      // The local copy is used; drop any old copy in the extension's storage.
+      ext.get([KEY, OLD_PER_STORY]).then((old) => {
+        const keys = [KEY, OLD_PER_STORY].filter((k) => old[k] !== undefined);
+        if (keys.length) return dropExt(keys);
+      }).catch(() => {});
+      return;
+    }
+    let moved = [];
+    let migrated = false;
+    if (ext) {
+      try {
+        const old = await ext.get([KEY, OLD_PER_STORY]);
+        const latest = readLocal(KEY); // may have been written by another tab meanwhile
+        if (latest !== undefined) got = latest;
+        else if (old[KEY] !== undefined) {
+          got = old[KEY];
+          migrated = true;
+        } else if (old[OLD_PER_STORY] !== undefined) {
+          got = { cardPerStory: !!old[OLD_PER_STORY] };
+          migrated = true;
+        }
+        moved = [KEY, OLD_PER_STORY].filter((k) => old[k] !== undefined);
+      } catch (_) { /* (the local copy still loads) */ }
+    }
+    take(got);
+    // Only rewrite the local copy when moving/updating an old one, so a
+    // change made while ext.get() was out isn't overwritten.
+    if (migrated && got && writeLocal(KEY, values)) got = values;
+    if (moved.length && got !== undefined && readLocal(KEY) !== undefined) await dropExt(moved);
   })();
 
   const settings = {
@@ -105,7 +121,7 @@ Object.assign(Sinsta, (() => {
   };
 
   function write(key, value) {
-    writeLocal(key, value);
+    return writeLocal(key, value);
   }
 
   const surfaceSettings = {
@@ -131,13 +147,19 @@ Object.assign(Sinsta, (() => {
         try { old = await ext.get(keys); } catch (_) {}
         const moved = [];
         for (const k of keys) {
-          if (got[k] === undefined && old[k] !== undefined) {
-            got[k] = old[k];
-            write(k, old[k]);
+          if (old[k] === undefined) continue;
+          const local = readLocal(k); // may have been written by another tab meanwhile
+          if (local !== undefined) {
+            got[k] = local;
             moved.push(k);
-          } else if (old[k] !== undefined) moved.push(k);
+          } else if (got[k] !== undefined) {
+            moved.push(k); // (the local copy was there before the await)
+          } else {
+            got[k] = old[k];
+            if (write(k, old[k])) moved.push(k);
+          }
         }
-        if (moved.length) dropExt(moved);
+        if (moved.length) await dropExt(moved);
       }
       const stored = got[SURFACE];
       const old = got['sinsta-reels'];

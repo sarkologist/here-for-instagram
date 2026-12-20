@@ -98,6 +98,70 @@ test('On a profile, the settings stay open as their layout controls scroll the p
   assert.ok(Math.abs(panel.top - gear.bottom - 8) <= 1, `${panel.top} ${gear.bottom}`);
 });
 
+// Old settings kept in the extension's storage by earlier versions.
+const seedExtensionStorage = (seed) => page.addInitScript((seed) => {
+  const data = { ...seed };
+  window.__extensionStorage = data;
+  const local = {
+    async get(keys) {
+      return Object.fromEntries([].concat(keys).filter((k) => k in data).map((k) => [k, data[k]]));
+    },
+    async set(items) { Object.assign(data, items); },
+    async remove(keys) { for (const k of [].concat(keys)) delete data[k]; },
+  };
+  window.browser = { storage: { local, onChanged: { addListener() {} } } };
+}, seed);
+
+test('Settings saved in the extension storage move into the page storage, and the old copies are removed', async () => {
+  await freshContext({});
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice')];
+  await seedExtensionStorage({
+    'sinsta-settings': { reelsMosaic: true, cardPerStory: false, hiddenTabs: ['explore'], byPerson: true },
+    storyCardPerStory: true,
+    'sinsta-surface': { layout: 'grid', cols: { following: 3 }, speed: 1.3 },
+    'sinsta-layout': 'list',
+    'sinsta-cols:following': 5,
+    'sinsta-reels': { grid: false, columns: 2 },
+  });
+  const old = ['sinsta-settings', 'storyCardPerStory', 'sinsta-surface', 'sinsta-layout', 'sinsta-cols:following', 'sinsta-reels'];
+  const state = () => page.evaluate((old) => ({
+    local: Object.fromEntries(old.map((k) => [k, JSON.parse(localStorage.getItem(k))])),
+    leftInExtension: old.filter((k) => k in window.__extensionStorage),
+  }), old);
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface .sf-post');
+  const expected = {
+    'sinsta-settings': { hiddenTabs: ['explore'], cardPerStory: false, byPerson: true, gridMosaic: true },
+    storyCardPerStory: null,
+    'sinsta-surface': { layout: 'grid', cols: { following: 3 }, speed: 1.3 },
+    'sinsta-layout': 'list',
+    'sinsta-cols:following': 5,
+    'sinsta-reels': { grid: false, columns: 2 },
+  };
+  assert.deepEqual(await state(), { local: expected, leftInExtension: [] });
+  // With the extension's storage now empty, the page's own copy still wins.
+  await page.reload();
+  await page.waitForSelector('#sinsta-surface .sf-post');
+  assert.deepEqual(await state(), { local: expected, leftInExtension: [] });
+  await page.click('#sinsta-bar .sinsta-gear');
+  assert.equal(await page.isChecked('#sinsta-settings input[name=gridMosaic]'), true);
+  assert.equal(await page.textContent('#sinsta-settings .sf-count'), '5');
+});
+
+test('The old story card flag moves into the settings when there are none yet', async () => {
+  await freshContext({});
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice')];
+  await seedExtensionStorage({ storyCardPerStory: true });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  assert.deepEqual(await page.evaluate(() => ({
+    settings: JSON.parse(localStorage.getItem('sinsta-settings')),
+    left: ['sinsta-settings', 'storyCardPerStory'].filter((k) => k in window.__extensionStorage),
+  })), { settings: { hiddenTabs: [], cardPerStory: true, byPerson: false, gridMosaic: false }, left: [] });
+});
+
 test('Installed, grid settings survive unloading and loading the extension again', async () => {
   await freshContext({}, { asInstalled: true });
   await logIn('111');
