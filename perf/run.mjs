@@ -335,7 +335,7 @@ async function openPage(page, images, videos) {
     await page.goto('https://www.instagram.com/');
     await page.waitForFunction(() => window.__perf && typeof Sinsta === 'object');
   };
-  // The feed: its seen history in the extension's storage, then the view.
+  // The feed: its seen history in the page's storage, then the view.
   // The probe watches from navigation start for the first post to show.
   page.loadFeed = async (feed, bare = false) => {
     byId = new Map(page.accounts.map((r) => [r.id, r]));
@@ -343,6 +343,10 @@ async function openPage(page, images, videos) {
     page.bare = BARE || bare;
     // (Via a blank page: going to the URL already open would only scroll.)
     await page.goto('https://www.instagram.com/perf/blank');
+    await page.evaluate((history) => {
+      for (const key of Object.keys(localStorage)) if (key.startsWith('sinsta-seen:')) localStorage.removeItem(key);
+      for (const [code, t] of Object.entries(history)) localStorage.setItem('sinsta-seen:' + code, String(t));
+    }, feed.history);
     page.netlog = [];
     await page.goto(`https://www.instagram.com/${feed.view === 'algo' ? '' : `?variant=${feed.view}`}#watch-${feed.view}`);
     await page.waitForFunction(() => window.__perf);

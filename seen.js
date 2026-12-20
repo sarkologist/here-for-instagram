@@ -1,96 +1,172 @@
-// The posts you've seen, kept one storage key per post ('sinsta-seen:' +
-// code -> unix seconds), so that marking or unmarking a post writes that post
-// alone: tabs open side by side can't undo each other's marks, as they did
-// when each tab saved its own copy of the whole list. A tab hears the others'
-// marks as they're made (onChange). Marks older than KEEP_DAYS are dropped on
-// load. The whole list kept under one key, as before, is split up once.
+// One key per post in Instagram's localStorage, so marks survive uninstalling
+// the extension and tabs can't overwrite each other's whole history.
 Sinsta.seenStore = (() => {
   'use strict';
 
   const PREFIX = 'sinsta-seen:';
   const OLD_KEY = 'sinsta-seen';
   const KEEP_DAYS = 60;
-  const ext = typeof browser === 'object' && browser.storage && browser.storage.local ? browser.storage : null;
-  // Outside an extension (the tests), the page's localStorage, whose storage
-  // event tells the other tabs.
-  const local = {
-    get: () => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(PREFIX) || k === OLD_KEY)
-      .map((k) => [k, JSON.parse(localStorage.getItem(k))])),
-    set: (items) => { for (const [k, v] of Object.entries(items)) localStorage.setItem(k, JSON.stringify(v)); },
-    remove: (keys) => { for (const k of [].concat(keys)) localStorage.removeItem(k); },
-  };
-  const store = ext ? ext.local : local;
-  // Keep the change in this tab. Retrying later could overwrite a newer
-  // decision in another tab. Report the operation without logging post IDs.
+  // Never move the persistent history into a temporary private window.
+  const ext = location.protocol === 'https:' && typeof browser === 'object'
+    && !browser.extension?.inIncognitoContext && browser.storage?.local;
+
   let warnedAt = -Infinity;
-  async function tryTo(f, action) {
+  function warn(action, error) {
+    if (performance.now() - warnedAt < 30000) return;
+    warnedAt = performance.now();
+    console.warn('Hide seen could not ' + action, error?.name);
+    const show = () => Sinsta.toast("Couldn't save seen history. Some changes may be lost on reload.");
+    if (document.body) show();
+    else document.addEventListener('DOMContentLoaded', show, { once: true });
+  }
+
+  // Keep a failed change in this tab. Retrying later could overwrite a
+  // newer decision in another tab.
+  function write(key, t) {
     try {
-      await f();
+      if (t === undefined) localStorage.removeItem(key);
+      else localStorage.setItem(key, String(t));
       return true;
     } catch (error) {
-      if (action && performance.now() - warnedAt >= 30000) {
-        warnedAt = performance.now();
-        console.warn('Hide seen could not ' + action, error?.name);
-        Sinsta.toast("Couldn't save seen history. Some changes may be lost on reload.");
-      }
+      warn('update seen history', error);
       return false;
     }
   }
 
-  // Map code -> unix seconds; empty if storage can't be read.
-  async function load() {
-    let all = {};
-    try {
-      all = await store.get(null);
-    } catch (_) {}
-    const cutoff = Date.now() / 1000 - KEEP_DAYS * 86400;
-    const seen = new Map();
-    const stale = [];
-    for (const [k, t] of Object.entries(all)) {
-      if (!k.startsWith(PREFIX)) continue;
-      if (t > cutoff) seen.set(k.slice(PREFIX.length), t);
-      else stale.push(k);
+  function readList() {
+    try { return JSON.parse(localStorage.getItem(OLD_KEY)); }
+    catch (error) {
+      warn('read the old seen list', error);
+      return null;
     }
-    const split = {};
-    for (const [code, t] of Object.entries((all[OLD_KEY] && typeof all[OLD_KEY] === 'object') ? all[OLD_KEY] : {})) {
-      if (t > cutoff && !seen.has(code)) {
-        seen.set(code, t);
-        split[PREFIX + code] = t;
+  }
+
+  const add = async (code, t) => write(PREFIX + code, t);
+  // When a copy failed, unmark the original too so it won't come back
+  // the next time migration runs.
+  const retained = new Set();
+  async function remove(code) {
+    const key = PREFIX + code;
+    if (!write(key)) return false;
+    try {
+      const list = readList();
+      if (list && Object.hasOwn(list, code)) {
+        delete list[code];
+        if (!write(OLD_KEY, Object.keys(list).length ? JSON.stringify(list) : undefined)) return false;
+      }
+      if (retained.has(OLD_KEY)) {
+        // The old list could not be retired. Record the unmark separately
+        // so two tabs never rewrite the whole list over one another.
+        await ext.set({ [key]: 0 });
+      } else if (retained.has(key)) {
+        await ext.remove(key);
+        retained.delete(key);
+      }
+      return true;
+    } catch (error) {
+      warn('remove an old mark', error);
+      return false;
+    }
+  }
+  const recent = (t) => Number.isSafeInteger(t) && t > Date.now() / 1000 - KEEP_DAYS * 86400;
+
+  const pending = new Map();
+  async function load() {
+    let old = {};
+    if (ext) {
+      try { old = await ext.get(null); }
+      catch (error) { warn('read old marks', error); }
+    }
+
+    const seen = new Map();
+    const list = readList();
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.startsWith(PREFIX)) continue;
+        const t = Number(localStorage.getItem(key));
+        if (recent(t)) seen.set(key.slice(PREFIX.length), t);
+        else write(key);
+      }
+    } catch (error) { warn('read seen history', error); }
+
+    // A mark we couldn't copy still counts this visit. Only retire its
+    // source once the timestamp is safe in the page's storage.
+    const marks = new Map();
+    function collect(code, t) {
+      if (pending.has(code) && pending.get(code) === undefined) return;
+      if (recent(t) && t > (marks.get(code) || 0)) marks.set(code, t);
+    }
+    for (const [key, t] of Object.entries(old)) {
+      if (key.startsWith(PREFIX)) collect(key.slice(PREFIX.length), t);
+    }
+    for (const [code, t] of Object.entries(list || {})) collect(code, t);
+    for (const [code, t] of Object.entries(old[OLD_KEY] || {})) {
+      if (old[PREFIX + code] !== 0) collect(code, t);
+    }
+    const failed = new Set();
+    for (const [code, t] of marks) {
+      if (seen.get(code) >= t) continue;
+      seen.set(code, t);
+      if (!write(PREFIX + code, t)) failed.add(code);
+    }
+
+    // The synchronous local read and copies above already include changes
+    // heard during ext.get. Queue only changes after that snapshot.
+    pending.clear();
+    const drop = [];
+    for (const key of Object.keys(old)) {
+      if (!key.startsWith(PREFIX)) continue;
+      if (failed.has(key.slice(PREFIX.length))) retained.add(key);
+      else if (old[key] !== 0 || !old[OLD_KEY]) drop.push(key);
+    }
+    // Keep only failed entries of an old single-key list. Otherwise one
+    // failure could resurrect successfully moved marks after an unmark.
+    const remaining = (items) => Object.keys(items).filter((code) => failed.has(code));
+    if (list) {
+      const left = remaining(list).map((code) => [code, marks.get(code)]);
+      write(OLD_KEY, left.length ? JSON.stringify(Object.fromEntries(left)) : undefined);
+    }
+    if (old[OLD_KEY]) {
+      const left = remaining(old[OLD_KEY]).filter((code) => old[PREFIX + code] !== 0);
+      try {
+        if (left.length) {
+          const items = Object.fromEntries(left.map((code) => [PREFIX + code, marks.get(code)]));
+          await ext.set(items);
+          for (const key of Object.keys(items)) retained.add(key);
+        }
+        drop.push(OLD_KEY);
+        for (const key of Object.keys(old)) {
+          if (key.startsWith(PREFIX) && old[key] === 0) drop.push(key);
+        }
+      } catch (error) {
+        retained.add(OLD_KEY);
+        warn('split old marks', error);
       }
     }
-    // The old list goes once its marks are stored the new way, not before.
-    const moved = !Object.keys(split).length || await tryTo(() => store.set(split));
-    if (OLD_KEY in all && moved) stale.push(OLD_KEY);
-    if (stale.length) tryTo(() => store.remove(stale));
+    if (drop.length) {
+      try { await ext.remove(drop); }
+      catch (error) {
+        for (const key of drop) retained.add(key);
+        warn('remove old marks', error);
+      }
+    }
     return seen;
   }
 
-  const add = (code, t) => tryTo(() => store.set({ [PREFIX + code]: t }), 'mark a post as seen');
-  const remove = (code) => tryTo(() => store.remove(PREFIX + code), 'remove a seen mark');
-
-  // fn(code, unix seconds, or undefined when unmarked), for every mark made or
-  // taken off, in this tab too in an extension.
+  // Read the current value: this tab may have changed it again before
+  // another tab's storage event arrived.
   function onChange(fn) {
-    const hear = (key, value) => {
-      if (key && key.startsWith(PREFIX)) fn(key.slice(PREFIX.length), value === null ? undefined : value);
-    };
-    if (ext) {
-      ext.onChanged.addListener((changes, area) => {
-        if (area !== 'local') return;
-        for (const [k, c] of Object.entries(changes)) hear(k, c.newValue);
-      });
-    } else {
-      window.addEventListener('storage', (e) => {
-        if (e.storageArea === localStorage) hear(e.key, e.newValue === null ? null : JSON.parse(e.newValue));
-      });
-    }
+    window.addEventListener('storage', (e) => {
+      if (!e.key?.startsWith(PREFIX) || e.storageArea !== localStorage) return;
+      const t = Number(localStorage.getItem(e.key));
+      fn(e.key.slice(PREFIX.length), recent(t) ? t : undefined);
+    });
   }
 
   // Listen before reading. A change can arrive after the snapshot but
   // before settings or migration finish. Apply the last change per post
   // to the snapshot before the first render, then update that map live.
   function watch(removed) {
-    const pending = new Map();
     let seen;
     onChange((id, t) => {
       if (!seen) pending.set(id, t);

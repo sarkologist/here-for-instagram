@@ -104,6 +104,7 @@ const seedExtensionStorage = (seed) => page.addInitScript((seed) => {
   window.__extensionStorage = data;
   const local = {
     async get(keys) {
+      if (keys === null) return { ...data };
       return Object.fromEntries([].concat(keys).filter((k) => k in data).map((k) => [k, data[k]]));
     },
     async set(items) { Object.assign(data, items); },
@@ -201,4 +202,99 @@ test('Installed, changing layout in an older tab keeps the column count chosen i
   await page.click('#sinsta-settings .sf-lay[title^="Grid"]');
   assert.equal(await page.textContent('#sinsta-settings .sf-count'), count);
   await other.close();
+});
+
+test('Installed, Hide seen still hides a saved post after removing and reinstalling the extension', async () => {
+  await freshContext({}, { asInstalled: true });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice', { saved: true })];
+  await page.goto(ORIGIN + '/?variant=following');
+  const tile = '.sf-tile[href="/p/Cone/"]';
+  await page.waitForSelector(tile + ' .sf-mark[data-on]', { state: 'attached' });
+  const timestamp = () => page.evaluate(() => Number(localStorage.getItem('sinsta-seen:Cone')));
+  const marked = await timestamp();
+  assert.ok(marked > 0);
+  await page.waitForFunction((t) => Math.floor(Date.now() / 1000) > t, marked);
+  await unloadExtension();
+  await loadExtension();
+  accounts['111'].feeds.following.unshift(media('Cnew', 'alice'));
+  await page.reload();
+  await page.waitForSelector('.sf-tile[href="/p/Cnew/"]');
+  assert.equal(await page.locator(tile).count(), 0);
+  assert.equal(await timestamp(), marked);
+});
+
+test('Seen history merges both old formats, keeps newer marks and retries failed copies', async () => {
+  await freshContext({});
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice')];
+  const t = Math.floor(Date.now() / 1000) - 100;
+  await seedExtensionStorage({
+    'sinsta-seen': { Clist: t, Cancient: t - 61 * 86400 },
+    'sinsta-seen:Cnewer': t,
+    'sinsta-seen:Cfailed': t,
+    'sinsta-seen:Cexpired': t - 61 * 86400,
+    'sinsta-seen-reels-by-account': { '111': {} },
+  });
+  await page.addInitScript((t) => {
+    localStorage.setItem('sinsta-seen:Cnewer', String(t + 1));
+    localStorage.setItem('sinsta-seen:Cbroken', '{');
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'sinsta-seen:Cfailed') throw new DOMException('full', 'QuotaExceededError');
+      write.call(this, key, value);
+    };
+    window.restore = () => { Storage.prototype.setItem = write; };
+  }, t);
+  await page.goto(ORIGIN + '/?variant=following');
+  await page.waitForSelector('.sf-tile');
+  const left = () => page.evaluate(() => Object.keys(window.__extensionStorage).filter((k) => k.startsWith('sinsta-seen')).sort());
+  assert.deepEqual(await left(), ['sinsta-seen-reels-by-account', 'sinsta-seen:Cfailed']);
+  assert.deepEqual(await page.evaluate(() => [
+    localStorage.getItem('sinsta-seen:Clist'), localStorage.getItem('sinsta-seen:Cnewer'),
+    localStorage.getItem('sinsta-seen:Cancient'), localStorage.getItem('sinsta-seen:Cexpired'),
+    localStorage.getItem('sinsta-seen:Cfailed'), Sinsta.home.seenAt('Cfailed'),
+  ]), [String(t), String(t + 1), null, null, null, t]);
+  await page.evaluate(async () => {
+    window.restore();
+    await Sinsta.seenStore.load();
+  });
+  assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-seen:Cfailed')), String(t));
+  assert.deepEqual(await left(), ['sinsta-seen-reels-by-account']);
+});
+
+test('Unmarking after a failed seen migration removes the mark from both old lists', async () => {
+  const t = Math.floor(Date.now() / 1000) - 100;
+  await freshContext({ 'sinsta-seen': { Xold: t, Xother: t } });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice')];
+  await seedExtensionStorage({ 'sinsta-seen': { Xold: t } });
+  await page.route('**/test/ext/seen.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `
+      const originalWrite = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'sinsta-seen:Xold') throw new DOMException('full', 'QuotaExceededError');
+        originalWrite.call(this, key, value);
+      };
+      const originalSet = browser.storage.local.set;
+      browser.storage.local.set = async (items) => {
+        if ('sinsta-seen:Xold' in items) throw new Error('full');
+        await originalSet(items);
+      };
+      window.restore = () => {
+        Storage.prototype.setItem = originalWrite;
+        browser.storage.local.set = originalSet;
+      };
+    ` + readFileSync(new URL('../seen.js', import.meta.url), 'utf8'),
+  }));
+  await page.goto(ORIGIN + '/?variant=following');
+  await page.waitForSelector('.sf-tile');
+  assert.deepEqual(await page.evaluate(async () => {
+    const before = Sinsta.home.seenAt('Xold');
+    window.restore();
+    const removed = await Sinsta.seenStore.remove('Xold');
+    const after = await Sinsta.seenStore.load();
+    return [before, removed, after.has('Xold'), after.get('Xother')];
+  }), [t, true, false, t]);
 });

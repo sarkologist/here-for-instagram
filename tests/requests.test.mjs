@@ -215,13 +215,17 @@ test('Player: comments that failed to load are asked for again only by Try again
 });
 
 test('Player: comments off and none, till the rest of the post says there are some: shown on coming back', async () => {
-  await open();
+  // Prepare the partial post before the first visit. A reload after open()
+  // can legitimately hide it once the grid has marked it seen.
+  await freshContext({ ...GRID, ...FAVS });
+  await logIn('111');
+  feeds();
   const feed = accounts['111'].feeds.following;
   const { pk } = feed[0];
   feed[0].comments_disabled = true; // as its own page has it, with its comments counted
   const { caption, comment_count, ...partial } = feed[0];
   feed[0] = partial;
-  await page.reload();
+  await page.goto(`${ORIGIN}/?variant=following`);
   await tiles();
   await page.click('.sf-tile[href="/p/Cf0/"]');
   await playing('Cf0');

@@ -65,7 +65,7 @@ Here for Instagram works with Instagram's English interface. It is not affiliate
 
 ## Permissions
 
-- **Storage:** remembers which posts you've seen (for 60 days), whose stories you've watched (until they expire), which accounts are your favourites, your view settings, and the posts each view and the last few profiles had last time (used for up to two days, so reopening one shows them at once), in your browser only.
+- **Storage:** Instagram's local storage holds your view settings and seen posts (for 60 days). The page can read these and they survive removing the extension. The extension's own storage remembers whose stories you've watched (until they expire), which accounts are your favourites, and the posts each view and the last few profiles had last time (used for up to two days, so reopening one shows them at once), in your browser only.
 
 It collects no data (`data_collection_permissions.required = ["none"]`), so no privacy policy is needed. Confirm this in the "Data collection" step of the submission form.
 

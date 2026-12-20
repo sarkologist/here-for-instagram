@@ -92,7 +92,7 @@ Your own profile shows every post without dimming or ticks, and viewing posts th
 - The toggle shows how many seen posts it has left out of what's loaded.
 - Algo needs it as much as the others: the views the extension draws don't tell Instagram what you've seen, so its suggestions can come round again.
 - When the visible posts run out, the extension keeps loading older posts to find unseen ones, showing how many it has skipped. After 120 seen posts in a row it pauses with "You're caught up" and offers "Look further back" (another 120) or "Show posts you've seen". At the real end of the feed it says so.
-- Seen posts are remembered in the extension's own storage for 60 days, shared by all your Instagram tabs: a post seen in one counts in the others from their next visit, and one marked as not seen shows again in them at once. Nothing is sent to Instagram.
+- Seen posts are remembered for 60 days in www.instagram.com's local storage. Tabs sharing that storage count each other's marks from their next visit and show posts marked as unseen again immediately. Removing the extension leaves the marks in place. Instagram can read the post codes and timestamps, and clearing Instagram's site data erases them. On upgrade, open Instagram before removing the extension so it can copy your existing marks. Firefox containers have separate histories, so open your usual container first to receive those marks.
 
 ## Stories on Following and Favourites
 
@@ -183,7 +183,7 @@ EXT_SRC=../old node fuzz.mjs                  # on another copy of the extension
 
 `perf/` measures the stories carousel and the feed in Firefox, against what people can perceive. It runs the extension's own scripts and `content.css` on a stand-in instagram.com, over a simulated 100 Mbps link with 40 ms round trips:
 - **Stories:** synthetic accounts and stories, about 3 in 10 of them videos like Instagram's. It opens the viewer on a photo and on a video, watches a video, turns by key and click, steps through stories, hovers and scrubs cards, and swipes and scrolls.
-- **Feed:** a stand-in for Instagram's home feed (`perf/feed-app.js`), built like the real one: posts of ~150 elements, only the ~9 near the screen in the page, pages of posts taking 2 s each from the server, and the next page asked for only on scroll. The extension's storage holds a 20,000-post seen history. It opens Following, opens it after three pages of posts already seen, scrolls Following and Algo by trackpad and mouse wheel, toggles "Hide seen", and switches view. This is Instagram's own page, which a view now only falls back to; the views the extension draws aren't measured yet.
+- **Feed:** a stand-in for Instagram's home feed (`perf/feed-app.js`), built like the real one: posts of ~150 elements, only the ~9 near the screen in the page, pages of posts taking 2 s each from the server, and the next page asked for only on scroll. The page's local storage holds a 20,000-post seen history. It opens Following, opens it after three pages of posts already seen, scrolls Following and Algo by trackpad and mouse wheel, toggles "Hide seen", and switches view. This is Instagram's own page, which a view now only falls back to; the views the extension draws aren't measured yet.
 
 Each scenario must keep:
 - frames within 20 ms at the 99th percentile, and never more than two 60 Hz frames (33.4 ms);
