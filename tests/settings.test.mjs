@@ -262,3 +262,39 @@ test('Seen history merges both old formats, keeps newer marks and retries failed
   assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-seen:Cfailed')), String(t));
   assert.deepEqual(await left(), ['sinsta-seen-reels-by-account']);
 });
+
+test('Unmarking after a failed seen migration removes the mark from both old lists', async () => {
+  const t = Math.floor(Date.now() / 1000) - 100;
+  await freshContext({ 'sinsta-seen': { Xold: t, Xother: t } });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice')];
+  await seedExtensionStorage({ 'sinsta-seen': { Xold: t } });
+  await page.route('**/test/ext/seen.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `
+      const originalWrite = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'sinsta-seen:Xold') throw new DOMException('full', 'QuotaExceededError');
+        originalWrite.call(this, key, value);
+      };
+      const originalSet = browser.storage.local.set;
+      browser.storage.local.set = async (items) => {
+        if ('sinsta-seen:Xold' in items) throw new Error('full');
+        await originalSet(items);
+      };
+      window.restore = () => {
+        Storage.prototype.setItem = originalWrite;
+        browser.storage.local.set = originalSet;
+      };
+    ` + readFileSync(new URL('../seen.js', import.meta.url), 'utf8'),
+  }));
+  await page.goto(ORIGIN + '/?variant=following');
+  await page.waitForSelector('.sf-tile');
+  assert.deepEqual(await page.evaluate(async () => {
+    const before = Sinsta.home.seenAt('Xold');
+    window.restore();
+    const removed = await Sinsta.seenStore.remove('Xold');
+    const after = await Sinsta.seenStore.load();
+    return [before, removed, after.has('Xold'), after.get('Xother')];
+  }), [t, true, false, t]);
+});

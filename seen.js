@@ -7,7 +7,8 @@ Sinsta.seenStore = (() => {
   const OLD_KEY = 'sinsta-seen';
   const KEEP_DAYS = 60;
   // Never move the persistent history into a temporary private window.
-  const ext = typeof browser === 'object' && !browser.extension?.inIncognitoContext && browser.storage?.local;
+  const ext = location.protocol === 'https:' && typeof browser === 'object'
+    && !browser.extension?.inIncognitoContext && browser.storage?.local;
 
   let warnedAt = -Infinity;
   function warn(action, error) {
@@ -39,16 +40,25 @@ Sinsta.seenStore = (() => {
   async function remove(code) {
     const key = PREFIX + code;
     if (!write(key)) return false;
-    if (retained.has(key)) {
-      try {
+    try {
+      const list = JSON.parse(localStorage.getItem(OLD_KEY));
+      if (list && Object.hasOwn(list, code)) {
+        delete list[code];
+        if (!write(OLD_KEY, Object.keys(list).length ? JSON.stringify(list) : undefined)) return false;
+      }
+      if (retained.has(OLD_KEY)) {
+        // The old list could not be retired. Record the unmark separately
+        // so two tabs never rewrite the whole list over one another.
+        await ext.set({ [key]: 0 });
+      } else if (retained.has(key)) {
         await ext.remove(key);
         retained.delete(key);
-      } catch (error) {
-        warn('remove an old mark', error);
-        return false;
       }
+      return true;
+    } catch (error) {
+      warn('remove an old mark', error);
+      return false;
     }
-    return true;
   }
   const recent = (t) => Number.isSafeInteger(t) && t > Date.now() / 1000 - KEEP_DAYS * 86400;
 
@@ -83,8 +93,9 @@ Sinsta.seenStore = (() => {
     for (const [key, t] of Object.entries(old)) {
       if (key.startsWith(PREFIX)) collect(key.slice(PREFIX.length), t);
     }
-    for (const source of [list, old[OLD_KEY]]) {
-      for (const [code, t] of Object.entries(source || {})) collect(code, t);
+    for (const [code, t] of Object.entries(list || {})) collect(code, t);
+    for (const [code, t] of Object.entries(old[OLD_KEY] || {})) {
+      if (old[PREFIX + code] !== 0) collect(code, t);
     }
     const failed = new Set();
     for (const [code, t] of marks) {
@@ -93,11 +104,14 @@ Sinsta.seenStore = (() => {
       if (!write(PREFIX + code, t)) failed.add(code);
     }
 
+    // The synchronous local read and copies above already include changes
+    // heard during ext.get. Queue only changes after that snapshot.
+    pending.clear();
     const drop = [];
     for (const key of Object.keys(old)) {
       if (!key.startsWith(PREFIX)) continue;
       if (failed.has(key.slice(PREFIX.length))) retained.add(key);
-      else drop.push(key);
+      else if (old[key] !== 0 || !old[OLD_KEY]) drop.push(key);
     }
     // Keep only failed entries of an old single-key list. Otherwise one
     // failure could resurrect successfully moved marks after an unmark.
@@ -107,7 +121,7 @@ Sinsta.seenStore = (() => {
       write(OLD_KEY, left.length ? JSON.stringify(Object.fromEntries(left)) : undefined);
     }
     if (old[OLD_KEY]) {
-      const left = remaining(old[OLD_KEY]);
+      const left = remaining(old[OLD_KEY]).filter((code) => old[PREFIX + code] !== 0);
       try {
         if (left.length) {
           const items = Object.fromEntries(left.map((code) => [PREFIX + code, marks.get(code)]));
@@ -115,7 +129,13 @@ Sinsta.seenStore = (() => {
           for (const key of Object.keys(items)) retained.add(key);
         }
         drop.push(OLD_KEY);
-      } catch (error) { warn('split old marks', error); }
+        for (const key of Object.keys(old)) {
+          if (key.startsWith(PREFIX) && old[key] === 0) drop.push(key);
+        }
+      } catch (error) {
+        retained.add(OLD_KEY);
+        warn('split old marks', error);
+      }
     }
     if (drop.length) {
       try { await ext.remove(drop); }
