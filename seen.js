@@ -33,6 +33,14 @@ Sinsta.seenStore = (() => {
     }
   }
 
+  function readList() {
+    try { return JSON.parse(localStorage.getItem(OLD_KEY)); }
+    catch (error) {
+      warn('read the old seen list', error);
+      return null;
+    }
+  }
+
   const add = async (code, t) => write(PREFIX + code, t);
   // When a copy failed, unmark the original too so it won't come back
   // the next time migration runs.
@@ -41,7 +49,7 @@ Sinsta.seenStore = (() => {
     const key = PREFIX + code;
     if (!write(key)) return false;
     try {
-      const list = JSON.parse(localStorage.getItem(OLD_KEY));
+      const list = readList();
       if (list && Object.hasOwn(list, code)) {
         delete list[code];
         if (!write(OLD_KEY, Object.keys(list).length ? JSON.stringify(list) : undefined)) return false;
@@ -71,7 +79,7 @@ Sinsta.seenStore = (() => {
     }
 
     const seen = new Map();
-    let list;
+    const list = readList();
     try {
       for (const key of Object.keys(localStorage)) {
         if (!key.startsWith(PREFIX)) continue;
@@ -79,8 +87,6 @@ Sinsta.seenStore = (() => {
         if (recent(t)) seen.set(key.slice(PREFIX.length), t);
         else write(key);
       }
-      const raw = localStorage.getItem(OLD_KEY);
-      if (raw !== null) list = JSON.parse(raw);
     } catch (error) { warn('read seen history', error); }
 
     // A mark we couldn't copy still counts this visit. Only retire its
