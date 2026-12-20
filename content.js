@@ -900,8 +900,8 @@
     // A profile's tab, search results or saved posts, drawn by feed.js: the bar (Hide
     // seen and the layout controls) goes atop it. The visit is Home's, which
     // a look at a profile doesn't end.
-    if (!view && Sinsta.surface && Sinsta.surface.inline()) {
-      mountBar(Sinsta.surface.inline());
+    if (!view && Sinsta.surface && Sinsta.surface.barView()) {
+      mountBar(Sinsta.surface.barView());
       return;
     }
     if (!view) return;

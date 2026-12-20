@@ -2,9 +2,9 @@
 // fit it, and scrolling always comes to rest on one (the browser's own scroll
 // snapping, see list.css). The tab bar and stories share the first post's
 // screen, and what the feed has to say (loading, caught up) has the last one.
-// A post's buttons are beside it. On profiles and search results, which sit in
-// Instagram's page, the list scrolls freely, with the buttons over the posts.
-// feed.js makes this once, giving it the parts of the surface it uses
+// A post's buttons are beside it. On search results and saved posts, which
+// sit in Instagram's page, the list scrolls freely, with the buttons over the
+// posts. feed.js makes this once, giving it the parts of the surface it uses
 // (`surface`).
 Sinsta.list = (surface) => {
   'use strict';

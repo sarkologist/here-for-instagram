@@ -125,19 +125,19 @@ test('List, profile and player: twenty names under a long caption all show and t
 
   accounts['111'].posts = { alice: [media('Pcrowd', 'alice', { caption: CAPTION, tags: [crowd] })] };
   await page.goto(`${ORIGIN}/alice/`);
-  const inline = 'main #sinsta-surface.sf-inline .sf-post';
-  await page.waitForSelector(inline);
-  await page.hover(inline);
-  await page.click(`${inline} .st-btn`);
-  assert.equal(await reachable(inline), 20);
-  // A wide carousel on a profile has little room: the list scrolls.
+  const profile = '#sinsta-surface:not(.sf-inline) .sf-post';
+  await page.waitForSelector(profile);
+  await page.hover(profile);
+  await page.click(`${profile} .st-btn`);
+  assert.equal(await reachable(profile), 20);
+  // A wide carousel on a profile has less room than its photo: the list scrolls.
   accounts['111'].posts = { alice: [media('Pwide', 'alice', { caption: CAPTION, slides: 2, size: [1080, 566], tags: [crowd, []] })] };
   await page.goto(`${ORIGIN}/alice/`);
-  await page.waitForSelector(inline);
-  await page.hover(inline);
-  await page.click(`${inline} .st-btn`);
-  assert.ok(await page.evaluate((s) => { const l = document.querySelector(`${s} .st-list`); return l.scrollHeight > l.clientHeight; }, inline));
-  assert.equal(await reachable(inline), 20);
+  await page.waitForSelector(profile);
+  await page.hover(profile);
+  await page.click(`${profile} .st-btn`);
+  assert.ok(await page.evaluate((s) => { const l = document.querySelector(`${s} .st-list`); return l.scrollHeight > l.clientHeight; }, profile));
+  assert.equal(await reachable(profile), 20);
 
   await open(GRID, [media('Ccrowd', 'alice', { ago: 100, caption: CAPTION, tags: [crowd] }), media('Cnext', 'bob', { ago: 200 })]);
   await page.click('.sf-tile[href="/p/Ccrowd/"]');
