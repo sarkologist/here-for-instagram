@@ -1477,11 +1477,11 @@
   // Whether the surface shows this view: home views, Explore, search results
   // and profiles unless their feed couldn't be loaded (or, on a profile or
   // search results, until there's a spot for it in Instagram's page), Reels
-  // in the grid layout.
+  // in the grid layout; a profile's list with no posts, Instagram's own page.
   function wants(view) {
     if (!view) return false;
     if (view === 'reels') return isGrid();
-    if (inline(view) && !spot(view)) return false;
+    if ((inline(view) && !spot(view)) || (isProfile(view) && !inline(view) && feed(view).ended && !feed(view).items.length)) return false;
     return !feed(view).unavailable;
   }
 

@@ -284,6 +284,47 @@ test('List: on a profile, the same one-post list as the timeline, over Instagram
   assert.deepEqual(side, { author: '/alice/', likes: false, beside: true });
 });
 
+test('List: on a profile, Hide seen leaves out seen posts and shows them dimmed when off', async () => {
+  await freshContext({ 'sinsta-surface': { layout: 'list' }, 'sinsta-seen': { Cg1: NOW - 86400 } });
+  await logIn('111');
+  accounts['111'].posts = { alice: Array.from({ length: 3 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i })) };
+  await page.goto(`${ORIGIN}/alice/`);
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length === 2);
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sinsta-toggle .sinsta-count').textContent === '1');
+  assert.equal(await page.locator('#sinsta-surface .sf-post:has(a[href="/p/Cg1/"])').count(), 0);
+  await page.click('#sinsta-surface .sinsta-toggle');
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sf-post:has(a[href="/p/Cg1/"])')?.classList.contains('sf-seen'));
+});
+
+test('List: on a profile, when its posts end it says so under the last one', async () => {
+  await freshContext({ 'sinsta-surface': { layout: 'list' } });
+  await logIn('111');
+  accounts['111'].posts = { alice: Array.from({ length: 2 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i })) };
+  await page.goto(`${ORIGIN}/alice/`);
+  await page.waitForSelector('#sinsta-surface:not(.sf-inline) .sf-post');
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface .sr-status').textContent.includes("That's all of their posts."));
+});
+
+test('List: a profile with no posts leaves Instagram\'s own page showing', async () => {
+  await freshContext({ 'sinsta-surface': { layout: 'list' } });
+  await logIn('111');
+  accounts['111'].posts = { alice: [] };
+  let go;
+  const gate = new Promise((r) => { go = r; });
+  await page.route('**/api/graphql**', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  await page.goto(`${ORIGIN}/alice/`);
+  await page.waitForSelector('#sinsta-surface .sr-spinner');
+  go();
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-sinsta-surface')
+    && !document.documentElement.hasAttribute('data-sinsta-wait')
+    && getComputedStyle(document.querySelector('main')).visibility === 'visible'
+    && !!document.querySelector('main .profile header'));
+  assert.equal(await page.$('#sinsta-surface:not(.sf-inline) .sf-post'), null);
+});
+
 test('List: a profile switches between its grid in the page and the full surface list', async () => {
   await freshContext({ 'sinsta-surface': { layout: 'grid', cols: { profile: 3 } } });
   await logIn('111');
@@ -299,6 +340,7 @@ test('List: a profile switches between its grid in the page and the full surface
   await page.waitForFunction(() => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post'));
   assert.deepEqual(await layout(), { inline: false, inMain: false, posts: true, tiles: false });
   // The list works at once, as the timeline's does.
+  await page.evaluate(() => document.getElementById('sinsta-surface').focus());
   await press('Home');
   assert.deepEqual(await showing(), [0]);
   await press('ArrowDown');

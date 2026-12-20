@@ -3210,6 +3210,42 @@ test('Closing a post onto its author: Instagram\'s page doesn\'t show while the 
   assert.ok(frames.slice(first).every((f) => f.theirs && f.ours));
 });
 
+test('Closing a post onto its author in List: Instagram\'s page doesn\'t show while the profile comes, then the list does', async () => {
+  await openPost('/p/Calice1/', LIST);
+  accounts['111'].posts = { alice: [media('Pa1', 'alice'), media('Pa2', 'alice')] };
+  await playing('alice');
+  await page.evaluate(async () => {
+    const profile = (await (await fetch('/alice/')).text()).match(/<main>[\s\S]*<\/main>/)[0];
+    addEventListener('popstate', () => {
+      if (location.pathname !== '/alice/') return;
+      setTimeout(() => { document.querySelector('main').outerHTML = '<main><div></div></main>'; }, 300);
+      setTimeout(() => { document.querySelector('main').outerHTML = profile; }, 600);
+    });
+    window.__frames = [];
+    const loop = () => {
+      const main = document.querySelector('main');
+      const at = location.pathname === '/alice/';
+      window.__frames.push({
+        at,
+        theirs: !!main && getComputedStyle(main).visibility !== 'hidden',
+        ours: at && !!document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post a[href="/p/Pa1/"]'),
+      });
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+  await page.keyboard.press('Escape');
+  await closed();
+  await page.waitForFunction(() => location.pathname === '/alice/');
+  await page.waitForSelector('#sinsta-surface:not(.sf-inline) .sf-post a[href="/p/Pa1/"]');
+  await page.waitForTimeout(100);
+  const frames = (await page.evaluate(() => window.__frames)).filter((f) => f.at);
+  const first = frames.findIndex((f) => f.ours);
+  assert.ok(first > 0);
+  assert.deepEqual(frames.filter((f) => f.theirs), []);
+  assert.ok(frames.slice(first).every((f) => f.ours));
+});
+
 test('A post linked from another page: closing the player, or Back, goes back there', async () => {
   await open('following', LIST);
   await posts();
@@ -3573,6 +3609,21 @@ test('Profile Reels: reels in 9:16 tiles in place of Instagram\'s; opening one f
   await page.click('#sinsta-settings .sf-step[title^="More"]');
   assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-cols:profile-reels')), '5');
   assert.equal(await page.evaluate(() => localStorage.getItem('sinsta-cols:profile')), null);
+});
+
+test('Profile Reels in List: the same full-surface list; opening one fetches its video and caption', async () => {
+  await openTab('reels', LIST);
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface:not(.sf-inline) .sf-post').length >= 12);
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), true);
+  assert.equal(tabCalls[0].kind, 'reels');
+  assert.equal(songLookups.length, 0);
+  await page.click('#sinsta-surface .sf-post .sf-media');
+  await page.waitForFunction(() => {
+    const p = document.querySelector('#sinsta-reel-player');
+    return p && p.textContent.includes('reel 1') && document.querySelector('#sinsta-reel-player .sr-video');
+  });
+  await page.waitForTimeout(500);
+  assert.ok(songLookups.length >= 1 && songLookups.length <= 2, `fetched ${songLookups.length}`);
 });
 
 test('Profile Reels: later pages ask with the connection query and its cursor', async () => {
