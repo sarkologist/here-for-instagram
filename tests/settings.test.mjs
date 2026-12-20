@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ORIGIN, accounts, media, page, freshContext, logIn, newTab } from './stand-in.mjs';
+import { ORIGIN, accounts, media, page, freshContext, logIn, newTab, unloadExtension, loadExtension } from './stand-in.mjs';
 
 const LINK = '#sinsta-settings .sinsta-feedback';
 const { version } = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
@@ -96,6 +96,25 @@ test('On a profile, the settings stay open as their layout controls scroll the p
   // Still under the gear.
   const [gear, panel] = await page.evaluate(() => ['#sinsta-surface .sinsta-gear', '#sinsta-settings'].map((s) => document.querySelector(s).getBoundingClientRect()));
   assert.ok(Math.abs(panel.top - gear.bottom - 8) <= 1, `${panel.top} ${gear.bottom}`);
+});
+
+test('Installed, grid settings survive unloading and loading the extension again', async () => {
+  await freshContext({}, { asInstalled: true });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice')];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.click('#sinsta-settings .sf-step[title^="More"]');
+  await page.click('#sinsta-settings input[name=gridMosaic]');
+  const count = await page.textContent('#sinsta-settings .sf-count');
+  await unloadExtension();
+  await loadExtension();
+  await page.reload();
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  await page.click('#sinsta-bar .sinsta-gear');
+  assert.equal(await page.textContent('#sinsta-settings .sf-count'), count);
+  assert.equal(await page.isChecked('#sinsta-settings input[name=gridMosaic]'), true);
 });
 
 test('Installed, changing layout in an older tab keeps the column count chosen in another', async () => {

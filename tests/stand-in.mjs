@@ -371,7 +371,8 @@ function guardedAddon() {
 // Installs the extension as about:debugging's "Load Temporary Add-on" does,
 // over Firefox's remote debugging protocol: JSON packets, each after its
 // length and a colon.
-async function installAddon(port) {
+let installedPort = 0;
+async function withAddons(port, fn) {
   let socket;
   for (let tries = 40; !socket; tries--) {
     socket = await new Promise((done, failed) => {
@@ -398,10 +399,26 @@ async function installAddon(port) {
     const text = JSON.stringify(packet);
     socket.write(`${Buffer.byteLength(text)}:${text}`);
   });
-  const { addonsActor } = await ask({ to: 'root', type: 'getRoot' }, (a) => a.addonsActor);
-  const got = await ask({ to: addonsActor, type: 'installTemporaryAddon', addonPath: guardedAddon() }, (a) => a.from === addonsActor);
-  socket.end();
+  try {
+    const { addonsActor } = await ask({ to: 'root', type: 'getRoot' }, (a) => a.addonsActor);
+    return await fn(ask, addonsActor);
+  } finally {
+    socket.end();
+  }
+}
+async function installAddon(port) {
+  const got = await withAddons(port, (ask, addonsActor) =>
+    ask({ to: addonsActor, type: 'installTemporaryAddon', addonPath: guardedAddon() }, (a) => a.from === addonsActor));
   if (!got.addon) throw new Error(`the extension didn't install: ${JSON.stringify(got)}`);
+}
+// Unloading the temporary extension clears its own storage, as Firefox does
+// for any uninstall; loading it again gives it the same ID and storage area.
+export async function unloadExtension() {
+  await withAddons(installedPort, (ask, addonsActor) =>
+    ask({ to: addonsActor, type: 'uninstallAddon', addonId: manifest.browser_specific_settings.gecko.id }, (a) => a.from === addonsActor));
+}
+export function loadExtension() {
+  return installAddon(installedPort);
 }
 
 const freePort = () => new Promise((done) => {
@@ -415,7 +432,8 @@ const freePort = () => new Promise((done) => {
 // extension's own storage falls back to it outside an extension).
 // `asInstalled`: with the extension installed, rather than its scripts and
 // styles put in the page: they run apart from the page's own, with the
-// extension's storage (so `storage` doesn't reach them).
+// extension's storage for what it keeps there (the settings still live in
+// the page's localStorage, so `storage` reaches them).
 let installed = false;
 export async function freshContext(storage = {}, { asInstalled = false } = {}) {
   if (context) {
@@ -427,6 +445,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
   const viewport = { width: 1280, height: 900 };
   if (installed) {
     const port = await freePort();
+    installedPort = port;
     context = await firefox.launchPersistentContext('', {
       viewport, args: ['-start-debugger-server', String(port)],
       proxy: { server: 'http://127.0.0.1:1' }, // nothing there: offline doesn't stop an installed extension's requests, and none may reach Instagram

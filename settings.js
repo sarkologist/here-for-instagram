@@ -1,8 +1,9 @@
 // Settings: the gear at the end of the tab bar opens them in a panel over
 // the page, with the layout (feed.js's List / Grid switch and column count,
-// for the view on screen) and the Feedback link. Those below are kept in the
-// extension's storage, shared by every Instagram tab: a change shows in all
-// of them at once.
+// for the view on screen) and the Feedback link. Those below and the layout
+// are kept in the page's local storage, shared by every Instagram tab: a
+// change shows in all of them at once, and survives the extension being
+// reloaded or removed. Older copies in the extension's storage move over.
 //
 // - tabs: which of the bar's tabs show (at least one does). A hidden tab's
 //   address still works; it is only out of the bar, and Home's links no
@@ -17,12 +18,32 @@ Object.assign(Sinsta, (() => {
   const { el, icon, onTop } = Sinsta;
   const KEY = 'sinsta-settings';
   const OLD_PER_STORY = 'storyCardPerStory'; // before there were settings
-  const store = typeof browser === 'object' && browser.storage;
-  const ext = store && store.local;
+  const ext = typeof browser === 'object' && browser.storage && browser.storage.local;
   const GEAR = [
     'M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
     'M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z',
   ];
+
+  const readLocal = (key) => {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw === null ? undefined : JSON.parse(raw);
+    } catch (_) { return undefined; }
+  };
+  const writeLocal = (key, value) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (_) {}
+  };
+  // An old copy in the extension's storage is moved over, then removed, so
+  // it can't come back if the page's storage is cleared later.
+  const dropExt = (keys) => {
+    if (!ext) return;
+    try {
+      const done = ext.remove(keys);
+      if (done && done.catch) done.catch(() => {});
+    } catch (_) {}
+  };
 
   let values = { hiddenTabs: [], cardPerStory: false, byPerson: false, gridMosaic: false };
   const heard = new Set();
@@ -33,35 +54,25 @@ Object.assign(Sinsta, (() => {
     values = { ...values, gridMosaic: reelsMosaic ?? values.gridMosaic, ...current };
     tell();
   };
-  // What this tab wrote, in order, as JSON: its own writes come back as
-  // changes, which would undo a quicker change made since.
-  const mine = [];
-  const hear = (got) => {
-    const at = mine.indexOf(JSON.stringify(got));
-    if (at >= 0) mine.splice(0, at + 1);
-    else take(got);
-  };
 
   const ready = (async () => {
-    try {
-      if (ext) {
-        const got = await ext.get([KEY, OLD_PER_STORY]);
-        if (got[OLD_PER_STORY] !== undefined && !got[KEY]) {
-          got[KEY] = { cardPerStory: !!got[OLD_PER_STORY] };
-          ext.set({ [KEY]: got[KEY] });
+    let got = readLocal(KEY);
+    if (ext) {
+      try {
+        const old = await ext.get([KEY, OLD_PER_STORY]);
+        if (got === undefined) {
+          if (old[KEY] !== undefined) got = old[KEY];
+          else if (old[OLD_PER_STORY] !== undefined) got = { cardPerStory: !!old[OLD_PER_STORY] };
         }
-        if (got[OLD_PER_STORY] !== undefined) ext.remove(OLD_PER_STORY);
-        take(got[KEY]);
-        store.onChanged.addListener((changes, area) => {
-          if (area === 'local' && changes[KEY]) hear(changes[KEY].newValue);
-        });
-      } else {
-        take(JSON.parse(localStorage.getItem(KEY) || 'null'));
-        window.addEventListener('storage', (e) => {
-          if (e.storageArea === localStorage && e.key === KEY) take(JSON.parse(e.newValue || 'null'));
-        });
-      }
-    } catch (_) {}
+        const moved = [KEY, OLD_PER_STORY].filter((k) => old[k] !== undefined);
+        if (moved.length) dropExt(moved);
+      } catch (_) { /* (the local copy still loads) */ }
+    }
+    take(got);
+    if (got) writeLocal(KEY, values);
+    window.addEventListener('storage', (e) => {
+      if (e.storageArea === localStorage && e.key === KEY) take(readLocal(KEY));
+    });
   })();
 
   const settings = {
@@ -73,12 +84,7 @@ Object.assign(Sinsta, (() => {
     },
     set(k, v) {
       values = { ...values, [k]: v };
-      try {
-        if (ext) {
-          mine.push(JSON.stringify(values));
-          ext.set({ [KEY]: values }).catch(() => {});
-        } else localStorage.setItem(KEY, JSON.stringify(values));
-      } catch (_) {}
+      writeLocal(KEY, values);
       tell();
     },
     ready,
@@ -99,10 +105,7 @@ Object.assign(Sinsta, (() => {
   };
 
   function write(key, value) {
-    try {
-      if (ext) ext.set({ [key]: value }).catch(() => {});
-      else localStorage.setItem(key, JSON.stringify(value));
-    } catch (_) {}
+    writeLocal(key, value);
   }
 
   const surfaceSettings = {
@@ -122,10 +125,20 @@ Object.assign(Sinsta, (() => {
     async loadPrefs() {
       const views = Object.keys(prefs.cols);
       const keys = [SURFACE, 'sinsta-reels', LAYOUT, ...views.map(columns)];
-      let got;
-      try {
-        got = ext ? await ext.get(keys) : Object.fromEntries(keys.map((k) => [k, JSON.parse(localStorage.getItem(k) || 'null')]));
-      } catch (_) { return; }
+      const got = Object.fromEntries(keys.map((k) => [k, readLocal(k)]));
+      if (ext) {
+        let old = {};
+        try { old = await ext.get(keys); } catch (_) {}
+        const moved = [];
+        for (const k of keys) {
+          if (got[k] === undefined && old[k] !== undefined) {
+            got[k] = old[k];
+            write(k, old[k]);
+            moved.push(k);
+          } else if (old[k] !== undefined) moved.push(k);
+        }
+        if (moved.length) dropExt(moved);
+      }
       const stored = got[SURFACE];
       const old = got['sinsta-reels'];
       if (stored) Object.assign(prefs, stored, { cols: { ...prefs.cols, ...stored.cols } });
