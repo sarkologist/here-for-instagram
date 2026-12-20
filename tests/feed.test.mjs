@@ -2927,14 +2927,14 @@ test('Profile and back to Home, within the page: the grid moves between the page
   }, [path, html]);
   const profileMain = await page.evaluate(async () => (await (await fetch('/alice/')).text()).match(/<main>[\s\S]*<\/main>/)[0]);
   await nav('/alice/', profileMain);
-  await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-post'));
-  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), false);
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'visible');
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post'));
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-sinsta-surface')), true);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('main')).visibility), 'hidden');
   // Instagram's next page takes the grid away with the profile's.
   await nav('/direct/inbox/', '<main><div>messages</div></main>');
   await page.waitForFunction(() => !Sinsta.surface.active());
   await nav('/alice/', profileMain);
-  await page.waitForFunction(() => document.querySelector('main #sinsta-surface.sf-inline .sf-post'));
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post'));
   await nav('/?variant=following', homeMain);
   assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
   const back = await page.evaluate(() => ({

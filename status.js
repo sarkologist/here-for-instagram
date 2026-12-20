@@ -5,7 +5,7 @@
 Sinsta.feedStatus = (surface) => {
   'use strict';
 
-  const { el, go, views: { isSaved } } = Sinsta;
+  const { el, go, views: { isSaved, isProfile } } = Sinsta;
   const { status, home } = surface;
 
   // At the end of the feed (which the query reports for sure) there is no
@@ -77,7 +77,7 @@ Sinsta.feedStatus = (surface) => {
     } else if (f.ended) {
       if (hidden) {
         status.append(el('p', { className: 'sf-strong' }, surface.isSearch(cur) ? "You're caught up: you've seen the rest of the results."
-          : surface.inline() ? "You're caught up: you've seen the rest of their posts."
+          : isProfile(cur) ? "You're caught up: you've seen the rest of their posts."
             // Algo isn't in time order, and asking again from the top brings
             // the same suggestions: there's no further back, just no more.
             : cur === 'algo' ? "You're caught up: you've seen the rest of Instagram's suggestions for now."
@@ -89,7 +89,7 @@ Sinsta.feedStatus = (surface) => {
       }
       else if (!surface.isPost(cur)) status.append(el('p', {}, cur === 'reels' || cur === 'explore' || surface.isSearch(cur) ? "That's all Instagram has for now."
         : isSaved(cur) ? "That's everything saved here."
-        : surface.inline() ? "That's all of their posts." : "That's as far back as this feed goes."));
+        : isProfile(cur) ? "That's all of their posts." : "That's as far back as this feed goes."));
     }
     // While Algo skips posts to find a suggestion (loading, between pages,
     // or waiting for a scroll), Explore has more at once.

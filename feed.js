@@ -57,7 +57,7 @@
   const { prefs, save, saveLayout, saveColumns, loadPrefs } = Sinsta.surfaceSettings;
 
   // Which view is on, and what each is of (views.js).
-  const { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
+  const { isProfile, profileOf, isSearch, isSaved, collectionOf, savedIn, savedAgain, applyTo, concerns, isInlineKind, isInline, isPost, tracksSeen, colsKey, postCode, comingProfile } = Sinsta.views;
   const viewOf = () => Sinsta.views.at(exploreMode === 'search');
 
   // Instagram's menu has Search lead to /explore/: its search box over its
@@ -184,7 +184,7 @@
   fewer.addEventListener('click', () => setColumns(cols() - 1));
   more.addEventListener('click', () => setColumns(cols() + 1));
 
-  const inline = () => isInline(cur);
+  const inline = (view = cur) => isInline(view, prefs.layout);
   const cols = () => prefs.cols[colsKey(cur)] || 3;
   const isGrid = () => prefs.layout === 'grid' && !isPost(cur);
 
@@ -257,7 +257,7 @@
 
   function hidingSeen(view) {
     const h = home();
-    return (SEEN_VIEWS.has(view) || isInline(view)) && tracksSeen(view) && !!h && h.hideSeen();
+    return (SEEN_VIEWS.has(view) || isInlineKind(view)) && tracksSeen(view) && !!h && h.hideSeen();
   }
 
   // A post's seen mark: on once it counts as seen, and a button to mark it
@@ -1471,7 +1471,7 @@
     get prefs() {
       return prefs;
     },
-    root, feed, isProfile, profileOf, isSearch, isSaved, isInline, comingProfile, measure, schedule, save,
+    root, feed, isProfile, profileOf, isSearch, isSaved, isInline: inline, comingProfile, measure, schedule, save,
   });
 
   // Whether the surface shows this view: home views, Explore, search results
@@ -1481,7 +1481,7 @@
   function wants(view) {
     if (!view) return false;
     if (view === 'reels') return isGrid();
-    if (isInline(view) && !spot(view)) return false;
+    if (inline(view) && !spot(view)) return false;
     return !feed(view).unavailable;
   }
 
@@ -1537,11 +1537,11 @@
       restore = true;
       newer.hide();
       people.drop();
-      setWatchRoot(inline() ? null : root);
     }
     const want = wants(view);
     syncWait(view, want);
     const inl = want && inline();
+    setWatchRoot(inline() ? null : root);
     const html = document.documentElement;
     html.toggleAttribute('data-sinsta-surface', want && !inl);
     html.toggleAttribute('data-sinsta-inline', inl);
@@ -1605,7 +1605,7 @@
       // Instagram's grid is in, to go in as soon as there's a spot (see
       // spot): a profile once its page says it's one, or at once for an
       // account whose posts show here.
-      const coming = isInline(view) ? view : !view && comingProfile();
+      const coming = inline(view) ? view : !view && comingProfile();
       const f = coming && feed(coming), bare = f && f.got && isSaved(coming) && !f.items.length && !f.ended && autoPages < AUTO_PAGES; // (none on its pages so far could be read)
       const known = () => Object.values(feeds).some((g) => g.items.some((it) => it.username === profileOf(coming).user));
       if (f && (!f.got || f.stored || bare) && !f.loading && !f.failed && !f.unavailable && (view || known())) loadMore(coming, bare);
@@ -1648,13 +1648,13 @@
     // The surface's header, or (over Instagram's Reels player) the floating
     // box; null where the bar belongs on Instagram's page.
     barHost(view) {
-      if ((view === cur || ((view === 'profile' || view === 'settings') && inline())) && active) return header;
+      if (active && (view === cur || ((view === 'profile' || view === 'settings') && (inline() || isProfile(cur))))) return header;
       if (view === 'reels') return float;
       return null;
     },
     active: () => active,
-    // The view's name for the bar if it's inline, in Instagram's page ('profile' for search results too).
-    inline: () => active && inline() && (tracksSeen(cur) ? 'profile' : 'settings'),
+    // The view whose bar goes atop the surface when it isn't one of the bar's tabs ('profile' for search results too).
+    barView: () => active && (inline() || isProfile(cur)) && (tracksSeen(cur) ? 'profile' : 'settings'),
     // Whether /explore/ is Search, Instagram's box alone (see exploreMode).
     searchOnly: () => searchOnly(),
     toTop: () => (active && !inline() ? root.scrollTo({ top: 0 }) : window.scrollTo(0, 0)),

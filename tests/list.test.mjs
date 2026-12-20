@@ -247,21 +247,66 @@ test('List: closing the player leaves the post it was on showing', async () => {
   assert.deepEqual(await showing(), [3]);
 });
 
-test('List: on a profile, in Instagram\'s page, it scrolls freely', async () => {
+test('List: on a profile, the same one-post list as the timeline, over Instagram\'s page', async () => {
   await freshContext({ 'sinsta-surface': { layout: 'list' } });
   await logIn('111');
   accounts['111'].posts = { alice: Array.from({ length: 6 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i })) };
   await page.goto(`${ORIGIN}/alice/`);
-  await page.waitForSelector('#sinsta-surface.sf-inline .sf-post');
-  const snaps = await page.evaluate(() => [document.documentElement, document.getElementById('sinsta-surface')].map((n) => getComputedStyle(n).scrollSnapType));
-  assert.deepEqual(snaps, ['none', 'none']);
-  assert.ok((await page.locator('#sinsta-surface .sf-post').first().boundingBox()).width <= 470);
-  // The buttons and likes are over the photo, with the name and caption.
-  assert.equal(await page.$('.sf-side'), null);
-  assert.equal(await page.textContent('.sf-post .sf-foot .sf-acts + .sf-likes'), '12 likes');
-  // Photos far down wait until they're scrolled to.
-  await page.waitForTimeout(300);
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-post')].at(-1).querySelector('.sf-cell img').loading), 'lazy');
+  await page.waitForSelector('#sinsta-surface:not(.sf-inline) .sf-post');
+  await page.waitForSelector('#sinsta-surface #sinsta-bar');
+  const layout = await page.evaluate(() => {
+    const s = document.getElementById('sinsta-surface');
+    return {
+      position: getComputedStyle(s).position,
+      snap: getComputedStyle(s).scrollSnapType,
+      inMain: !!document.querySelector('main #sinsta-surface'),
+      main: getComputedStyle(document.querySelector('main')).visibility,
+      bar: s.querySelector('#sinsta-bar').dataset.view,
+    };
+  });
+  assert.deepEqual(layout, { position: 'fixed', snap: 'y mandatory', inMain: false, main: 'hidden', bar: 'profile' });
+  assert.deepEqual(await showing(), [0]);
+  await press('ArrowDown');
+  assert.deepEqual(await showing(), [1]);
+  await wheel(40);
+  assert.deepEqual(await showing(), [2]);
+  // Beside each post are its author and buttons, as on the timeline.
+  const side = await page.evaluate(() => {
+    const art = document.querySelectorAll('#sinsta-surface .sf-post')[2];
+    const acts = art.querySelector('.sf-side');
+    const photo = art.querySelector('.sf-media').getBoundingClientRect();
+    return {
+      author: acts.querySelector('.sf-who').getAttribute('href'),
+      likes: !!art.querySelector('.sf-likes'),
+      beside: [...acts.querySelectorAll(':scope > :not([hidden])')].map((n) => n.getBoundingClientRect()).every((r) => r.left >= photo.right),
+    };
+  });
+  assert.deepEqual(side, { author: '/alice/', likes: false, beside: true });
+});
+
+test('List: a profile switches between its grid in the page and the full surface list', async () => {
+  await freshContext({ 'sinsta-surface': { layout: 'grid', cols: { profile: 3 } } });
+  await logIn('111');
+  accounts['111'].posts = { alice: Array.from({ length: 6 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i })) };
+  await page.goto(`${ORIGIN}/alice/`);
+  await page.waitForSelector('main #sinsta-surface.sf-inline .sf-tile');
+  const layout = () => page.evaluate(() => {
+    const s = document.getElementById('sinsta-surface');
+    return { inline: s.classList.contains('sf-inline'), inMain: !!document.querySelector('main #sinsta-surface'), posts: !!s.querySelector('.sf-post'), tiles: !!s.querySelector('.sf-tile') };
+  });
+  await page.click('#sinsta-surface .sinsta-gear');
+  await page.click('#sinsta-settings .sf-lay[title^="List"]');
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post'));
+  assert.deepEqual(await layout(), { inline: false, inMain: false, posts: true, tiles: false });
+  // The list works at once, as the timeline's does.
+  await press('Home');
+  assert.deepEqual(await showing(), [0]);
+  await press('ArrowDown');
+  assert.deepEqual(await showing(), [1]);
+  await press('Home');
+  await page.click('#sinsta-settings .sf-lay[title^="Grid"]');
+  await page.waitForSelector('main #sinsta-surface.sf-inline .sf-tile');
+  assert.deepEqual(await layout(), { inline: true, inMain: true, posts: false, tiles: true });
 });
 
 test('List: without posts to show, what the feed says is on screen: loading, then caught up with its button', async () => {
@@ -377,7 +422,7 @@ test('List: leaving while a key scrolls doesn\'t move the view opened next from 
   await page.keyboard.press('ArrowUp');
   await page.waitForTimeout(60);
   await nav('/alice/', pages.alice);
-  await page.waitForSelector('#sinsta-surface.sf-inline .sf-post');
+  await page.waitForFunction(() => document.querySelector('#sinsta-surface:not(.sf-inline) .sf-post .sf-user')?.textContent === 'alice');
   await nav('/?variant=favorites', pages.home);
   await view('fav_of_a');
   assert.deepEqual(await showing(), [3]);

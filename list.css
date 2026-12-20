@@ -1,7 +1,7 @@
 /* The list, one post at a time (see list.js): a screen for each post, which
    scrolling comes to rest on. Without posts, what the feed has to say is right
-   under the tab bar, as in the grid. Not on profiles and search results (.sf-inline),
-   where Instagram's page scrolls. */
+   under the tab bar, as in the grid. Not on search results and saved posts
+   (.sf-inline), where Instagram's page scrolls. */
 #sinsta-surface:not(.sf-inline):has(> .sf-list:not(:empty)) {
   --sf-screen: calc(100vh - var(--sr-bottom, 0px));
   scroll-snap-type: y mandatory;
