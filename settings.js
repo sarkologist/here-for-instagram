@@ -12,6 +12,8 @@
 //   account (C flips it there too).
 // - byPerson: Following and Favourites one person at a time (people.js)
 //   rather than all together, newest first.
+// - autoRemute: in the player and story viewer, unmuting lasts only for the
+//   post or story on screen; the next starts muted.
 Object.assign(Sinsta, (() => {
   'use strict';
 
@@ -43,7 +45,7 @@ Object.assign(Sinsta, (() => {
     try { await ext.remove(keys); } catch (_) {}
   };
 
-  let values = { hiddenTabs: [], cardPerStory: false, byPerson: false, gridMosaic: false };
+  let values = { hiddenTabs: [], cardPerStory: false, byPerson: false, gridMosaic: false, autoRemute: false };
   const heard = new Set();
   const tell = () => { for (const fn of heard) fn(values); };
   const take = (got) => {
@@ -206,6 +208,8 @@ Object.assign(Sinsta, (() => {
     mosaic.addEventListener('change', () => settings.set('gridMosaic', mosaic.checked));
     const perStory = el('input', { type: 'checkbox', name: 'cardPerStory' });
     perStory.addEventListener('change', () => settings.set('cardPerStory', perStory.checked));
+    const autoRemute = el('input', { type: 'checkbox', name: 'autoRemute' });
+    autoRemute.addEventListener('change', () => settings.set('autoRemute', autoRemute.checked));
     const by = ['time', 'person'].map((v) => {
       const box = el('input', { type: 'radio', name: 'sinsta-by', value: v });
       box.addEventListener('change', () => box.checked && settings.set('byPerson', v === 'person'));
@@ -221,6 +225,8 @@ Object.assign(Sinsta, (() => {
       row(by[1], 'One person at a time'),
       el('h3', {}, 'Tabs'),
       el('div', { className: 'sinsta-set-tabs' }, ...tabBoxes.map((b, i) => row(b, tabs[i].label))),
+      el('h3', {}, 'Playback'),
+      row(autoRemute, 'Mute again for each post or story'),
       el('h3', {}, 'Stories'),
       row(perStory, 'A card per story', el('span', { className: 'sinsta-set-key' }, 'C')),
       el('div', { className: 'sinsta-set-foot' }, Sinsta.feedbackLink));
@@ -233,6 +239,7 @@ Object.assign(Sinsta, (() => {
       for (const b of tabBoxes) b.disabled = on.length === 1 && b.checked;
       mosaic.checked = !!v.gridMosaic;
       perStory.checked = !!v.cardPerStory;
+      autoRemute.checked = !!v.autoRemute;
       by[0].checked = !v.byPerson;
       by[1].checked = !!v.byPerson;
       for (const g of groups) {

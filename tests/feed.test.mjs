@@ -2277,6 +2277,54 @@ test('Player: a photo post\'s song plays its part on a loop, with the sound cont
   assert.deepEqual(songLookups.sort(), [tune.pk, quiet.pk].sort());
 });
 
+test('Player: with Mute again for each post on, unmuting lasts only for the post on screen', async () => {
+  await freshContext({ ...GRID, 'sinsta-settings': { autoRemute: true } });
+  await logIn('111');
+  accounts['111'].feeds.following = [
+    media('Cone', 'alice', { ago: 100, video: true }),
+    media('Ctwo', 'carol', { ago: 200, video: true }),
+  ];
+  await page.addInitScript(openShadows);
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const muted = () => page.evaluate(() => {
+    const host = document.querySelector('#sinsta-reel-player .sr-video');
+    return host ? host.shadowRoot.firstChild.muted : null;
+  });
+  const savedMuted = () => page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-surface')).muted);
+  const open = async (code) => {
+    await page.click(`.sf-tile[href*="${code}"]`);
+    await page.waitForSelector('#sinsta-reel-player .sr-video');
+  };
+  await open('Cone');
+  assert.equal(await muted(), true, 'starts muted with the setting on');
+  await page.keyboard.press('m');
+  assert.equal(await muted(), false);
+  // The next post starts muted again.
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'carol');
+  assert.equal(await muted(), true);
+  await page.keyboard.press('m');
+  assert.equal(await muted(), false);
+  // Closing the player returns to muted browsing too.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  assert.equal(await savedMuted(), true);
+  await open('Cone');
+  assert.equal(await muted(), true);
+  // With the setting off, unmuting carries on to the next post as before.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.click('#sinsta-settings input[name=autoRemute]');
+  await page.keyboard.press('Escape');
+  await open('Cone');
+  await page.keyboard.press('m');
+  assert.equal(await muted(), false);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'carol');
+  assert.equal(await muted(), false);
+});
+
 test('Carousels: the dots are on a dark pill; on the narrowest tile, twenty shrink to fit in it', async () => {
   const pill = (sel) => page.evaluate((s) => {
     const d = document.querySelector(s);

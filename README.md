@@ -19,10 +19,11 @@ The gear at the end of the bar opens the settings:
 - **Layout:** List or Grid, and the number of columns, for the view you're on (see [List and grid](#list-and-grid)).
 - **Following and Favourites:** newest first, or one person at a time (see [One person at a time](#one-person-at-a-time)).
 - **Tabs:** untick the ones you don't want in the bar; at least one stays. A tab left out still works at its address, but Home's links no longer land on it: instagram.com reopens the last of the first three you were on if it's still in the bar, else Algo, or with Algo out too, the first tab left.
+- **Playback:** with **Mute again for each post or story** on, unmuting a video or a photo's song lasts only while that post or story is on screen; the next one starts muted.
 - **A card per story:** in the story viewer (below), a card per story rather than per account; `C` flips it there too.
 - **Feedback** (see [Feedback](#feedback)).
 
-Tabs, one person at a time and card per story are kept for every Instagram tab: a change shows in all of them.
+Tabs, one person at a time, card per story and mute again are kept for every Instagram tab: a change shows in all of them.
 
 The extension draws these views itself, from the feeds Instagram's own pages load, as a list or a grid (see below). Algo is Instagram's home feed keeping only posts from accounts you don't follow (about half of it); Following and Favourites are Instagram's chronological feeds, with favourites taken out of Following and a stories row added. Ads are left out everywhere.
 

@@ -133,7 +133,7 @@ test('Settings saved in the extension storage move into the page storage, and th
   await page.goto(`${ORIGIN}/?variant=following`);
   await page.waitForSelector('#sinsta-surface .sf-post');
   const expected = {
-    'sinsta-settings': { hiddenTabs: ['explore'], cardPerStory: false, byPerson: true, gridMosaic: true },
+    'sinsta-settings': { hiddenTabs: ['explore'], cardPerStory: false, byPerson: true, gridMosaic: true, autoRemute: false },
     storyCardPerStory: null,
     'sinsta-surface': { layout: 'grid', cols: { following: 3 }, speed: 1.3 },
     'sinsta-layout': 'list',
@@ -160,7 +160,23 @@ test('The old story card flag moves into the settings when there are none yet', 
   assert.deepEqual(await page.evaluate(() => ({
     settings: JSON.parse(localStorage.getItem('sinsta-settings')),
     left: ['sinsta-settings', 'storyCardPerStory'].filter((k) => k in window.__extensionStorage),
-  })), { settings: { hiddenTabs: [], cardPerStory: true, byPerson: false, gridMosaic: false }, left: [] });
+  })), { settings: { hiddenTabs: [], cardPerStory: true, byPerson: false, gridMosaic: false, autoRemute: false }, left: [] });
+});
+
+test('Playback: Mute again for each post or story is off by default, and its change is kept', async () => {
+  await freshContext({});
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice')];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  await page.click('#sinsta-bar .sinsta-gear');
+  assert.equal(await page.isChecked('#sinsta-settings input[name=autoRemute]'), false);
+  await page.click('#sinsta-settings input[name=autoRemute]');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-settings')).autoRemute), true);
+  await page.reload();
+  await page.waitForSelector('#sinsta-surface .sf-tile');
+  await page.click('#sinsta-bar .sinsta-gear');
+  assert.equal(await page.isChecked('#sinsta-settings input[name=autoRemute]'), true);
 });
 
 test('Installed, grid settings survive unloading and loading the extension again', async () => {
