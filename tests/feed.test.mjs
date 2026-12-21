@@ -2283,12 +2283,25 @@ test('Player: with Mute again for each post on, unmuting lasts only for the post
   accounts['111'].feeds.following = [
     media('Cone', 'alice', { ago: 100, video: true }),
     media('Ctwo', 'carol', { ago: 200, video: true }),
+    media('Csong', 'dave', { ago: 300, song: 'Tune' }),
   ];
   await page.addInitScript(openShadows);
+  await page.addInitScript(() => {
+    window.__media = new Set();
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      window.__media.add(this);
+      return play.call(this);
+    };
+  });
   await page.goto(`${ORIGIN}/?variant=following`);
   const muted = () => page.evaluate(() => {
     const host = document.querySelector('#sinsta-reel-player .sr-video');
     return host ? host.shadowRoot.firstChild.muted : null;
+  });
+  const songMuted = () => page.evaluate(() => {
+    const a = [...window.__media].findLast((m) => m.tagName === 'AUDIO');
+    return a ? a.muted : null;
   });
   const savedMuted = () => page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-surface')).muted);
   const open = async (code) => {
@@ -2305,6 +2318,13 @@ test('Player: with Mute again for each post on, unmuting lasts only for the post
   assert.equal(await muted(), true);
   await page.keyboard.press('m');
   assert.equal(await muted(), false);
+  // A photo post's song starts muted too.
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'dave');
+  await page.waitForFunction(() => [...window.__media].some((m) => m.tagName === 'AUDIO' && !m.paused));
+  assert.equal(await songMuted(), true);
+  await page.keyboard.press('m');
+  assert.equal(await songMuted(), false);
   // Closing the player returns to muted browsing too.
   await page.keyboard.press('Escape');
   await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });

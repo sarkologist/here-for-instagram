@@ -369,12 +369,8 @@ test('Video story: with Mute again for each post or story on, unmuting lasts onl
   assert.equal(await muted(), true);
   await page.keyboard.press('m');
   assert.equal(await muted(), false);
-  // Closing the viewer returns to muted browsing too.
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
-  await open();
-  assert.equal(await muted(), true);
-  // With the setting off, sound stays on from one story to the next.
+  // Closing the viewer while unmuted returns to muted browsing: turning the
+  // setting off after closing still opens the next story muted.
   await page.keyboard.press('Escape');
   await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
   await page.click('#sinsta-bar .sinsta-gear');
@@ -382,6 +378,8 @@ test('Video story: with Mute again for each post or story on, unmuting lasts onl
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-settings')).autoRemute), false);
   await page.keyboard.press('Escape');
   await open();
+  assert.equal(await muted(), true);
+  // With the setting off, sound stays on from one story to the next.
   await page.keyboard.press('m');
   assert.equal(await muted(), false);
   // (A click, a user gesture like a person's, lets the next video start with sound.)
