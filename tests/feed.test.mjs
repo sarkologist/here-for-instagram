@@ -1060,7 +1060,7 @@ test('Grid: a tile previews the smallest video sharp enough for it; the player p
   assert.equal(await page.evaluate((s) => !!document.querySelector(`${s} .sr-preview`), tile), false);
 });
 
-test('Grid: a visible tile counts without scrolling, a partial tile only on hover', async () => {
+test('Grid: a tile counts after scrolling past it, a partial tile counts on hover', async () => {
   await freshContext(GRID);
   await logIn('111');
   feeds111();
@@ -1071,7 +1071,7 @@ test('Grid: a visible tile counts without scrolling, a partial tile only on hove
   const on = (code) => page.evaluate((c) => document.querySelector(`.sf-tile[href="/p/${c}/"] .sf-mark`).hasAttribute('data-on'), code);
   await page.mouse.move(0, 0);
   await page.waitForTimeout(1500);
-  assert.equal(await on('Cg0'), true);
+  assert.equal(await on('Cg0'), false);
   assert.equal(await on('Cg23'), false);
   // Leave just the top half of a previously off-screen tile in view.
   const selector = '.sf-tile[href="/p/Cg12/"]';
@@ -1083,14 +1083,18 @@ test('Grid: a visible tile counts without scrolling, a partial tile only on hove
     return [r.left + r.width / 2, tile.getBoundingClientRect().top + r.height / 4];
   }, selector);
   await page.waitForTimeout(1300);
+  assert.equal(await on('Cg0'), true);
   assert.equal(await on('Cg12'), false);
   await page.mouse.move(...point);
   await page.waitForSelector(selector + ' .sf-mark[data-on]', { state: 'attached', timeout: 3000 });
 });
 
 test('Grid: time in a hidden tab does not count towards the second on screen', async () => {
-  await open('following', GRID);
-  const tile = '.sf-tile[href="/p/Calice1/"]';
+  await freshContext(GRID);
+  await logIn('111');
+  accounts['111'].feeds.following = Array.from({ length: 18 }, (_, i) => media(`Cg${i}`, 'alice', { ago: 100 + i }));
+  await page.goto(`${ORIGIN}/?variant=following`);
+  const tile = '.sf-tile[href="/p/Cg0/"]';
   await page.waitForSelector(tile);
   await page.mouse.move(0, 0);
   const hidden = (value) => page.evaluate((hidden) => {
@@ -1102,8 +1106,14 @@ test('Grid: time in a hidden tab does not count towards the second on screen', a
   const mark = page.locator(tile + ' .sf-mark');
   assert.equal(await mark.getAttribute('data-on'), null);
   await hidden(false);
-  await page.waitForTimeout(400);
+  const scroll = (y) => page.evaluate((y) => document.querySelector('#sinsta-surface').scrollTop = y, y);
+  await page.waitForTimeout(300);
+  await scroll(1200);
+  await page.waitForTimeout(300);
   assert.equal(await mark.getAttribute('data-on'), null);
+  await scroll(0);
+  await page.waitForTimeout(1300);
+  await scroll(1200);
   await page.waitForSelector(tile + ' .sf-mark[data-on]', { state: 'attached', timeout: 2500 });
 });
 

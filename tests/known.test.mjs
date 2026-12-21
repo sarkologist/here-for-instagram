@@ -168,8 +168,9 @@ const codesSoon = (want) => page.waitForFunction((w) => [...document.querySelect
 const stored = () => page.waitForTimeout(1300); // stored pages are written a moment after they come
 const newOnes = () => page.evaluate(() => [...document.querySelectorAll('#sinsta-surface .sf-tile:has(> .sf-new)')].map((t) => t.getAttribute('href').split('/')[2]));
 
-test('Reopening the tab with Hide seen skips the visible tile even before the feed answers', async () => {
+test('Reopening the tab with Hide seen skips the hovered tile even before the feed answers', async () => {
   await openFollowing(ONE);
+  await page.hover('.sf-tile[href="/p/Calice1/"]');
   await page.waitForSelector('.sf-tile[href="/p/Calice1/"] .sf-mark[data-on]', { state: 'attached', timeout: 4000 });
   await stored(); // also past the whole second of the mark
   const gate = await holdFeeds();

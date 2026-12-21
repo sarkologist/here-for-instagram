@@ -740,17 +740,24 @@
   let listWatch = new IntersectionObserver(listSeen, { root, ...LIST_AT });
 
   const gridVisible = () => !document.hidden && !covered() && !people.holding();
+  // A second in view qualifies a tile. Only scrolling it off the top
+  // counts it as seen. Hovering or opening it counts independently.
+  const readyTiles = new WeakSet();
   const gridSeen = (entries) => {
-    for (const { target: a, intersectionRatio } of entries) {
+    for (const e of entries) {
+      const a = e.target;
       clearTimeout(seenTimers.get(a));
-      if (intersectionRatio >= 0.95 && gridVisible()) {
+      if (e.intersectionRatio >= 0.95 && gridVisible()) {
         seenTimers.set(a, setTimeout(() => {
-          if (gridVisible()) markTile(a);
+          if (gridVisible()) readyTiles.add(a);
         }, SEEN_MS));
+      } else if (!e.isIntersecting && readyTiles.has(a) && e.rootBounds && e.boundingClientRect.bottom <= e.rootBounds.top + 1) {
+        readyTiles.delete(a);
+        if (gridVisible()) markTile(a);
       }
     }
   };
-  const GRID_AT = { threshold: 0.95 };
+  const GRID_AT = { threshold: [0, 0.95] };
   let gridWatch = new IntersectionObserver(gridSeen, { root, ...GRID_AT });
   document.addEventListener('visibilitychange', restartGridWatch);
   function restartGridWatch() {

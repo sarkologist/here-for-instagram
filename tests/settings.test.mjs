@@ -210,6 +210,7 @@ test('Installed, Hide seen still hides a saved post after removing and reinstall
   accounts['111'].feeds.following = [media('Cone', 'alice', { saved: true })];
   await page.goto(ORIGIN + '/?variant=following');
   const tile = '.sf-tile[href="/p/Cone/"]';
+  await page.hover(tile);
   await page.waitForSelector(tile + ' .sf-mark[data-on]', { state: 'attached' });
   const timestamp = () => page.evaluate(() => Number(localStorage.getItem('sinsta-seen:Cone')));
   const marked = await timestamp();

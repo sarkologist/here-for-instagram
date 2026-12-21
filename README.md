@@ -78,7 +78,7 @@ The player doesn't report views to Instagram, so watching here doesn't tune its 
 With **One person at a time** in the settings, Following and Favourites show one account's posts at a time instead of everyone's together. A column on the left lists the accounts with posts loaded, the one with the newest post first, each with how long ago they last posted and how many of their posts you haven't seen. Click one to see theirs (newest first, in the list or the grid); `←` and `→` go to the one before and after, and under their posts are "Next" and "All their posts" (their profile).
 
 - Stories go into the column in place of the stories row: an account with a story has the usual ring round its picture, and clicking the picture plays that account's story alone; clicking the rest of the row shows their posts. Accounts with a story and no post loaded are listed last, under "Only stories"; clicking one plays the story.
-- Moving on to another account in the grid counts its tiles wholly on screen as seen, even if you move on before the second is up. In the list, posts count as seen as usual.
+- Moving on to another account in the grid counts its tiles wholly on screen as seen, even when there are too few posts to scroll past. In the list, posts count as seen as usual.
 - The player still goes through everyone's posts, account after account; closing it shows the account of the post it was on.
 - A few pages of the feed load on their own; more as you scroll the column near its end (accounts with only a story aside), or with "More people" at its foot, so an account's older posts and further accounts come in as you go. Picking accounts or scrolling their posts loads nothing.
 
@@ -86,7 +86,7 @@ With **One person at a time** in the settings, Following and Favourites show one
 
 Your own profile shows every post without dimming or ticks, and viewing posts there doesn’t mark them as seen. Following, Favourites, Algo, Explore, search results and other people’s profiles share a "Hide seen" toggle (on by default). With it on, posts you saw before this visit are removed from the feed, so it shows only what you haven't seen. Turn it off for the strict, complete timeline, where posts seen before this visit are dimmed.
 
-- In the list, a post counts as seen once half of it (or half the screen) has shown it for a second, in any of the three views. In the grid, where a screen holds many posts, a post counts as seen once at least 95% of it has been on screen for a second in the visible tab, or once the pointer has rested on it for a second. Opening a post counts too.
+- In the list, a post counts as seen once half of it (or half the screen) has shown it for a second, in any of the three views. In the grid, where a screen holds many posts, a post counts as seen once at least 95% of it has been on screen for a second in the visible tab and you scroll it off the top, or once the pointer has rested on it for a second. Opening a post counts too.
 - A post that counts as seen gets a tick in its corner, so you can see the rule at work; hovering the tick says when. Clicking it marks the post as not seen (it isn't counted again this visit), and clicking a post's empty tick, shown while the pointer is on it, marks it as seen.
 - A visit starts when the page loads, when you switch view, and when you flip the toggle. Posts you see during a visit stay put until the next one.
 - The toggle shows how many seen posts it has left out of what's loaded.

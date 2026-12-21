@@ -170,6 +170,7 @@ for (const layout of ['grid', 'list']) test(`${layout}: picking someone, the pos
   await page.waitForFunction(() => !document.querySelector('.sf-hold'));
   if (layout === 'grid') {
     assert.equal(await page.locator(marked).count(), 0);
+    await page.hover('.sf-content:not(.sf-hold) .sf-tile');
     await page.waitForSelector(marked, { state: 'attached', timeout: 3000 });
   }
   const carol = await showing();
