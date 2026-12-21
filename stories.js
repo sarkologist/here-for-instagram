@@ -1356,7 +1356,7 @@ Object.assign(Sinsta, (() => {
 
   async function show() {
     const my = ++token;
-    storyIn = false;
+    storyIn = false; if (settings.get('autoRemute')) setMuted(true);
     // Ask for the account's stories before anything else, so the request
     // isn't held up by laying out the deck.
     loadAhead();
@@ -1637,7 +1637,7 @@ Object.assign(Sinsta, (() => {
   // `step`: closed by the person (see nav.done).
   function close(step = true) {
     if (!open) return;
-    open = false;
+    open = false; if (settings.get('autoRemute')) setMuted(true);
     nav.done('story', step);
     title('story', null);
     token++;

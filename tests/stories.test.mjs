@@ -339,6 +339,56 @@ test('Video story: seekbar and playback speed', async () => {
   await clock.filter({ hasText: /^0:0[23] \/ 0:04$/ }).waitFor({ timeout: 1000 });
 });
 
+test('Video story: with Mute again for each post or story on, unmuting lasts only for that story', async () => {
+  await freshContext({ 'sinsta-settings': { autoRemute: true } });
+  await logIn('111');
+  const r = videoReel('6', 'vid');
+  r.items.push({
+    ...r.items[0], pk: '6002', id: '6002',
+    video_versions: [{ width: 90, height: 160, url: `${ORIGIN}/test/vid/story-7.mp4` }],
+  });
+  accounts['111'].tray = [r];
+  accounts['111'].favourites = [];
+  assert.deepEqual(await row('following'), ['vid']);
+  const muted = () => page.evaluate(() => document.querySelector('#sinsta-viewer video')?.muted);
+  const shown = (id) => page.waitForFunction((pk) => {
+    const v = document.querySelector('#sinsta-viewer video');
+    return location.pathname === `/stories/vid/${pk}/` && v && v.readyState >= 2 && !v.paused;
+  }, id);
+  const open = async () => {
+    await page.click('.sinsta-story');
+    await shown('6001');
+  };
+  await open();
+  assert.equal(await muted(), true);
+  await page.keyboard.press('m');
+  assert.equal(await muted(), false);
+  // The next story starts muted again.
+  await page.keyboard.press('ArrowRight');
+  await shown('6002');
+  assert.equal(await muted(), true);
+  await page.keyboard.press('m');
+  assert.equal(await muted(), false);
+  // Closing the viewer while unmuted returns to muted browsing: turning the
+  // setting off after closing still opens the next story muted.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.click('#sinsta-settings input[name=autoRemute]');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-settings')).autoRemute), false);
+  await page.keyboard.press('Escape');
+  await open();
+  assert.equal(await muted(), true);
+  // With the setting off, sound stays on from one story to the next.
+  await page.keyboard.press('m');
+  assert.equal(await muted(), false);
+  // (A click, a user gesture like a person's, lets the next video start with sound.)
+  const box = await page.locator('#sinsta-viewer .sv-stage').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+  await shown('6002');
+  assert.equal(await muted(), false);
+});
+
 test('Your own story: how many saw, liked and replied, and who', async () => {
   await freshContext();
   await logIn('111');
