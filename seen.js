@@ -186,3 +186,29 @@ Sinsta.seenStore = (() => {
 
   return { load, add, remove, watch };
 })();
+
+// A second in view qualifies a tile. Scrolling it off the top then counts
+// it as seen. Hovering or opening it counts independently in feed.js.
+Sinsta.gridSeen = (visible, mark, delay) => {
+  'use strict';
+  const ready = new WeakSet();
+  const timers = new WeakMap();
+  const cancel = (tile) => clearTimeout(timers.get(tile));
+  const threshold = 0.95;
+  function changed(entries) {
+    for (const e of entries) {
+      const tile = e.target;
+      cancel(tile);
+      if (e.intersectionRatio >= threshold && visible()) {
+        timers.set(tile, setTimeout(() => {
+          if (visible()) ready.add(tile);
+        }, delay));
+      } else if (!e.isIntersecting && ready.has(tile) && e.rootBounds && e.boundingClientRect.bottom <= e.rootBounds.top + 1) {
+        ready.delete(tile);
+        if (visible()) mark(tile);
+      }
+    }
+  }
+  const observe = (root) => new IntersectionObserver(changed, { root, threshold: [0, threshold] });
+  return { observe, cancel };
+};
