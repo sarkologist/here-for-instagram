@@ -12,8 +12,7 @@ Object.assign(Sinsta, (() => {
     deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, deckSpare, storyRail, settings, stickersOf, stickerPlaceholder: placeholder,
   } = Sinsta;
 
-  // The persisted GraphQL queries Instagram's own story viewer uses. If
-  // Instagram retires them, opening a story falls back to its viewer.
+  // The persisted story viewer query; if retired, opening falls back to Instagram's viewer.
   const DOC_REELS = '28739385832429456'; // PolarisStoriesV3ReelPageStandaloneQuery
   const DOC_SEEN = '26234228992942885'; // PolarisStoriesV3SeenMutation
   const DOC_FAV = '27833939016209017'; // usePolarisUpdateFeedFavoritesMutation
@@ -26,6 +25,7 @@ Object.assign(Sinsta, (() => {
   // ---- Viewer state -------------------------------------------------------
 
   let list = []; // reels in play order: { id, username, pic, unseen, seenAt }
+  let viewerAccount = ''; // account whose stories the viewer shows
   let ri = 0; // reel index
   let ii = START; // item index within the reel
   let dir = 1; // last direction of travel between accounts
@@ -614,14 +614,14 @@ Object.assign(Sinsta, (() => {
     return i < 0 ? 0 : i;
   }
 
-  // How far the viewer has watched each account: reel id -> when the last
-  // story marked seen was posted. Lists of stories fetched before the marks
-  // (or before Instagram has taken them in) are brought up to date with it.
-  const watchedTo = new Map();
-  const seenUpTo = (id) => watchedTo.get(id) || 0;
+  // Watched stories by reel id, cleared when the logged-in account changes.
+  const watchedTo = new Map(); let watchedFor = me();
+  const seenUpTo = (id) => {
+    if (watchedFor !== me()) { watchedTo.clear(); watchedFor = me(); } return watchedTo.get(id) || 0;
+  };
 
   function markSeen(reel, item) {
-    if (item.takenAt <= reel.seenAt) return;
+    if (viewerAccount !== me() || item.takenAt <= reel.seenAt) return;
     reel.seenAt = item.takenAt;
     if (!reel.highlight) watchedTo.set(reel.id, Math.max(seenUpTo(reel.id), item.takenAt));
     if (media.get(reel.id).every((it) => it.takenAt <= reel.seenAt)) reel.unseen = false;
@@ -1615,7 +1615,7 @@ Object.assign(Sinsta, (() => {
     ri = index;
     ii = item;
     dir = 1;
-    open = true;
+    open = true; viewerAccount = me();
     spacePaused = false;
     holding = false;
     typing = false;

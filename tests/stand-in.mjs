@@ -505,7 +505,11 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
     }
     const thread = path.match(/^\/api\/v1\/media\/(\d+)\/comments\/$/);
     if (thread) return json({ comments: commentsOf[thread[1]] || [], has_more_comments: false, status: 'ok' });
-    if (path === '/api/v1/feed/reels_tray/') return json({ tray: acc.tray.filter((r) => !(acc.cut || []).includes(r.id)) });
+    if (path === '/api/v1/feed/reels_tray/') {
+      // `trayGate` (a promise, when set) lets its answer through.
+      if (acc.trayGate) await acc.trayGate;
+      return json({ tray: acc.tray.filter((r) => !(acc.cut || []).includes(r.id)) });
+    }
     const seenBy = path.match(/^\/api\/v1\/media\/(\d+)\/list_reel_media_viewer\/$/);
     if (seenBy) {
       // Pages of 20, max_id being the index to start at.
@@ -635,6 +639,8 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
         return json({ data: { xdt_api__v1__clips__home__connection_v2: { edges, page_info: {} } } });
       }
       if (vars.reel_ids_arr) {
+        // `reelsGate` (a promise, when set) lets its answer through.
+        if (acc.reelsGate) await acc.reelsGate;
         const all = [...acc.tray, ...Object.values(acc.highlights || {}).flat()];
         const reels = vars.reel_ids_arr.map((id) => all.find((r) => r.id === id)).filter(Boolean);
         return json({ data: { xdt_api__v1__feed__reels_media: { reels_media: reels } } });
