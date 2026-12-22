@@ -22,6 +22,8 @@
         "page.js",
         "settings.js",
         "favourites.js",
+        "discovery.js",
+        "manage.js",
         "sending.js",
         "deck.js",
         "rail.js",
@@ -59,6 +61,7 @@
         "list.css",
         "feedback.css",
         "settings.css",
+        "manage.css",
         "people.css",
         "deck.css"
       ],

@@ -130,7 +130,7 @@ const Sinsta = (() => {
     if (typeof content === 'object' && content && content.fetch) fetchers.push(content.fetch.bind(content));
     fetchers.push(window.fetch.bind(window));
     for (const f of fetchers) {
-      if (!await pace(account, kind)) return null;
+      if (!await pace(account, kind) || (opts.current && (document.hidden || !opts.current()))) return null;
       if (opts.onSend) opts.onSend();
       let res;
       let text;
@@ -174,6 +174,27 @@ const Sinsta = (() => {
 
   function api(path, opts) {
     return request(path, { headers: { 'x-ig-app-id': APP_ID }, credentials: 'include' }, opts);
+  }
+
+  // The two requests the web Following dialog makes. Only the second
+  // knows feed stars. The list's is_favorite can be false for every row.
+  function followingPage(cursor, opts) {
+    const query = new URLSearchParams({ count: '12' });
+    if (cursor) query.set('max_id', cursor);
+    return api(`/api/v1/friendships/${me()}/following/?${query}`, opts);
+  }
+
+  function relationships(ids, opts) {
+    const t = tokens();
+    if (!t || !ids.length || ids.length > 12) return Promise.resolve(null);
+    return request('/api/v1/friendships/show_many/', {
+      method: 'POST', credentials: 'include',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        'x-ig-app-id': APP_ID, 'x-csrftoken': csrfToken(), 'x-fb-lsd': t.lsd,
+      },
+      body: new URLSearchParams({ user_ids: ids.join(','), fb_dtsg: t.dtsg, lsd: t.lsd }).toString(),
+    }, opts);
   }
 
   // Some reads work on /graphql/query with just the CSRF cookie. Mutations
@@ -314,7 +335,7 @@ const Sinsta = (() => {
         for (const e of conn.edges || []) {
           const m = e && e.node && (e.node.media || (e.node.explore_story && e.node.explore_story.media));
           if (!m) continue;
-          for (const u of [m.user, ...(Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])]) noteFavourite(u, asker);
+          for (const u of [m.user, ...(Array.isArray(m.coauthor_producers) ? m.coauthor_producers : [])]) noteFavourite(u, asker, m.taken_at);
         }
         return conn;
       }
@@ -1118,11 +1139,11 @@ const Sinsta = (() => {
   const watchFavourites = (fn) => {
     favListeners.push(fn);
   };
-  function noteFavourite(user, asker) {
+  function noteFavourite(user, asker, takenAt) {
     const fs = user && user.friendship_status;
     if (asker !== me() || !fs || typeof fs.is_feed_favorite !== 'boolean' || !user.username || !(user.pk || user.pk_id || user.id)) return;
     const id = idOf(user);
-    for (const fn of favListeners) fn(id, user.username, fs.is_feed_favorite);
+    for (const fn of favListeners) fn(id, user.username, fs.is_feed_favorite, takenAt);
   }
 
   // What Instagram's hover card on a name shows: the account, its counts,
@@ -1178,7 +1199,7 @@ const Sinsta = (() => {
   }
 
   return {
-    api, gql, withFreshTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, gql, followingPage, relationships, withFreshTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     sendStory, sendPost, sendText, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, savedPage, collections, addToCollection, removeFromCollection, newCollection, follow,

@@ -20,7 +20,7 @@ function setup(t) {
   let receive;
   function restart() {
     const onMessage = { addListener(fn) { receive = fn; } };
-    runInNewContext(source, { Date, setTimeout, clearTimeout, browser: { runtime: { onMessage }, storage: { local } } });
+    runInNewContext(source, { Date, setTimeout, clearTimeout, browser: { runtime: { onMessage, onConnect: { addListener() {} } }, storage: { local } } });
   }
   restart();
   const send = (kind = 'foreground', account = '1', retryAt) => receive({ type: 'sinsta-pace', account, kind, retryAt });
@@ -176,4 +176,30 @@ test('an account switch while waiting cancels the request and token retry', asyn
   document.cookie = 'ds_user_id=2';
   assert.equal(await job, null);
   assert.equal(attempts, 1);
+});
+
+test('Firefox coordinates one discovery owner per account and releases locks when a tab closes', () => {
+  let connect;
+  const runtime = {
+    onMessage: { addListener() {} },
+    onConnect: { addListener(fn) { connect = fn; } },
+  };
+  runInNewContext(source, { browser: { runtime, storage: { local: {} } } });
+  const tab = name => {
+    let close;
+    const replies = [];
+    connect({ name, onDisconnect: { addListener(fn) { close = fn; } }, postMessage(answer) { replies.push(answer); } });
+    return { replies, close };
+  };
+  const first = tab('sinsta-discovery-111');
+  assert.deepEqual(first.replies, [true]);
+  assert.deepEqual(tab('sinsta-discovery-111').replies, [false]);
+  assert.deepEqual(tab('sinsta-discovery-222').replies, [true]);
+  first.close();
+  assert.deepEqual(tab('sinsta-discovery-111').replies, [true]);
+  const writer = tab('sinsta-favourites-by-account');
+  const waiting = tab('sinsta-favourites-by-account');
+  assert.deepEqual(waiting.replies, []);
+  writer.close();
+  assert.deepEqual(waiting.replies, [true]);
 });

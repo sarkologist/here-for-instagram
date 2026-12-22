@@ -637,9 +637,9 @@ Object.assign(Sinsta, (() => {
       input: { add: on ? [userId] : [], remove: on ? [] : [userId], source: 'profile' },
     }, true);
     const state = (res) => {
-      const got = res && res.data && res.data.xig_update_feed_favorites;
-      const info = got && got.user_id_and_relationship_infos && got.user_id_and_relationship_infos[0];
-      return info && info.relationship_info ? !!info.relationship_info.is_feed_favorite : null;
+      const info = res?.data?.xig_update_feed_favorites?.user_id_and_relationship_infos?.[0];
+      const flag = info?.relationship_info?.is_feed_favorite;
+      return typeof flag === 'boolean' ? flag : null;
     };
     return withFreshTokens(send, state);
   }

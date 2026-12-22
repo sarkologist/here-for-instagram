@@ -1,23 +1,23 @@
 // Your favourites, as a list kept here. Instagram's web app no longer lists
 // them (/api/v1/friendships/feed_favorites/ is gone), but every post in its
 // home feeds, and a profile card, says whether its author is one
-// (watchFavourites in api.js). So the list is kept from what those say and
-// the stars set here, per logged-in account, as account id -> { user id:
-// username }. Someone who hasn't posted lately is missing from it until a
-// post or card of theirs comes by. Each account's list is started from one
+// (watchFavourites in api.js). These, discovery.js and local stars update
+// the same list, kept as account id -> { user id: username }.
+// Each account's list is started from one
 // long page of Favourites (STARTED_KEY: account id -> { posts } asked for,
 // once it came, or { triedAt } until then; `true` in 2.2.0, whose page was
 // too short to find most favourites: started again).
 //
 // Their stories, for the stories row on Favourites, are kept here too.
 //
-// Each tab keeps its own copy, as of when it loaded, and saves only what it
-// heard or set itself, into what is stored by then.
+// Tabs share updates and serialize their writes, saving only local changes.
 Object.assign(Sinsta, (() => {
   'use strict';
 
   const KEY = 'sinsta-favourites-by-account';
   const STARTED_KEY = 'sinsta-favourites-started';
+  const POSTS = 'sinsta-favourite-posts';
+  const limit = 50;
   const PIN_MS = 2 * 60000;
   const START_DELAY = 3000;
   const START_POSTS = 150; // Instagram gives a first page this long in one request, in about 10 s
@@ -29,6 +29,8 @@ Object.assign(Sinsta, (() => {
   const ids = new Set(); // the logged-in account's favourites, by user id
   const names = new Set(); // and by username
   const removed = new Set(); // usernames taken out since the page loaded
+  let posts = {}; // account -> favourite id -> latest home feed post time (seconds)
+  const pendingPosts = [];
   let byAccount = null; // null until loaded
   let current = null; // the account ids, names, removed and reels belong to
   const unsaved = []; // [account id, user id, username or null] set since the last save
@@ -70,60 +72,126 @@ Object.assign(Sinsta, (() => {
   async function load() {
     let stored = {};
     try {
+      posts = await read(POSTS);
       stored = await read(KEY);
     } catch (_) {
       unreadable = true;
     }
     byAccount = stored;
     useAccount();
-    for (const [me, id, username, on] of heard.splice(0)) if (me === account()) set(id, username, on);
+    for (const [me, ...args] of heard.splice(0)) if (me === account()) hear(...args);
     changed();
   }
+
+  // Keep the lock in the extension, independent of the page and its origin.
+  // The ordinary-page test harness uses Web Locks instead of Firefox ports.
+  async function exclusive(name, work) {
+    if (!storage || !browser.runtime) {
+      return navigator.locks.request(name, { ifAvailable: name !== KEY }, lock => lock && work());
+    }
+    const port = browser.runtime.connect({ name });
+    try {
+      const granted = await new Promise((resolve, reject) => {
+        port.onMessage.addListener(resolve);
+        port.onDisconnect.addListener(() => reject(new Error('Lost background connection')));
+      });
+      if (granted) return await work();
+    } finally { port.disconnect(); }
+  }
+
+  const withStorage = work => exclusive(KEY, work);
 
   // Resolves to whether everything set so far is stored. What isn't is tried
   // again with the next save.
   function save() {
     saving = saving.then(async () => {
       if (unreadable) return false;
-      if (!unsaved.length) return true;
+      if (!unsaved.length && !pendingPosts.length) return true;
       try {
-        const stored = await read(KEY);
-        const n = unsaved.length;
-        for (const [me, id, username] of unsaved.slice(0, n)) {
-          const list = stored[me] || (stored[me] = {});
-          if (username === null) delete list[id];
-          else list[id] = username;
-        }
-        await write(KEY, stored);
-        unsaved.splice(0, n);
-        return true;
-      } catch (_) {
-        return false;
-      }
+        return await withStorage(persist);
+      } catch (_) { return false; }
     });
     return saving;
   }
 
+  // A single writer across tabs. Merge only changes from this tab and
+  // retain the newest observed post, even if an older page arrived later.
+  async function persist() {
+    if (unsaved.length) {
+      const stored = await read(KEY);
+      const n = unsaved.length;
+      for (const [me, id, username] of unsaved.slice(0, n)) {
+        const list = stored[me] || (stored[me] = {});
+        if (username === null) delete list[id];
+        else list[id] = username;
+      }
+      await write(KEY, stored);
+      unsaved.splice(0, n);
+    }
+    if (pendingPosts.length) {
+      const latest = await read(POSTS);
+      const n = pendingPosts.length;
+      for (const [me, id, time] of pendingPosts) {
+        const mine = latest[me] ||= {};
+        mine[id] = Math.max(mine[id] || 0, time);
+      }
+      await write(POSTS, latest);
+      pendingPosts.splice(0, n);
+    }
+    return true;
+  }
+
+  function receive(key, data) {
+    if (!byAccount || !data) return;
+    const me = account();
+    if (key === POSTS) {
+      const mine = posts[me] ||= {};
+      for (const [id, time] of Object.entries(data[me] || {})) mine[id] = Math.max(mine[id] || 0, time);
+      changed();
+    } else if (key === KEY) {
+      if (useAccount()) changed();
+      const incoming = data[me] || {};
+      const pending = new Set(unsaved.filter(([a]) => a === me).map(([, id]) => id));
+      for (const id of new Set([...ids, ...Object.keys(incoming)])) {
+        if (pending.has(id) || incoming[id] === byAccount[me]?.[id]) continue;
+        set(id, incoming[id], !!incoming[id], true, true);
+      }
+      for (const a of Object.keys(data)) if (a !== me) byAccount[a] = data[a];
+    }
+  }
+  if (storage) browser.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    for (const key of [KEY, POSTS]) if (changes[key]) receive(key, changes[key].newValue);
+  });
+  else window.addEventListener('storage', e => {
+    if (e.key === KEY || e.key === POSTS) receive(e.key, JSON.parse(e.newValue));
+  });
+
   // What a home feed's post or a profile card said about an account.
-  function hear(id, username, on) {
+  function hear(id, username, on, time) {
     if (!byAccount) {
-      heard.push([account(), id, username, on]);
+      heard.push([account(), id, username, on, time]);
       return;
     }
     if (useAccount()) changed();
+    if (on && current && Number.isFinite(time) && time > (posts[current]?.[id] || 0)) {
+      (posts[current] ||= {})[id] = time;
+      pendingPosts.push([current, id, time]);
+      changed();
+    }
     if ((pinnedUntil.get(id) || 0) > Date.now()) return;
     set(id, username, on);
   }
   Sinsta.watchFavourites(hear);
 
   // `pin`: set here, by a star or an unfollow.
-  function set(id, username, on, pin = false) {
+  function set(id, username, on, pin = false, remote = false) {
     const me = account();
     if (!me || !byAccount) return;
     const switched = useAccount();
     const mine = byAccount[me] || {};
     // An unfollow takes them out by name, under whatever id the list has.
-    if (!on && pin && !(id in mine)) id = Object.keys(mine).find((k) => mine[k] === username) || id;
+    if (!on && pin && !remote && !(id in mine)) id = Object.keys(mine).find((k) => mine[k] === username) || id;
     if (pin) pinnedUntil.set(id, Date.now() + PIN_MS);
     const was = mine[id];
     if (on ? was === username : was === undefined) {
@@ -131,7 +199,7 @@ Object.assign(Sinsta, (() => {
       return;
     }
     byAccount[me] = mine;
-    unsaved.push([me, id, on ? username : null]);
+    if (!remote) unsaved.push([me, id, on ? username : null]);
     if (on) {
       if (was !== undefined) names.delete(was); // renamed
       mine[id] = username;
@@ -215,6 +283,9 @@ Object.assign(Sinsta, (() => {
 
   return {
     favourites: {
+      limit, hear, save, exclusive, withStorage,
+      entries: () => Object.entries(byAccount?.[account()] || {}),
+      lastPost: id => posts[account()]?.[id] || 0,
       ids: () => (byAccount ? ids : null),
       names,
       removed,

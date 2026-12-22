@@ -216,13 +216,15 @@ Object.assign(Sinsta, (() => {
       return box;
     });
     const row = (box, ...text) => el('label', { className: 'sinsta-set-row' }, box, ...text);
+    const manage = el('button', { type: 'button', className: 'sinsta-set-manage' }, 'Manage Favourites');
+    manage.addEventListener('click', () => { show(false); gear.focus(); Sinsta.manageFavourites(); });
     const panel = el('div', { id: 'sinsta-settings', hidden: true, role: 'dialog' },
       el('section', { className: 'sinsta-set-layout' }, el('h3', {}, 'Layout'), slot,
         el('p', { className: 'sinsta-set-note' }, 'Each tab keeps its own number of columns.'),
         row(mosaic, 'Uncropped mosaic in all grids')),
       el('h3', {}, 'Following and Favourites'),
       row(by[0], 'Newest first'),
-      row(by[1], 'One person at a time'),
+      row(by[1], 'One person at a time'), manage,
       el('h3', {}, 'Tabs'),
       el('div', { className: 'sinsta-set-tabs' }, ...tabBoxes.map((b, i) => row(b, tabs[i].label))),
       el('h3', {}, 'Playback'),
