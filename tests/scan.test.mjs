@@ -36,7 +36,7 @@ function fixture() {
     await Sinsta.discovery.start();
   };
   return {
-    stars, calls, responses, document, load,
+    stars, calls, responses, document, load, start: () => Sinsta.discovery.start(),
     switchAccount: id => { account = id; }, block: b => { blocked = b; },
     tick: async (ms = 15000) => { now += ms; await wake(); },
     status: () => Sinsta.discovery.status(), toggle: () => Sinsta.discovery.toggle(),
@@ -127,4 +127,56 @@ test('50 distinct confirmed stars stop pagination, even when all were already ca
   assert.equal(f.calls.length, 6);
   assert.ok(f.status().done);
   assert.equal(f.status().checked, 50);
+});
+
+test('a permanently missing relationship does not strand later favourites or erase known stars', async () => {
+  const f = fixture();
+  f.stars.set('2', 'user2');
+  f.responses.push(page(['1','2'], 'second'), flags(['1']), flags(['1']), page(['3']), flags(['3']), flags([]), flags([]));
+  await f.load();
+  for (let i = 0; i < 7; i++) await f.tick(6 * hour);
+  assert.deepEqual([...f.stars.keys()], ['2', '1', '3']);
+  assert.equal(f.status().checked, 2);
+  assert.ok(f.status().done && f.status().incomplete);
+});
+
+test('error envelopes, invalid usernames and malformed cursors do not complete discovery', async () => {
+  for (const response of [
+    { status: 'fail', ...page([]) }, { ...page([]), errors: [{ message: 'failed' }] },
+    { users: [{ id: 3, username: ['quiet'] }], has_more: false }, page(['3'], ['A']),
+  ]) {
+    const f = fixture();
+    await f.load();
+    f.responses.push(response);
+    await f.tick();
+    assert.ok(f.status().failed && !f.status().done);
+  }
+  const f = fixture();
+  await f.load();
+  f.stars.set('1', 'keep');
+  f.responses.push(page(['1']), { status: 'fail', ...flags([], ['1']) });
+  await f.tick();
+  await f.tick();
+  assert.ok(f.status().failed);
+  assert.equal(f.stars.get('1'), 'keep');
+});
+
+test('a cycle in Following pagination stops further requests', async () => {
+  const f = fixture();
+  await f.load();
+  f.responses.push(page(['1'], 'A'), flags(['1']), page(['2'], 'B'), flags(['2']), page(['1'], 'A'));
+  for (let i = 0; i < 8; i++) await f.tick();
+  assert.ok(f.status().failed);
+  assert.equal(f.calls.length, 5);
+});
+
+test('logout during a timer does not strand a returning account', async () => {
+  const f = fixture();
+  await f.load();
+  f.switchAccount('');
+  await f.tick();
+  f.switchAccount('1');
+  await f.start();
+  await f.tick();
+  assert.deepEqual(f.calls, ['first']);
 });

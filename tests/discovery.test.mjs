@@ -13,7 +13,10 @@ test('Installed: Following then show_many find a silent favourite, with no profi
   await freshContext({}, { asInstalled: true });
   await logIn('111');
   accounts['111'].feeds.favorites = [media('Cstar', 'fav_of_a')];
-  const calls = [];
+  const calls = [], profiles = [];
+  page.on('request', req => {
+    if (/^\/(quiet|other|fav_of_a)\//.test(new URL(req.url()).pathname)) profiles.push(req.url());
+  });
   await page.route('**/api/v1/friendships/**', async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -37,6 +40,7 @@ test('Installed: Following then show_many find a silent favourite, with no profi
   assert.notEqual(await page.locator(panel + ' small').last().textContent(), 'No posts seen');
   assert.equal(await page.textContent(panel + ' .fm-count'), '2 / 50');
   assert.deepEqual(calls.map(c => c.path), ['/api/v1/friendships/111/following/', '/api/v1/friendships/show_many/']);
+  assert.deepEqual(profiles, []);
   assert.equal(calls[0].count, '12');
   assert.equal(calls[1].method, 'POST');
   assert.equal(calls[1].ids, '3,75,76');
@@ -89,4 +93,28 @@ test('Manage Favourites: search, sort, remove, undo, refuse a failed removal and
   assert.deepEqual(await handles(), ['@fern']);
   await logIn('222');
   await page.waitForSelector(panel, { state: 'detached', timeout: 3000 });
+});
+
+test('Manage Favourites: 50 stars fit a narrow screen and pause survives reload', async () => {
+  const stars = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [100 + i, 'long_instagram_username_' + i]));
+  await freshContext({ ...FAVS, 'sinsta-favourites-by-account': { 111: stars } });
+  await logIn('111');
+  accounts['111'].feeds.favorites = [];
+  await page.setViewportSize({ width: 760, height: 640 });
+  await page.route('**/api/v1/friendships/**', route => route.fulfill({ json: { users: [], has_more: false } }));
+  await page.goto(ORIGIN + '/?variant=favorites');
+  await manage();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click({ timeout: 4000 });
+  await page.getByText('Resume', { exact: true }).waitFor({ timeout: 3000 });
+  assert.equal((await handles()).length, 50);
+  assert.equal(await page.textContent(panel + ' .fm-count'), '50 / 50');
+  await page.setViewportSize({ width: 350, height: 560 });
+  assert.ok(await page.locator(panel).evaluate(d => {
+    const list = d.querySelector('ul');
+    return d.scrollWidth <= d.clientWidth && d.offsetHeight <= innerHeight && list.scrollHeight > list.clientHeight;
+  }));
+  await page.setViewportSize({ width: 760, height: 640 });
+  await page.reload();
+  await manage();
+  await page.getByText('Resume', { exact: true }).waitFor({ timeout: 3000 });
 });

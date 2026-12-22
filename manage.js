@@ -71,6 +71,7 @@ Object.assign(Sinsta, (() => {
       const checked = (state.checked || 0).toLocaleString();
       status.textContent = state.unavailable ? 'Can’t save progress in this browser.'
         : state.paused ? `Paused · ${checked} checked`
+        : state.done && state.incomplete ? 'Some accounts couldn’t be checked.'
         : state.done ? `Checked ${date.format(state.done)}`
         : Sinsta.heldBack() || state.failed ? `Waiting to retry · ${checked} checked`
         : `Checking Following · ${checked} checked`;

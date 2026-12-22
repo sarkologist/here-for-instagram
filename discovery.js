@@ -15,7 +15,7 @@ Sinsta.discovery = (() => {
 
   function publish(account, state) {
     if (account !== me()) return;
-    const resumed = snapshot.account === account && snapshot.paused && !state.paused;
+    const resumed = snapshot.account === account && snapshot.paused && !state?.paused;
     snapshot = { ...state, account };
     if (resumed && active === account) schedule(0);
     for (const fn of listeners) fn();
@@ -33,14 +33,22 @@ Sinsta.discovery = (() => {
     if (e.key === key(me())) publish(me(), JSON.parse(e.newValue));
   });
 
-  function pageOf(data, cursor) {
-    if (!Array.isArray(data?.users) || typeof data.has_more !== 'boolean') return null;
-    const next = data.has_more ? String(data.next_max_id ?? '') : '';
-    if (data.has_more && (!next || next === cursor || !data.users.length)) return null;
+  // HTTP 200 can still be an error. Never use an error envelope as data.
+  const success = data => data && (data.status === undefined || data.status === 'ok') &&
+    !data.error && (!data.errors || (Array.isArray(data.errors) && !data.errors.length));
+  const scalar = value => typeof value === 'string' || Number.isSafeInteger(value);
+
+  function pageOf(data, state) {
+    if (!success(data) || !Array.isArray(data.users) || typeof data.has_more !== 'boolean') return null;
+    if (data.has_more && !scalar(data.next_max_id)) return null;
+    const next = data.has_more ? String(data.next_max_id) : '';
+    // A cursor loop must never consume the entire browsing budget.
+    if (data.has_more && (!next || !data.users.length || state.cursors.includes(next) || state.cursors.length >= 1000)) return null;
+    if (next) state.cursors.push(next);
     const users = {};
     for (const user of data.users) {
       const raw = user?.id || user?.pk_id || user?.pk;
-      if (typeof raw === 'number' && !Number.isSafeInteger(raw)) return null;
+      if (!scalar(raw) || typeof user.username !== 'string') return null;
       const id = String(raw);
       if (!/^\d+$/.test(id) || !user.username || !/^[\w.]+$/.test(user.username)) return null;
       users[id] = user.username;
@@ -53,7 +61,7 @@ Sinsta.discovery = (() => {
   async function step(state, opts) {
     if (!state.users) {
       const data = await Sinsta.followingPage(state.cursor, opts);
-      const page = pageOf(data, state.cursor);
+      const page = pageOf(data, state);
       if (!page || !opts.current()) return false;
       Object.assign(state, page);
       if (Object.keys(page.users).length) return true;
@@ -62,15 +70,26 @@ Sinsta.discovery = (() => {
     if (ids.length) {
       const data = await Sinsta.relationships(ids, opts);
       const rows = data?.friendship_statuses;
-      if (!opts.current() || !rows || ids.some(id => typeof rows[id]?.is_feed_favorite !== 'boolean')) return false;
-      for (const id of ids) {
+      if (!opts.current() || !success(data) || !rows || typeof rows !== 'object' || Array.isArray(rows)) return false;
+      // A missing account (e.g. deactivated) must not strand the rest of
+      // Following. Retry once, then skip only unknown flags. Stop if whole
+      // batches keep coming back without the field.
+      const known = ids.filter(id => typeof rows[id]?.is_feed_favorite === 'boolean');
+      if (known.length < ids.length && !state.failed) {
+        opts.partial = known.length > 0;
+        return false;
+      }
+      if (!known.length && state.emptyBatch) return false;
+      state.emptyBatch = !known.length;
+      if (known.length < ids.length) state.incomplete = true;
+      for (const id of known) {
         const on = rows[id].is_feed_favorite;
         favs.hear(id, state.users[id], on);
         if (on && !state.found.includes(id)) state.found.push(id);
-        delete state.users[id];
       }
+      for (const id of ids) delete state.users[id];
       if (!await favs.save()) return false;
-      if (!state.verifying) state.checked += ids.length;
+      if (!state.verifying) state.checked += known.length;
     }
     if (Object.keys(state.users).length) return true;
     delete state.users;
@@ -87,6 +106,8 @@ Sinsta.discovery = (() => {
         state.users = Object.fromEntries(stale);
       } else {
         state.done = Date.now();
+        delete state.cursors;
+        delete state.emptyBatch;
         delete state.found;
         delete state.verifying;
       }
@@ -104,23 +125,23 @@ Sinsta.discovery = (() => {
       const now = Date.now();
       if (me() !== account) return;
       if (state.paused || state.after > now || state.done + week > now) return;
-      if (!state.started || state.done) state = { started: now, checked: 0, found: [] };
+      if (!state.started || state.done) state = { started: now, checked: 0, found: [], cursors: [] };
       const opts = {
         background: true, discovery: true,
-        current: () => account === me() && !document.hidden && !Sinsta.heldBack() && !snapshot.paused,
+        current: () => account === me() && !Sinsta.heldBack() && !snapshot.paused,
         onSend() { opts.sent = true; },
       };
-      if (!opts.current()) return;
+      if (!opts.current() || document.hidden) return;
       const before = structuredClone(state);
       const ok = await step(state, opts);
-      if (me() !== account || document.hidden || snapshot.paused) return;
+      if (me() !== account || snapshot.paused) return;
       if (!ok) {
         state = before;
         // Don't retry a bad cursor forever. On a second failed attempt
         // begin a new pass after the cooldown, retaining the known stars.
         if (state.failed && opts.sent) state = {};
         state.failed = !!opts.sent || Sinsta.heldBack();
-        state.after = Date.now() + (state.failed ? 6 * hour : 60000);
+        state.after = Date.now() + (state.failed && !opts.partial ? 6 * hour : 60000);
       } else {
         delete state.failed;
         state.after = Date.now() + 15000;
@@ -137,15 +158,16 @@ Sinsta.discovery = (() => {
     timer = setTimeout(async () => {
       if (running) return;
       const account = me();
-      if (!account || !active) return;
+      if (!account || account !== active) { active = null; return; }
       running = true;
       try {
-        if (active === account) await run(account);
+        await run(account);
       } catch (_) {
         publish(account, { ...snapshot, failed: true, unavailable: true });
       } finally {
         running = false;
-        if (active === me() && !snapshot.paused && !snapshot.unavailable) {
+        if (active !== me()) active = null;
+        else if (!snapshot.paused && !snapshot.unavailable) {
           const next = snapshot.done ? snapshot.done + week : snapshot.after || 0;
           schedule(Math.max(15000, next - Date.now()));
         }

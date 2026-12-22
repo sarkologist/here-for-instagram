@@ -130,7 +130,7 @@ const Sinsta = (() => {
     if (typeof content === 'object' && content && content.fetch) fetchers.push(content.fetch.bind(content));
     fetchers.push(window.fetch.bind(window));
     for (const f of fetchers) {
-      if (!await pace(account, kind) || (opts.current && !opts.current())) return null;
+      if (!await pace(account, kind) || (opts.current && (document.hidden || !opts.current()))) return null;
       if (opts.onSend) opts.onSend();
       let res;
       let text;
