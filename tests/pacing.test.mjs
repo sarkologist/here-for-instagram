@@ -20,7 +20,7 @@ function setup(t) {
   let receive;
   function restart() {
     const onMessage = { addListener(fn) { receive = fn; } };
-    runInNewContext(source, { Date, setTimeout, clearTimeout, browser: { runtime: { onMessage }, storage: { local } } });
+    runInNewContext(source, { Date, setTimeout, clearTimeout, browser: { runtime: { onMessage, onConnect: { addListener() {} } }, storage: { local } } });
   }
   restart();
   const send = (kind = 'foreground', account = '1', retryAt) => receive({ type: 'sinsta-pace', account, kind, retryAt });
