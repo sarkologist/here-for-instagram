@@ -1,0 +1,132 @@
+// Run the manifest's background scripts against a clock and storage shared
+// by all simulated tabs. A restart discards everything except storage.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const read = filename => readFileSync(new URL('../' + filename, import.meta.url), 'utf8');
+const source = JSON.parse(read('manifest.json')).background.scripts.map(read).join('\n');
+const minute = 60000;
+const hour = 60 * minute;
+
+function setup(t) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100 * hour });
+  const data = {};
+  const local = {
+    async get(key) { return { [key]: structuredClone(data[key]) }; },
+    async set(update) { Object.assign(data, structuredClone(update)); },
+  };
+  let receive;
+  function restart() {
+    const onMessage = { addListener(fn) { receive = fn; } };
+    runInNewContext(source, { Date, setTimeout, clearTimeout, browser: { runtime: { onMessage }, storage: { local } } });
+  }
+  restart();
+  const send = (kind = 'foreground', account = '1', retryAt) => receive({ type: 'sinsta-pace', account, kind, retryAt });
+  return { send, restart, local, tick: ms => t.mock.timers.tick(ms) };
+}
+
+test('tabs share burst tokens across reloads, independent of other accounts, with foreground first', async t => {
+  const { send, restart, tick } = setup(t);
+  const burst = await Promise.all(Array.from({ length: 4 }, () => send()));
+  assert.ok(burst.every(r => r.allowed));
+  restart();
+  const order = [];
+  const queue = kind => send(kind).then(r => { assert.ok(r.allowed); order.push(kind); });
+  const discovery = queue('discovery');
+  const background = queue('background');
+  const first = queue('foreground');
+  assert.ok((await send('foreground', '2')).allowed);
+  tick(299);
+  await Promise.resolve();
+  assert.deepEqual(order, []);
+  tick(1);
+  await first;
+  tick(300);
+  await background;
+  tick(300);
+  await discovery;
+  assert.deepEqual(order, ['foreground', 'background', 'discovery']);
+  restart();
+  assert.equal((await send('discovery')).allowed, false);
+  tick(15000);
+  assert.ok((await send('discovery')).allowed);
+});
+
+test('a pause cancels queued background work, doubles on recurrence, caps and resets', async t => {
+  const { send, restart, tick } = setup(t);
+  for (let i = 0; i < 4; i++) await send();
+  const waiting = send('background');
+  for (const minutes of [30, 60, 120, 240, 480, 480]) {
+    const until = Date.now() + minutes * minute;
+    assert.equal((await send('pause')).pause, until);
+    restart();
+    assert.equal((await send('pause')).pause, until);
+    assert.equal((await send('background')).allowed, false);
+    assert.ok((await send('background', '2')).allowed);
+    tick(minutes * minute);
+    assert.ok((await send('background')).allowed);
+  }
+  assert.equal((await waiting).allowed, false);
+  tick(24 * hour);
+  assert.equal((await send('pause')).pause, Date.now() + 30 * minute);
+});
+
+test('rolling minute caps include traffic before restart', async t => {
+  const { send, restart, tick } = setup(t);
+  for (let i = 0; i < 60; i++) {
+    if (i === 20) {
+      restart();
+      assert.equal((await send('background')).allowed, false);
+    }
+    assert.ok((await send(i < 20 ? 'background' : 'foreground')).allowed);
+    tick(500);
+  }
+  let passed = false;
+  const next = send().then(() => { passed = true; });
+  tick(29999);
+  await Promise.resolve();
+  assert.equal(passed, false);
+  tick(1);
+  await next;
+  assert.ok(passed);
+});
+
+test('hourly and daily budgets never queue stale actions and survive restarts', async t => {
+  const { send, restart, tick } = setup(t);
+  for (let h = 0; h < 5; h++) {
+    for (let i = 0; i < 600; i++) {
+      assert.ok((await send()).allowed);
+      tick(1100);
+    }
+    restart();
+    assert.equal((await send()).allowed, false);
+    tick(61 * minute - 600 * 1100);
+  }
+  assert.equal((await send()).allowed, false);
+  assert.ok((await send('foreground', '2')).allowed);
+  tick(24 * hour);
+  assert.ok((await send()).allowed);
+});
+
+test('no request is admitted without durable storage', async t => {
+  const { send, local } = setup(t);
+  const fail = async () => { throw new Error('unavailable'); };
+  const get = local.get;
+  local.get = fail;
+  assert.equal((await send()).allowed, false);
+  local.get = get;
+  local.set = fail;
+  assert.equal((await send()).allowed, false);
+});
+
+test('a 429 respects longer Retry-After even for foreground traffic after restart', async t => {
+  const { send, restart, tick } = setup(t);
+  await send('limit', '1', Date.now() + 2 * hour);
+  restart();
+  tick(hour);
+  assert.equal((await send()).allowed, false);
+  tick(hour);
+  assert.ok((await send()).allowed);
+});

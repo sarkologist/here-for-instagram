@@ -203,6 +203,9 @@ The Firefox window opens on a second display if there is one, and must stay unco
 
 ## Limits
 
+- All tabs in a Firefox profile share the extension’s API request limits for each Instagram account, even after a restart. Here allows 60 requests per minute (including up to 20 in the background), 600 per hour and 3,000 per day. Reaching either longer limit stops new requests until earlier ones age out. Instagram’s own traffic and media downloads are separate.
+- When Instagram asks Here to slow down, background requests pause for 30 minutes. Repeated incidents within a day of the previous pause ending double the wait up to eight hours. HTTP 429 pauses foreground requests too. A longer wait specified by Instagram takes precedence. These precautions cannot guarantee that Instagram will never restrict an account.
+
 - Posts are sorted by English UI labels ("Ad" and "Sponsored" for ads; "Suggested for you" or a Follow button for suggestions), and Instagram's stories row by its "Story by" labels.
 - Home's views use the internal query Instagram's home page loads its feeds with, and Reels the one its Reels tab uses. If the home query changes, a view falls back to Instagram's own page; if the Reels one does, the grid says it couldn't load reels and List switches to Instagram's player. Algo also relies on the feed saying whether you follow each author; without that, it falls back too.
 - Story replies, reactions and likes, likes and comments in the list and player, and sending posts and stories, use Instagram's comments endpoint and the saved queries its own like, comment, reply and share buttons send. If those change, a like flips back and a reply, comment or send says it couldn't be sent.

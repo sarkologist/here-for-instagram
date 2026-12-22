@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => readFileSync(join(ROOT, file), 'utf8');
 const SCRIPTS = JSON.parse(read('manifest.json')).content_scripts.flatMap((cs) => cs.js ?? []);
-const HELPERS = ['api.js', 'page.js'];
+const HELPERS = ['pacing.js', 'api.js', 'page.js'];
 const DEFINES = /^(?:const Sinsta = |Object\.assign\(Sinsta, )/;
 
 // The globals the later scripts declare or set, and Sinsta, which they fill
@@ -36,5 +36,5 @@ for (const file of HELPERS) {
 }
 
 test('the manifest loads the shared helpers first', () => {
-  assert.deepEqual(SCRIPTS.slice(0, 2), HELPERS);
+  assert.deepEqual(SCRIPTS.slice(0, HELPERS.length), HELPERS);
 });

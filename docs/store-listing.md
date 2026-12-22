@@ -154,7 +154,7 @@ Captions, in order:
 
 ### 2.0.1
 
-- Gentler on Instagram: feed pages come at a scrolling pace (2.5 seconds apart; up to three on their own, then "Scroll for more"), requests nobody asked for are capped, and if Instagram pushes back, the extension stops asking for 30 minutes instead of retrying.
+- Gentler on Instagram: feed pages come at a scrolling pace (2.5 seconds apart; up to three on their own, then "Scroll for more"), requests nobody asked for are capped, and if Instagram pushes back, the extension pauses background requests for at least 30 minutes.
 - Profile cards: rest the pointer on a name in the list, grid, player or comments for a card like Instagram's, with nine posts, Follow (Unfollow asks first) and the Favourites star.
 - Save: a save button in the list and player (and S), with your collections beside it and a box for a new one. Saved posts show a bookmark in the grid.
 - Grid: hovered videos start sooner.

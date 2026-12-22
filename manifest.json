@@ -10,12 +10,14 @@
     "48": "icon.svg",
     "96": "icon.svg"
   },
+  "background": { "scripts": ["pacing.js", "background.js"] },
   "content_scripts": [
     {
       "matches": [
         "*://www.instagram.com/*"
       ],
       "js": [
+        "pacing.js",
         "api.js",
         "page.js",
         "settings.js",

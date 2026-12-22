@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, media, suggested, page, freshContext, logIn, openFromChat } from './stand-in.mjs';
+import { ORIGIN, accounts, media, suggested, page, newTab, freshContext, logIn, openFromChat } from './stand-in.mjs';
 
 const PHOTO = '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><rect width="1080" height="1350" fill="#f4efe6"/></svg>';
 
@@ -96,4 +96,29 @@ test('Installed: closing a post opened from the chat box over the page goes back
   assert.equal(await page.evaluate(() => !!document.querySelector('.ig-chat-post')), false);
   await page.evaluate(() => window.history.back());
   await page.waitForFunction(() => location.pathname === '/direct/inbox/');
+});
+
+test('Installed: a 429 stops requests in a new tab on the same account', async () => {
+  await freshContext({}, { asInstalled: true });
+  await logIn('111');
+  let denied = 0;
+  await page.route('**/graphql/query*', route => {
+    denied++;
+    return route.fulfill({ status: 429, body: '' });
+  });
+  const paused = 'button[title*="paused background requests"]';
+  await page.goto(ORIGIN + '/?variant=following');
+  await page.click('#sinsta-bar .sinsta-gear');
+  await page.waitForSelector(paused, { state: 'attached', timeout: 8000 });
+  assert.ok(denied);
+  const second = await newTab();
+  const sent = [];
+  second.on('request', req => {
+    if (['xhr', 'fetch'].includes(req.resourceType())) sent.push(new URL(req.url()).pathname);
+  });
+  await second.goto(ORIGIN + '/?variant=favorites');
+  await second.click('#sinsta-bar .sinsta-gear');
+  await second.waitForSelector(paused, { state: 'attached', timeout: 8000 });
+  assert.deepEqual(sent, []);
+  await second.close();
 });

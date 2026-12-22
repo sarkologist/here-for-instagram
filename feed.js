@@ -229,7 +229,7 @@
     gridBtn.disabled = unavailable;
     gridBtn.title = !unavailable ? 'Grid (G)'
       : feed(cur).unavailable === 'unclassified' ? "This feed doesn't say whom you follow, so this is Instagram's own page"
-        : Sinsta.heldBack() ? "Instagram turned down this session's requests, so this is Instagram's own page. Here has stopped its background requests for 30 minutes; logging out of Instagram and back in usually clears it."
+        : Sinsta.heldBack() ? "Instagram turned down a request. Here has paused background requests for this account. You’re seeing Instagram’s own page."
           : "Couldn't load this feed, so this is Instagram's own page";
     listBtn.title = cur === 'reels' ? "List: Instagram's own player (G)" : 'List (G)';
     stepper.hidden = !(grid && active);
