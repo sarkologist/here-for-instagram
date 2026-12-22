@@ -49,6 +49,75 @@ test('Switching accounts: each sees only its own stories', async () => {
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
 });
 
+test('Switching accounts in the page: the row reloads for the new account', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
+  await logIn('222');
+  await page.evaluate(() => document.body.append(document.createElement('div')));
+  const now = await settled(() => page.evaluate(() => [...document.querySelectorAll('.sinsta-story')]
+    .map((a) => a.title + (a.classList.contains('sinsta-seen') ? ' (watched)' : ''))), 5000);
+  assert.deepEqual(now, ['dave']);
+});
+
+test('Switching accounts in the page: the Favourites row reloads for the new account', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  assert.deepEqual(await row('favorites'), ['fav_of_a']);
+  await logIn('222');
+  await page.evaluate(() => document.body.append(document.createElement('div')));
+  const now = await settled(() => page.evaluate(() => [...document.querySelectorAll('.sinsta-story')]
+    .map((a) => a.title)), 5000);
+  assert.deepEqual(now, ['fav_of_b']);
+});
+
+test('Switching accounts: watching a story on one account does not mark it watched on the next', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=' /* 16px grey */, 'base64');
+  await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png }));
+  accounts['111'].tray = [reel('2', 'carol', { ago: 600 })];
+  accounts['222'].tray = [reel('4', 'dave', { ago: 600 }), reel('2', 'carol', { ago: 600 })];
+  assert.deepEqual(await row('following'), ['carol']);
+  await page.click('.sinsta-story');
+  await page.waitForSelector('#sinsta-viewer:not(.sv-loading)');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  // Switch in the page while both accounts follow carol.
+  await logIn('222');
+  await page.evaluate(() => document.body.append(document.createElement('div')));
+  const now = await settled(() => page.evaluate(() => [...document.querySelectorAll('.sinsta-story')]
+    .map((a) => a.title + (a.classList.contains('sinsta-seen') ? ' (watched)' : ''))), 5000);
+  assert.deepEqual(now, ['dave', 'carol']);
+});
+
+test('Switching accounts: a story still loading when the account changes is not marked seen on the next', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=' /* 16px grey */, 'base64');
+  accounts['111'].tray = [reel('2', 'carol', { ago: 600 })];
+  accounts['222'].tray = [reel('4', 'dave', { ago: 600 }), reel('2', 'carol', { ago: 600 })];
+  assert.deepEqual(await row('following'), ['carol']);
+  let release;
+  let held = false;
+  await page.route('**/test/pic/2001.jpg', async (route) => {
+    if (!held) { held = true; await new Promise((r) => { release = r; }); }
+    await route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.click('.sinsta-story');
+  for (let i = 0; i < 100 && !release; i++) await page.waitForTimeout(50);
+  assert.ok(release, 'the story image was asked for');
+  // Switch while the story is still loading, then let it show.
+  await logIn('222');
+  release();
+  await page.waitForSelector('#sinsta-viewer:not(.sv-loading)');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-viewer', { state: 'detached' });
+  const now = await settled(() => page.evaluate(() => [...document.querySelectorAll('.sinsta-story')]
+    .map((a) => a.title + (a.classList.contains('sinsta-seen') ? ' (watched)' : ''))), 5000);
+  assert.deepEqual(now, ['dave', 'carol']);
+});
+
 // Instagram lists your favourites nowhere: the list is kept from what the
 // home feeds' posts say (favourites.js).
 const favPages = () => queryLog.filter((q) => q.vars && q.vars.variant === 'favorites');
@@ -1077,4 +1146,42 @@ test('Send: the sheet keeps the wheel, Tab and a drag that ends beside it from r
   await page.mouse.click(20, 20);
   await page.waitForSelector('.sd-sheet', { state: 'detached' });
   assert.ok(await page.$('#sinsta-viewer'), 'the viewer stays open');
+});
+
+test('Switching accounts: a tray answer for the previous account does not stick to the new one', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  let release;
+  accounts['111'].trayGate = new Promise((r) => { release = r; });
+  await page.goto(`${ORIGIN}/?variant=following`);
+  for (let i = 0; i < 100 && !requestLog.some((r) => r.path === '/api/v1/feed/reels_tray/'); i++) await page.waitForTimeout(50);
+  // The account switches while the tray answer is on its way, then it lands.
+  await logIn('222');
+  release();
+  // Wait until it landed: a leak shows in storage, the fix reloads the row.
+  await page.waitForFunction(() => {
+    const mine = JSON.parse(localStorage.getItem('sinsta-seen-reels-by-account') || '{}')['222'];
+    return Object.keys(mine || {}).length || document.querySelector('.sinsta-story')?.title === 'dave';
+  }, null, { timeout: 5000 });
+  // A refresh on the new account shows only that account's stories.
+  assert.deepEqual(await row('following'), ['dave']);
+});
+
+test('Switching accounts: favourite stories for the previous account do not stick to the new one', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  accounts['111'].tray = [reel('3', 'fav_of_a', { watched: true, ago: 900 })];
+  let release;
+  accounts['111'].reelsGate = new Promise((r) => { release = r; });
+  await page.goto(`${ORIGIN}/?variant=favorites`);
+  for (let i = 0; i < 100 && !queryLog.some((q) => q.vars && q.vars.reel_ids_arr); i++) await page.waitForTimeout(50);
+  // The account switches while its favourites' stories are on their way.
+  await logIn('222');
+  release();
+  // Wait until it landed: a leak shows in storage, the fix reloads the row.
+  await page.waitForFunction(() => {
+    const mine = JSON.parse(localStorage.getItem('sinsta-seen-reels-by-account') || '{}')['222'];
+    return Object.keys(mine || {}).length || document.querySelector('.sinsta-story')?.title === 'fav_of_b';
+  }, null, { timeout: 5000 });
+  assert.deepEqual(await row('following'), ['dave']);
 });

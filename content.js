@@ -202,11 +202,9 @@
 
   // A post counts as seen once half of it, or half the screen, has shown it
   // for a second, in any view. Following, Favourites and Algo can then hide
-  // posts seen before the current visit. (Instagram can't do it for Algo:
-  // the views feed.js draws tell it nothing of what you've seen.) A visit
-  // starts on page load, on switching view and on flipping the toggle.
-  // feed.js shows which posts count as seen, and lets you mark one either
-  // way: one marked as not seen isn't counted again until the next visit.
+  // posts seen before the current visit. (Instagram can't do it for Algo: the
+  // views feed.js draws tell it nothing.) A visit starts on page load, on
+  // switching view and on flipping the toggle; feed.js can also mark either way.
   const PREFS_KEY = 'sinsta-prefs';
   const REELS_KEY = 'sinsta-seen-reels-by-account';
   const OLD_REELS_KEY = 'sinsta-seen-reels'; // before it was kept per account
@@ -250,7 +248,7 @@
     buildSeenCss();
     syncHideSeen(currentView());
     syncToggle();
-    if (reels) rememberSeenReels(reels);
+    if (reels && storyAccount === account()) rememberSeenReels(reels);
     changed();
     schedule();
   }
@@ -320,9 +318,8 @@
 
   // Seen posts must already be collapsed when Instagram first lays them out:
   // its feed measures each post once, and a post collapsed afterwards still
-  // takes up its old height in the feed's reserved scroll space. A class
-  // added from script always comes too late, so a stylesheet matches seen
-  // posts by their /p/<id>/ link instead.
+  // takes its old height. Script runs too late, so a stylesheet matches them
+  // by their /p/<id>/ link instead.
   const MAX_CSS_IDS = 1500;
   const seenStyle = el('style', {});
 
@@ -338,10 +335,9 @@
 
   // Collapse the posts (articles under `scope`) holding a `link` with any of
   // the attributes. Firefox checks every :has() against each post it adds,
-  // and one :has() with a long list costs about its square: 1500 post ids
-  // took ~9 ms a post as one :has() and ~20 ms as one each, ~1 ms in :has()es
-  // of 50. Their contents are skipped (content-visibility) rather than each
-  // child hidden by a second rule, which would match them all again.
+  // and a long list costs about its square: 1500 post ids took ~9 ms a post
+  // as one :has(), ~1 ms in :has()es of 50. Contents are skipped rather than
+  // each child hidden by a second rule, which would match them all again.
   const COLLAPSE_CHUNK = 50;
   function setCollapseCss(style, scope, link, attrs) {
     const posts = [];
@@ -438,8 +434,7 @@
   // Instagram fetches the next page only when a scroll brings the end of the
   // feed near. With seen posts collapsed there may be nothing left to scroll,
   // so nudge it with a scroll event. Pause after a long run of seen posts
-  // (each "Look further back" allows another run), and stop for good when
-  // nudges stop loading anything (the end of the feed).
+  // (each "Look further back" allows another run), and stop when nudges stall.
   const RUN_LIMIT = 120; // seen posts in a row before pausing
   const MAX_STALLS = 8; // nudges in a row that loaded nothing
   const NUDGE_MS = 800;
@@ -534,17 +529,20 @@
   // ---- Story data ---------------------------------------------------------
 
   // Instagram's stories tray holds at most 120 accounts, unwatched first, so
-  // with enough unwatched stories around, fully watched ones drop out of it.
-  // Remember them here until they expire, to keep them at the end of the row.
-  // Kept per logged-in account: another account follows other people.
+  // fully watched ones drop out. Remember them until they expire, per account.
   let seenReels = {}; // account id -> user id -> { username, pic, expires }
 
   const account = () => (document.cookie.match(/(?:^|; )ds_user_id=(\d+)/) || [])[1] || '';
-
-  function rememberSeenReels(list) {
-    if (!seen) return; // stored state not loaded yet: saving now would wipe it
+  let storyAccount = account(); // the account stories, favourites and the row belong to
+  function syncAccount() {
     const me = account();
-    if (!me) return;
+    if (me === storyAccount) return;
+    storyAccount = me; reels = null; shownReels = []; rendered = ''; trayAt = 0;
+    favs.sync(); favIds = favs.ids(); profileReels.clear();
+  }
+
+  function rememberSeenReels(list, me = account()) {
+    if (!seen || !me || me !== account()) return; // stored state not loaded, or the account changed
     const mine = seenReels[me] || (seenReels[me] = {});
     const now = Date.now() / 1000;
     let changed = false;
@@ -578,13 +576,13 @@
 
   async function loadTray() {
     if (trayBusy || Date.now() - trayAt < TRAY_TTL) return;
-    trayBusy = true;
+    const me = account(); trayBusy = true;
     const data = await api('/api/v1/feed/reels_tray/');
     trayBusy = false;
+    if (account() !== me) { trayAt = 0; schedule(); return; }
     trayAt = Date.now();
     if (!data || !Array.isArray(data.tray)) return;
-    reels = data.tray.map(trayReel).filter(Boolean);
-    rememberSeenReels(reels);
+    reels = data.tray.map(trayReel).filter(Boolean); rememberSeenReels(reels, me);
     schedule();
   }
 
@@ -612,8 +610,10 @@
   });
 
   async function loadFavReels() {
-    if (!(await favs.loadReels())) return;
-    rememberSeenReels(favs.reels());
+    const me = account(), asked = await favs.loadReels();
+    if (account() !== me) return schedule();
+    if (!asked) return;
+    rememberSeenReels(favs.reels(), me);
     schedule(); // which also asks for favourites heard of meanwhile
   }
 
@@ -803,9 +803,8 @@
   }
 
   function renderStories(view) {
-    // Following: Instagram's tray (its own pick of up to 120 accounts) plus
-    // remembered watched ones. Favourites: every known one's, falling back to
-    // the tray until it arrives. Either way: unwatched first, newest first.
+    // Following: Instagram's tray plus remembered watched ones. Favourites:
+    // every known one's, falling back to the tray until it arrives.
     let source = [];
     if (view === 'favorites' && favIds) {
       // Both: a favourite heard of since the full list came may be in the tray.
@@ -889,6 +888,7 @@
 
   function sweep() {
     queued = false;
+    syncAccount();
     hideReelsItem();
     ensureSavedItem();
     ensureFavButtons();
@@ -1236,10 +1236,10 @@
     if (!user) return;
     e.preventDefault();
     e.stopPropagation();
-    const target = e.target;
+    const target = e.target, accountAtClick = account();
     const was = `${location.href} ${covers()}`; // (not if a post has opened meanwhile)
     const reel = await profileReel(user);
-    if (!target.isConnected || `${location.href} ${covers()}` !== was) return;
+    if (account() !== accountAtClick || !target.isConnected || `${location.href} ${covers()}` !== was) return;
     if (reel) {
       openViewer([reel], 0);
     } else if (reel === undefined) {

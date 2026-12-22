@@ -30,18 +30,42 @@ Object.assign(Sinsta, (() => {
   const names = new Set(); // and by username
   const removed = new Set(); // usernames taken out since the page loaded
   let byAccount = null; // null until loaded
+  let current = null; // the account ids, names, removed and reels belong to
   const unsaved = []; // [account id, user id, username or null] set since the last save
   let saving = Promise.resolve();
   let unreadable = false; // storage failed to load: saving would wipe it
-  const heard = []; // [id, username, on] heard before it loaded
+  const heard = []; // [account id, id, username, on] heard before it loaded
   // A star set here outranks what responses already on their way say.
   const pinnedUntil = new Map(); // user id -> ms
   const listeners = [];
   let queued = false;
-  let starting = false;
+  let starting = ''; // account whose start was asked for
 
   const read = async (key) => (storage ? (await storage.get(key))[key] : JSON.parse(localStorage.getItem(key) || 'null')) || {};
   const write = async (key, value) => (storage ? storage.set({ [key]: value }) : localStorage.setItem(key, JSON.stringify(value)));
+
+  // The logged-in account changed: drop what belonged to the last one.
+  function useAccount() {
+    const me = account();
+    if (!byAccount || me === current) return false;
+    current = me;
+    ids.clear();
+    names.clear();
+    removed.clear();
+    pinnedUntil.clear();
+    reels = null;
+    reelsAt = 0;
+    asked = new Set();
+    for (const [id, username] of Object.entries(byAccount[me] || {})) {
+      ids.add(id);
+      names.add(username);
+    }
+    return true;
+  }
+
+  function sync() {
+    if (useAccount()) changed();
+  }
 
   async function load() {
     let stored = {};
@@ -51,11 +75,8 @@ Object.assign(Sinsta, (() => {
       unreadable = true;
     }
     byAccount = stored;
-    for (const [id, username] of Object.entries(stored[account()] || {})) {
-      ids.add(id);
-      names.add(username);
-    }
-    for (const h of heard.splice(0)) hear(...h);
+    useAccount();
+    for (const [me, id, username, on] of heard.splice(0)) if (me === account()) set(id, username, on);
     changed();
   }
 
@@ -86,9 +107,10 @@ Object.assign(Sinsta, (() => {
   // What a home feed's post or a profile card said about an account.
   function hear(id, username, on) {
     if (!byAccount) {
-      heard.push([id, username, on]);
+      heard.push([account(), id, username, on]);
       return;
     }
+    if (useAccount()) changed();
     if ((pinnedUntil.get(id) || 0) > Date.now()) return;
     set(id, username, on);
   }
@@ -98,12 +120,16 @@ Object.assign(Sinsta, (() => {
   function set(id, username, on, pin = false) {
     const me = account();
     if (!me || !byAccount) return;
+    const switched = useAccount();
     const mine = byAccount[me] || {};
     // An unfollow takes them out by name, under whatever id the list has.
     if (!on && pin && !(id in mine)) id = Object.keys(mine).find((k) => mine[k] === username) || id;
     if (pin) pinnedUntil.set(id, Date.now() + PIN_MS);
     const was = mine[id];
-    if (on ? was === username : was === undefined) return;
+    if (on ? was === username : was === undefined) {
+      if (switched) changed();
+      return;
+    }
     byAccount[me] = mine;
     unsaved.push([me, id, on ? username : null]);
     if (on) {
@@ -138,11 +164,11 @@ Object.assign(Sinsta, (() => {
   // is noted before asking, so that a page that fails, or is left before it
   // came, isn't asked for again at every load.
   function start() {
-    if (starting || !byAccount || unreadable || !account()) return;
-    starting = true;
+    const me = account();
+    if (!byAccount || unreadable || !me || starting === me) return;
+    starting = me;
     setTimeout(async () => {
-      const me = account();
-      if (!me || !Sinsta.allowBackground(1)) return;
+      if (account() !== me || !Sinsta.allowBackground(1)) return;
       // Read again each time: another tab may have started it.
       const note = async (value) => write(STARTED_KEY, { ...await read(STARTED_KEY), [me]: value });
       try {
@@ -170,12 +196,15 @@ Object.assign(Sinsta, (() => {
   let asked = new Set(); // user ids
   async function loadReels() {
     if (!byAccount || reelsBusy) return false;
+    if (useAccount()) changed();
+    const me = account();
     const all = Date.now() - reelsAt >= REELS_TTL;
     const want = [...ids].filter((id) => all || !asked.has(id));
     if (!want.length || Sinsta.heldBack()) return false;
     reelsBusy = true;
     const got = await Sinsta.fetchReels(want);
     reelsBusy = false;
+    if (account() !== me) return false;
     if (all) reelsAt = Date.now();
     asked = new Set(all ? want : [...asked, ...want]); // failed or not: not again before REELS_TTL
     if (got) reels = all ? got : [...(reels || []), ...got];
@@ -193,6 +222,7 @@ Object.assign(Sinsta, (() => {
       start,
       reels: () => reels || [],
       loadReels,
+      sync,
       // Called after each run of changes; and soon, if the list is loaded
       // already.
       onChange(fn) {
