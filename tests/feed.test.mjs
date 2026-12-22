@@ -2009,7 +2009,7 @@ test('The tab bar: the wordmark, chosen accounts, then Instagram\'s picks, then 
   await posts();
   const groups = await page.evaluate(() => [...document.querySelectorAll('#sinsta-bar .sinsta-controls > *')]
     .map((n) => n.matches('.sinsta-tabs') ? [...n.querySelectorAll('.sinsta-tab')].map((t) => t.textContent).join('+') : n.getAttribute('class')));
-  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-gear']);
+  assert.deepEqual(groups, ['sinsta-mark', 'Following+Favourites', 'sinsta-manage', 'sinsta-toggle', 'Algo+Explore+Reels', 'sinsta-gear']);
   assert.deepEqual(await inSettings(), { layout: true, feedback: true });
   // Algo and Explore, both Instagram's picks, each say why you might go to the other.
   const why = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#sinsta-bar .sinsta-tab')].map((t) => [t.textContent, t.title])));

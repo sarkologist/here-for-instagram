@@ -29,6 +29,14 @@ The extension draws these views itself, from the feeds Instagram's own pages loa
 
 If a feed can't be loaded, that view shows Instagram's own page instead, filtered the same way (by its "Suggested for you" and "Sponsored" labels).
 
+## Manage Favourites
+
+Open **Manage** beside the active Favourites tab, or **Manage Favourites** in Settings. Search by username or sort the list. Quietest first puts accounts with no posts seen at the top, then those with the oldest posts. Dates come from the latest post by each favourite Here has encountered in your home feeds. Someone may have posted more recently. Select a username to open their profile in a new tab. Click a filled star to remove someone without unfollowing them. **Undo** adds them back.
+
+The count shows known favourites out of Instagram’s limit of 50. Following and Favourites start discovery automatically. Here checks your Following list in the background while the tab is visible, using the same two web requests as Instagram’s Following dialog. You can carry on browsing, pause or resume in Manage Favourites, or close the tab and continue on another visit. Each signed-in account keeps its own progress.
+
+Here checks up to 12 accounts at a time with at least 15 seconds between requests, giving priority to browsing. Each group usually takes two requests, so checking 1,000 accounts can take about 42 minutes of active browsing or longer. Here stops at the end of Following or once it confirms all 50 stars. A new check starts after a week. If Instagram turns down a request, the list stays available and Here waits before continuing.
+
 ## Explore
 
 Explore is a tab beside Algo. Both are Instagram's picks from accounts you don't follow, made by separate systems, and they suggest different posts:
@@ -145,7 +153,7 @@ Reels is a tab in the bar, and leaves Instagram's menu. In the grid, more reels 
 
 - **Saved** is in the main menu, under Profile, instead of only under "More".
 - **Profile cards:** resting the pointer on a name in the extension's feeds, grids, player and comments pops up a card like Instagram's own: picture, name, counts, the first nine posts of their grid (the latest three for a private account you don't follow), and Follow (or Following, which asks "Unfollow @name?" first). Instagram only gives its own links one.
-- **Favourite star:** the card that pops up when hovering an account you follow (Instagram's or the extension's) has a star beside "Following" to add it to or remove it from Favourites. The account moves between Following and Favourites at once, except that someone added shows up in the Favourites feed only after a reload. Changes made elsewhere (the app, another tab) are picked up within 5 minutes. Instagram allows 50 favourites; when full, the star is dimmed.
+- **Favourite star:** the card that pops up when hovering an account you follow (Instagram's or the extension's) has a star beside "Following" to add it to or remove it from Favourites. The account moves between Following and Favourites at once, except that someone added shows up in the Favourites feed only after a reload. Tabs share changes. Changes made elsewhere appear as Here encounters the account or checks Following. Instagram allows 50 favourites; when full, the star is dimmed.
 - **App-only notifications:** some notifications, such as "X added to their story" for accounts you get alerts for, light the Notifications dot but never appear in the web panel. When that's the case, Notifications gets a phone icon with their count (visible when the sidebar shows labels) and a tooltip saying so. Checking doesn't clear the dot.
   - The extension checks once a minute and notes when the count rises. A notification arrives right after what it's about, so the tooltip names the stories and posts by followed accounts published in that gap, favourites first: "Probably" when the gap is under about 15 minutes, "Possibly" when it's wider (for example, Firefox was closed). Clicking the phone icon opens the first guess instead of the panel.
   - Stories come from Instagram's stories tray (at most 120 accounts) plus every favourite; posts from the Following feed.
@@ -210,7 +218,7 @@ The Firefox window opens on a second display if there is one, and must stay unco
 - Home's views use the internal query Instagram's home page loads its feeds with, and Reels the one its Reels tab uses. If the home query changes, a view falls back to Instagram's own page; if the Reels one does, the grid says it couldn't load reels and List switches to Instagram's player. Algo also relies on the feed saying whether you follow each author; without that, it falls back too.
 - Story replies, reactions and likes, likes and comments in the list and player, and sending posts and stories, use Instagram's comments endpoint and the saved queries its own like, comment, reply and share buttons send. If those change, a like flips back and a reply, comment or send says it couldn't be sent.
 - The stories row and viewer rely on Instagram's internal endpoints (the stories tray, and two saved queries its own viewer uses). If the row's endpoints change, the row disappears; if the viewer's queries change, stories open in Instagram's viewer instead. The rest keeps working.
-- Instagram's web app lists your favourites nowhere, so the extension keeps the list itself: from what each post in the home feeds and each profile card says about its author, and from the stars you set here. It starts from the latest 150 posts in Favourites, so a favourite with none among them is missing until a post or card of theirs comes by. Until then their stories are not in Favourites' row, only in Following's, and there only if Instagram's tray includes them.
+- Instagram’s website doesn’t provide a complete Favourites list in one response. Here starts with the latest 150 posts in Favourites and updates the list from home feeds, profile cards, stars you set and [automatic discovery](#manage-favourites). While discovery is incomplete, quiet favourites and their stories can still be missing.
 - On Instagram's own page (when a feed can't be loaded), when several hidden posts load in a row (in Algo, a run of posts from accounts you follow), a note says so and the space below stays blank until more arrive as you scroll.
 
 ## License

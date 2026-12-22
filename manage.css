@@ -1,0 +1,103 @@
+.sinsta-manage {
+  display: none;
+  gap: 6px;
+  align-items: center;
+  padding: 7px;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  background: none;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+#sinsta-bar[data-view="favorites"] .sinsta-manage { display: flex; }
+#sinsta-bar.sinsta-snug .sinsta-manage span { display: none; }
+.sinsta-manage:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.sinsta-manage svg, #sinsta-manager svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#sinsta-settings .sinsta-set-manage {
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--ig-link, 0, 100, 224));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+html:has(#sinsta-manager[open]) { overflow: hidden; }
+#sinsta-manager {
+  --line: color-mix(in srgb, currentColor 14%, transparent);
+  --muted: color-mix(in srgb, currentColor 70%, transparent);
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(450px, 94vw);
+  max-height: min(680px, 90dvh);
+  padding: 0;
+  margin: auto;
+  border: 0;
+  border-radius: 18px;
+  background: rgb(var(--ig-elevated-background, var(--ig-primary-background, 255, 255, 255)));
+  color: rgb(var(--ig-primary-text, 0, 0, 0));
+  font: 14px/1.4 system-ui, sans-serif;
+  box-shadow: 0 12px 48px #0003;
+  overscroll-behavior: contain;
+}
+#sinsta-manager[open] { display: flex; flex-direction: column; }
+#sinsta-manager::backdrop { background: #0008; }
+#sinsta-manager :is(header, .fm-tools, .fm-progress, li, .fm-note:not([hidden])) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 0 20px;
+}
+#sinsta-manager header { padding-block: 12px 0; }
+#sinsta-manager h2 { font: 700 19px/1.2 system-ui; letter-spacing: -.4px; margin: 0; }
+#sinsta-manager .fm-count { margin-right: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#sinsta-manager button {
+  background: none;
+  color: inherit;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#sinsta-manager button:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+#sinsta-manager button:disabled { opacity: .4; cursor: wait; }
+#sinsta-manager svg { display: block; }
+#sinsta-manager .fm-progress { min-height: 38px; font-size: 13px; }
+#sinsta-manager :is(p, small, .fm-count, .fm-progress span) { color: var(--muted); }
+#sinsta-manager :is(input, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  padding: 8px;
+  border-radius: 9px;
+  font: inherit;
+}
+#sinsta-manager input { flex: 1; }
+#sinsta-manager p { font-size: 13px; margin: 12px 20px; }
+#sinsta-manager ul { overflow: auto; margin: 0; padding: 0; border-top: 1px solid var(--line); overscroll-behavior: contain; }
+#sinsta-manager li { min-height: 60px; }
+#sinsta-manager li + li { border-top: 1px solid var(--line); }
+#sinsta-manager li div { min-width: 0; }
+#sinsta-manager a { color: inherit; font-weight: 600; overflow-wrap: anywhere; text-decoration: none; }
+#sinsta-manager a:hover { text-decoration: underline; }
+#sinsta-manager small { display: block; font-size: 13px; }
+#sinsta-manager li svg { fill: currentColor; width: 23px; height: 23px; color: #e4485b; }
+#sinsta-manager li button:hover svg { fill: none; }
+#sinsta-manager .fm-note { border-top: 1px solid var(--line); min-height: 48px; overflow-wrap: anywhere; }
+#sinsta-manager :focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }

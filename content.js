@@ -659,7 +659,7 @@
     return svg;
   }
   const stories = el('div', { className: 'sinsta-stories', hidden: true });
-  const controls = el('div', { className: 'sinsta-controls' }, wordmark(), tabs, seenToggle, picks, settingsButton([tabs, picks], viewById, slot));
+  const controls = el('div', { className: 'sinsta-controls' }, wordmark(), tabs, Sinsta.manageButton(), seenToggle, picks, settingsButton([tabs, picks], viewById, slot));
   const bar = el('div', { id: 'sinsta-bar' }, controls, stories);
 
   // The controls stay on one line. Where they don't fit, they give up room
@@ -860,14 +860,11 @@
       }
     }
     // Instagram shows no stories row on these two views; Algo's is hidden.
-    if (view === 'following') {
-      loadTray();
-      favs.start();
-    }
-    if (view === 'favorites') {
+    if (view === 'following' || view === 'favorites') {
       loadTray(); // the row's fallback, should the full list fail
       favs.start();
-      loadFavReels();
+      Sinsta.discovery.start();
+      if (view === 'favorites') loadFavReels();
     }
     renderStories(view);
   }
@@ -1256,7 +1253,7 @@
 
   // ---- Favourite star on profile hover cards ------------------------------
 
-  const FAV_MAX = 50; // Instagram's limit
+  const FAV_MAX = favs.limit;
 
   // A hover card is an absolutely positioned popup holding the account's
   // stats and its Message / Following buttons. Only followed accounts can be
@@ -1305,21 +1302,22 @@
   async function toggleFav(b) {
     if (!favIds || b.dataset.busy) return;
     if (b.getAttribute('aria-disabled') === 'true') {
-      favNote(b, `Favourites is full: Instagram allows ${FAV_MAX}. Remove someone first.`);
+      favNote(b, `Favourites is full: Instagram allows ${FAV_MAX}. Open Manage Favourites in Settings to remove someone.`);
       return;
     }
     b.dataset.busy = '1';
     syncFav(b);
+    const accountId = account();
     const id = await lookUpId(b.dataset.user);
     const want = !(id && favIds.has(id));
-    const now = id ? await setFavourite(id, want) : null;
+    const now = id && account() === accountId ? await setFavourite(id, want) : null;
     delete b.dataset.busy;
     if (now !== want) {
       if (id && want) favNote(b, `Couldn't add to Favourites. If you already have ${FAV_MAX}, remove someone first.`);
       else if (now === null) favNote(b, "Couldn't update Favourites. Try again, or use the menu on their profile.");
       else favNote(b, 'Instagram refused the change.');
     }
-    if (now !== null) favs.set(id, b.dataset.user, now, true);
+    if (now !== null && account() === accountId) favs.set(id, b.dataset.user, now, true);
     syncFav(b);
     schedule();
   }
