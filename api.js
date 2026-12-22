@@ -136,7 +136,6 @@ const Sinsta = (() => {
       let text;
       try {
         res = await f(url, init);
-        text = await res.text();
       } catch (e) {
         lastFailure = `${where}: ${e}`;
         continue; // this fetch couldn't be used: try the next
@@ -145,6 +144,12 @@ const Sinsta = (() => {
         lastFailure = `${where}: HTTP ${res.status}`;
         if ([401, 403, 429].includes(res.status)) await pushback(account, lastFailure, res);
         return null;
+      }
+      try {
+        text = await res.text();
+      } catch (e) {
+        lastFailure = `${where}: ${e}`;
+        return null; // a response arrived: don't risk sending a mutation twice
       }
       if (opts.text) return text;
       let json;
@@ -300,7 +305,7 @@ const Sinsta = (() => {
     };
     const asker = me();
     let res = null;
-    for (let n = 0; n < DOC_FEEDS.length && !(n && heldBack()); n++) {
+    for (let n = 0; n < DOC_FEEDS.length && me() === asker && !(n && heldBack()); n++) {
       const i = (feedDoc + n) % DOC_FEEDS.length;
       res = await gql(DOC_FEEDS[i], variables, false, opts);
       const conn = res && res.data && res.data.xdt_api__v1__feed__timeline__connection;
@@ -786,11 +791,7 @@ const Sinsta = (() => {
   // now has it, or null on failure.
   async function follow(userId, on) {
     const send = () => gql(on ? DOC_FOLLOW : DOC_UNFOLLOW, { target_user_id: String(userId) }, true);
-    let got = mutated(await send());
-    if (!got) {
-      cachedTokens = null; // tokens may have rotated: re-read them once
-      got = mutated(await send());
-    }
+    const got = await withFreshTokens(send, mutated);
     if (!got) return null;
     // The result says where things stand, somewhere inside.
     const statusIn = (o, depth = 0) => {
@@ -815,12 +816,7 @@ const Sinsta = (() => {
       const t = tokens();
       return gql(docId, { input: { ...input, actor_id: (t && t.actor) || undefined } }, true);
     };
-    let got = mutated(await send());
-    if (!got) {
-      cachedTokens = null; // tokens may have rotated: re-read them once
-      got = mutated(await send());
-    }
-    return got;
+    return withFreshTokens(send, mutated);
   }
 
   // Save a post or reel (to "All posts"), or unsave it. Resolves to
@@ -1077,12 +1073,13 @@ const Sinsta = (() => {
     }
     return null;
   }
-  // Both go with the page's session tokens: on failure, re-read them once
+  // On a missing result (null or undefined), read the session tokens once more
   // and ask again, as they may have rotated. Not after pushback, which fresh
   // tokens don't help.
   async function withFreshTokens(send, of) {
+    const account = me();
     const got = of(await send());
-    if (got || heldBack()) return got;
+    if (got != null || heldBack() || me() !== account) return got;
     cachedTokens = null;
     return of(await send());
   }
@@ -1138,11 +1135,7 @@ const Sinsta = (() => {
     const send = () => gql(DOC_USER_CARD, { userID: String(userId) }, true, { background: true });
     const of = (res) => res && res.data && res.data.xig_user_by_igid_v2;
     const asker = me();
-    let got = of(await send());
-    if (!got) {
-      cachedTokens = null; // tokens may have rotated: re-read them once
-      got = of(await send());
-    }
+    const got = await withFreshTokens(send, of);
     const u = got && got.user_dict;
     if (!u || !u.username) return null;
     noteFavourite(u, asker);
@@ -1184,13 +1177,8 @@ const Sinsta = (() => {
     return id || null;
   }
 
-  // For the story viewer's own queries (stories.js), which retry as these do.
-  const forgetTokens = () => {
-    cachedTokens = null;
-  };
-
   return {
-    api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, gql, withFreshTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     sendStory, sendPost, sendText, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, savedPage, collections, addToCollection, removeFromCollection, newCollection, follow,

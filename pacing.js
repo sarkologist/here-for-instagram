@@ -23,7 +23,7 @@ const SinstaPacing = (() => {
     }
     if (state.block > now || hourly >= 600 || daily >= 3000) return false;
     if (background && (state.pause > now || state.background.length >= backgroundLimit)) return false;
-    if (discovery && now < state.discovery + 15000) return false;
+    if (discovery && now < state.discovery + 15000) return state.discovery + 15000 - now;
 
     // Four tokens, refilling one every 300ms. Only short limits queue work.
     const refill = Math.max(0, Math.floor((now - (state.at ?? now)) / 300));
@@ -64,6 +64,9 @@ const SinstaPacing = (() => {
                 state.pause = now + state.delay;
               }
               // A 429 explicitly asks us to stop, even for foreground work.
+              if (job.kind === 'limit' && !(state.block > now)) {
+                state.pause = Math.max(state.pause, now + state.delay);
+              }
               if (Number.isFinite(job.retryAt)) state.pause = Math.max(state.pause, job.retryAt);
               if (job.kind === 'limit') state.block = state.pause;
             } else {

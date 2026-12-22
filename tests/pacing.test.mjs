@@ -49,9 +49,15 @@ test('tabs share burst tokens across reloads, independent of other accounts, wit
   await discovery;
   assert.deepEqual(order, ['foreground', 'background', 'discovery']);
   restart();
-  assert.equal((await send('discovery')).allowed, false);
-  tick(15000);
-  assert.ok((await send('discovery')).allowed);
+  let sent = false;
+  const fallback = send('discovery').then(r => { sent = r.allowed; });
+  await Promise.resolve();
+  tick(14999);
+  assert.ok((await send()).allowed);
+  assert.equal(sent, false);
+  tick(1);
+  await fallback;
+  assert.ok(sent);
 });
 
 test('a pause cancels queued background work, doubles on recurrence, caps and resets', async t => {
@@ -129,4 +135,45 @@ test('a 429 respects longer Retry-After even for foreground traffic after restar
   assert.equal((await send()).allowed, false);
   tick(hour);
   assert.ok((await send()).allowed);
+});
+
+test('a new 429 near the end of a background pause gets a full wait', async t => {
+  const { send, tick } = setup(t);
+  await send('pause');
+  tick(30 * minute - 1000);
+  assert.ok((await send()).allowed);
+  await send('limit');
+  tick(29 * minute);
+  assert.equal((await send()).allowed, false);
+  tick(minute);
+  assert.ok((await send()).allowed);
+});
+
+test('429 headers stop both fetch paths even when the body would fail', async () => {
+  const calls = [];
+  const fetch = async () => {
+    calls.push('fetch');
+    return { ok: false, status: 429, headers: new Headers(), text() { throw Error('aborted'); } };
+  };
+  const client = runInNewContext(read('pacing.js') + '\n' + read('api.js') + '\nSinsta', {
+    document: { cookie: 'ds_user_id=1' }, location: { origin: 'https://example.invalid' },
+    content: { fetch }, window: { fetch, dispatchEvent() {} }, CustomEvent, setTimeout, clearTimeout,
+  });
+  await client.api('/a');
+  await client.api('/b');
+  assert.ok(client.heldBack());
+  assert.deepEqual(calls, ['fetch']);
+});
+
+test('an account switch while waiting cancels the request and token retry', async () => {
+  const document = { cookie: 'ds_user_id=1', scripts: [] };
+  const client = runInNewContext(read('pacing.js') + '\n' + read('api.js') + '\nSinsta', {
+    document, location: { origin: 'https://example.invalid' }, window: { fetch: async () => {} },
+    setTimeout, clearTimeout,
+  });
+  let attempts = 0;
+  const job = client.withFreshTokens(() => { attempts++; return client.api('/a'); }, r => r);
+  document.cookie = 'ds_user_id=2';
+  assert.equal(await job, null);
+  assert.equal(attempts, 1);
 });

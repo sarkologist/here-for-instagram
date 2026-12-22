@@ -7,7 +7,7 @@ Object.assign(Sinsta, (() => {
   'use strict';
 
   const {
-    gql, forgetTokens, heldBack, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
+    gql, withFreshTokens, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     go, nav, title, el, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
     deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, deckSpare, storyRail, settings, stickersOf, stickerPlaceholder: placeholder,
   } = Sinsta;
@@ -535,13 +535,8 @@ Object.assign(Sinsta, (() => {
       __relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider: true,
     }, true, opts);
     const reelsOf = (data) => data && data.data && data.data.xdt_api__v1__feed__reels_media;
-    const job = send().then((data) => {
-      if (reelsOf(data) || heldBack()) return data;
-      forgetTokens(); // tokens may have rotated: re-read them once
-      return send();
-    }).then((data) => {
-      const got = reelsOf(data);
-      if (!got) console.warn('Here for Instagram: the stories query failed', data);
+    const job = withFreshTokens(send, reelsOf).then((got) => {
+      if (!got) console.warn('Here for Instagram: the stories query failed');
       const byId = new Map(((got && got.reels_media) || []).map((r) => [String(r.id), r]));
       for (const id of ids) {
         pending.delete(id);
@@ -632,12 +627,7 @@ Object.assign(Sinsta, (() => {
       reelMediaTakenAt: item.takenAt,
       viewSeenAt: Math.floor(Date.now() / 1000),
     }, true);
-    const marked = (res) => !!(res && res.data && res.data.xdt_mark_story_reel_seen);
-    send().then((res) => {
-      if (marked(res)) return;
-      forgetTokens(); // tokens may have rotated: re-read them once
-      send();
-    });
+    withFreshTokens(send, res => res?.data?.xdt_mark_story_reel_seen || null);
   }
 
   // Star or unstar an account, as Instagram's "Add to Favourites" menu item
@@ -651,12 +641,7 @@ Object.assign(Sinsta, (() => {
       const info = got && got.user_id_and_relationship_infos && got.user_id_and_relationship_infos[0];
       return info && info.relationship_info ? !!info.relationship_info.is_feed_favorite : null;
     };
-    let result = state(await send());
-    if (result === null) {
-      forgetTokens(); // tokens may have rotated: re-read them once
-      result = state(await send());
-    }
-    return result;
+    return withFreshTokens(send, state);
   }
 
   // ---- Preloading ---------------------------------------------------------

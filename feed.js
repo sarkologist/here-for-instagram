@@ -979,20 +979,20 @@
     if (view === cur) syncStatus();
     // Right after a page load Instagram's session tokens may not be in the
     // page yet; give them a few tries before giving up.
-    const jump = jumpSize(view, f);
+    const jump = jumpSize(view, f), account = Sinsta.me();
     const first = !jump && !f.after;
     // A profile's first page, just fetched for its card, isn't asked again.
     let page = fresh && !jump && isProfile(view) && !profileOf(view).tab ? Sinsta.heldProfilePage(profileOf(view).user) : null;
     // Not when Instagram has pushed back: retrying is what gets sessions flagged.
     for (let attempt = 0; attempt < 3 && !page && !(attempt && Sinsta.heldBack()); attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 1000 * attempt));
+      if (account !== Sinsta.me()) break;
       page = jump ? await feedPage(view, null, jump) : await fetchPage(view, f.after);
     }
     f.loading = false;
     // A jump's page starts at the top again: what follows the last post
     // already loaded is new. (Posts newer than the first wait for a reload,
-    // as they do anyway.) If it shares none, the feed has changed under
-    // us: page from where we were.
+    // as they do anyway.) With no overlap, page from where we were.
     if (jump && page) {
       let last = -1;
       page.items.forEach((it, i) => {
