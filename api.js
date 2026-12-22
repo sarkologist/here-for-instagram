@@ -76,93 +76,52 @@ const Sinsta = (() => {
 
   // ---- Pacing ---------------------------------------------------------------
 
-  // Instagram flags sessions whose traffic doesn't look like a person's, so
-  // every request to it goes through one limiter here: a burst of a few (a
-  // page load), then one every REFILL_MS, never more than PER_MIN a minute.
-  // Requests over that wait their turn. Background ones (`background`:
-  // prefetching, profile cards, notification checks, which nobody asked for
-  // this moment) go after the rest, share BACKGROUND_PER_MIN, and are
-  // dropped rather than queued when over it, when the queue is busy, or
-  // once Instagram has pushed back (a page instead of data, 401, 403, 429,
-  // "please wait"): then they stop for PAUSE_MS, and failed loads aren't
-  // retried.
-  const BURST = 4;
-  const REFILL_MS = 300;
-  const PER_MIN = 60;
-  const BACKGROUND_PER_MIN = 20;
-  const PAUSE_MS = 30 * 60 * 1000;
-  const started = []; // when recent requests started
-  const backgroundStarted = []; // the background ones among them
-  let tokens_ = BURST;
-  let refilledAt = Date.now();
-  const waiting = []; // [{ background, go }] in arrival order
-  let pumpTimer = 0;
-  let pausedUntil = 0;
-  const heldBack = () => Date.now() < pausedUntil;
-  const recent = (list, now) => {
-    while (list.length && now - list[0] > 60000) list.shift();
-    return list.length;
-  };
+  // The hints here let callers skip work early. The scheduler always
+  // checks the shared budgets again, including on a new tab or reload.
+  const extension = typeof browser === 'object' && browser.runtime;
+  const schedule = extension ? message => extension.sendMessage(message) : SinstaPacing.scheduler();
+  const pauses = new Map();
+  const heldBack = () => Date.now() < pauses.get(me());
+  const backgroundStarts = new Map();
+  if (extension) browser.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    const account = me();
+    const state = changes[SinstaPacing.key(account)]?.newValue;
+    if (!state) return;
+    backgroundStarts.set(account, state.background || []);
+    if (state.pause) pauses.set(account, state.pause);
+  });
 
-  // Whether background work needing `cost` requests would be let through now.
   function allowBackground(cost = 1) {
-    return !heldBack() && recent(backgroundStarted, Date.now()) + cost <= BACKGROUND_PER_MIN;
+    return !heldBack() && (backgroundStarts.get(me()) || []).filter(t => t > Date.now() - 60000).length + cost <= SinstaPacing.backgroundLimit;
   }
 
-  // Resolves to true when the request may start, or false if it is dropped.
-  function admit(background) {
-    if (background && (!allowBackground(1) || waiting.length > 1)) return Promise.resolve(false);
-    return new Promise((go) => {
-      waiting.push({ background, go });
-      pump();
-    });
-  }
-
-  function pump() {
-    clearTimeout(pumpTimer);
-    while (waiting.length) {
-      const now = Date.now();
-      tokens_ = Math.min(BURST, tokens_ + Math.floor((now - refilledAt) / REFILL_MS));
-      if (tokens_ === BURST) refilledAt = now;
-      else refilledAt += Math.floor((now - refilledAt) / REFILL_MS) * REFILL_MS;
-      const full = recent(started, now) >= PER_MIN;
-      if (!tokens_ || full) {
-        const wait = full ? started[0] + 60000 - now : refilledAt + REFILL_MS - now;
-        pumpTimer = setTimeout(pump, Math.max(10, wait));
-        return;
-      }
-      // Requests someone is waiting for go before background ones.
-      const i = Math.max(0, waiting.findIndex((w) => !w.background));
-      const [next] = waiting.splice(i, 1);
-      if (next.background && !allowBackground(1)) {
-        next.go(false);
-        continue;
-      }
-      tokens_--;
-      started.push(now);
-      if (next.background) backgroundStarted.push(now);
-      next.go(true);
+  async function pace(account, kind, retryAt) {
+    try {
+      const result = await schedule({ type: 'sinsta-pace', account, kind, retryAt });
+      if (result.pause) pauses.set(account, result.pause);
+      return result.allowed && account === me();
+    } catch (_) {
+      return false; // no connection to the scheduler: no request
     }
   }
 
-  function pushback(why) {
+  async function pushback(account, why, response) {
     const was = heldBack();
-    pausedUntil = Date.now() + PAUSE_MS;
-    if (was) return;
-    console.warn(`Here for Instagram: Instagram pushed back (${why}); background requests stop for 30 minutes.`);
+    const retry = response?.headers.get('Retry-After');
+    const retryAt = retry && (/^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry));
+    await pace(account, response?.status === 429 ? 'limit' : 'pause', retryAt);
+    if (was || account !== me()) return;
+    console.warn(`Here for Instagram: Instagram pushed back (${why}); background requests paused.`);
     window.dispatchEvent(new CustomEvent('sinsta-pushback'));
-    // Background requests already waiting don't go either.
-    for (let i = waiting.length - 1; i >= 0; i--) {
-      if (waiting[i].background) waiting.splice(i, 1)[0].go(false);
-    }
   }
 
   let lastFailure = ''; // why the last request failed, for the console
   // `opts.background`: see Pacing. `opts.text`: the page itself is wanted,
   // not JSON. `opts.onSend`: called if it does go out.
   async function request(path, init, opts = {}) {
-    if (!(await admit(!!opts.background))) return null;
-    if (opts.onSend) opts.onSend();
+    const account = me();
+    const kind = opts.discovery ? 'discovery' : opts.background ? 'background' : 'foreground';
     const url = location.origin + path;
     const where = path.split('?')[0];
     // Firefox: content.fetch sends the request exactly as the page would;
@@ -171,19 +130,26 @@ const Sinsta = (() => {
     if (typeof content === 'object' && content && content.fetch) fetchers.push(content.fetch.bind(content));
     fetchers.push(window.fetch.bind(window));
     for (const f of fetchers) {
+      if (!await pace(account, kind)) return null;
+      if (opts.onSend) opts.onSend();
       let res;
       let text;
       try {
         res = await f(url, init);
-        text = await res.text();
       } catch (e) {
         lastFailure = `${where}: ${e}`;
         continue; // this fetch couldn't be used: try the next
       }
       if (!res.ok) {
         lastFailure = `${where}: HTTP ${res.status}`;
-        if ([401, 403, 429].includes(res.status)) pushback(lastFailure);
+        if ([401, 403, 429].includes(res.status)) await pushback(account, lastFailure, res);
         return null;
+      }
+      try {
+        text = await res.text();
+      } catch (e) {
+        lastFailure = `${where}: ${e}`;
+        return null; // a response arrived: don't risk sending a mutation twice
       }
       if (opts.text) return text;
       let json;
@@ -191,13 +157,13 @@ const Sinsta = (() => {
         json = JSON.parse(text);
       } catch (_) {
         lastFailure = `${where}: not JSON: ${text.slice(0, 80)}`;
-        if (/^\s*</.test(text)) pushback(`${where} answered with a page instead of data`);
+        if (/^\s*</.test(text)) await pushback(account, `${where} answered with a page instead of data`);
         return null;
       }
       const said = json && `${json.message || ''} ${json.status || ''}`;
       if (json && (json.require_login || json.checkpoint_url || /please wait|try again later|checkpoint/i.test(said))) {
         lastFailure = `${where}: ${said.trim() || 'login required'}`;
-        pushback(lastFailure);
+        await pushback(account, lastFailure);
         return null;
       }
       return json;
@@ -339,7 +305,7 @@ const Sinsta = (() => {
     };
     const asker = me();
     let res = null;
-    for (let n = 0; n < DOC_FEEDS.length && !(n && heldBack()); n++) {
+    for (let n = 0; n < DOC_FEEDS.length && me() === asker && !(n && heldBack()); n++) {
       const i = (feedDoc + n) % DOC_FEEDS.length;
       res = await gql(DOC_FEEDS[i], variables, false, opts);
       const conn = res && res.data && res.data.xdt_api__v1__feed__timeline__connection;
@@ -825,11 +791,7 @@ const Sinsta = (() => {
   // now has it, or null on failure.
   async function follow(userId, on) {
     const send = () => gql(on ? DOC_FOLLOW : DOC_UNFOLLOW, { target_user_id: String(userId) }, true);
-    let got = mutated(await send());
-    if (!got) {
-      cachedTokens = null; // tokens may have rotated: re-read them once
-      got = mutated(await send());
-    }
+    const got = await withFreshTokens(send, mutated);
     if (!got) return null;
     // The result says where things stand, somewhere inside.
     const statusIn = (o, depth = 0) => {
@@ -854,12 +816,7 @@ const Sinsta = (() => {
       const t = tokens();
       return gql(docId, { input: { ...input, actor_id: (t && t.actor) || undefined } }, true);
     };
-    let got = mutated(await send());
-    if (!got) {
-      cachedTokens = null; // tokens may have rotated: re-read them once
-      got = mutated(await send());
-    }
-    return got;
+    return withFreshTokens(send, mutated);
   }
 
   // Save a post or reel (to "All posts"), or unsave it. Resolves to
@@ -1116,12 +1073,13 @@ const Sinsta = (() => {
     }
     return null;
   }
-  // Both go with the page's session tokens: on failure, re-read them once
+  // On a missing result (null or undefined), read the session tokens once more
   // and ask again, as they may have rotated. Not after pushback, which fresh
   // tokens don't help.
   async function withFreshTokens(send, of) {
+    const account = me();
     const got = of(await send());
-    if (got || heldBack()) return got;
+    if (got != null || heldBack() || me() !== account) return got;
     cachedTokens = null;
     return of(await send());
   }
@@ -1177,11 +1135,7 @@ const Sinsta = (() => {
     const send = () => gql(DOC_USER_CARD, { userID: String(userId) }, true, { background: true });
     const of = (res) => res && res.data && res.data.xig_user_by_igid_v2;
     const asker = me();
-    let got = of(await send());
-    if (!got) {
-      cachedTokens = null; // tokens may have rotated: re-read them once
-      got = of(await send());
-    }
+    const got = await withFreshTokens(send, of);
     const u = got && got.user_dict;
     if (!u || !u.username) return null;
     noteFavourite(u, asker);
@@ -1223,13 +1177,8 @@ const Sinsta = (() => {
     return id || null;
   }
 
-  // For the story viewer's own queries (stories.js), which retry as these do.
-  const forgetTokens = () => {
-    cachedTokens = null;
-  };
-
   return {
-    api, gql, forgetTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, gql, withFreshTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     sendStory, sendPost, sendText, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, savedPage, collections, addToCollection, removeFromCollection, newCollection, follow,

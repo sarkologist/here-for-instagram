@@ -178,7 +178,7 @@ Object.assign(Sinsta, (() => {
         // Its posts say who is a favourite (hear); none, and it's started all
         // the same.
         let sent = false;
-        const got = await Sinsta.feedPage('favorites', null, START_POSTS, { background: true, onSend: () => { sent = true; } });
+        const got = await Sinsta.feedPage('favorites', null, START_POSTS, { background: true, discovery: true, onSend: () => { sent = true; } });
         if (!sent) await note(was); // no try after all (too busy, say)
         else if (got && account() === me && await save()) await note({ posts: START_POSTS });
       } catch (_) {} // storage failed: not asked for, as it couldn't be noted

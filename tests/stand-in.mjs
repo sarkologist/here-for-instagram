@@ -358,7 +358,7 @@ function guardedAddon() {
   if (!addonPath) {
     addonPath = mkdtempSync(join(tmpdir(), 'sinsta-guard-'));
     const copy = structuredClone(manifest);
-    for (const file of [...Object.values(copy.icons), ...CONTENT.js, ...CONTENT.css]) {
+    for (const file of [...Object.values(copy.icons), ...copy.background.scripts, ...CONTENT.js, ...CONTENT.css]) {
       copyFileSync(join(ROOT, file), join(addonPath, file));
     }
     copy.content_scripts[0].js.unshift('observer-guard.js');
