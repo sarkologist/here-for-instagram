@@ -8,16 +8,10 @@ const SinstaPacing = (() => {
   const key = account => 'sinsta-pacing-' + account;
   const backgroundLimit = 20;
 
-  // Count starts in rolling windows. Minute buckets for the longer windows
-  // expire only when the whole bucket is outside, up to 59s late.
-  function decide(state, kind, now) {
-    const background = kind !== 'foreground';
-    const discovery = kind === 'discovery';
-    state.starts = (state.starts || []).filter(t => t > now - minute);
-    state.background = (state.background || []).filter(t => t > now - minute);
-    state.minutes = (state.minutes || []).filter(([end]) => end > now - day);
+  function requestLimit(state, now) {
     let hourly = 0, daily = 0;
-    for (const [end, count] of state.minutes) {
+    for (const [end, count] of state.minutes || []) {
+      if (end <= now - day) continue;
       if (end > now - hour) hourly += count;
       daily += count;
     }
@@ -31,6 +25,18 @@ const SinstaPacing = (() => {
       if (block >= Math.max(h, d)) return { reason: 'instagram', until: block };
       return { reason: d >= h ? 'daily' : 'hourly', until: Math.max(h, d) };
     }
+  }
+
+  // Count starts in rolling windows. Minute buckets for the longer windows
+  // expire only when the whole bucket is outside, up to 59s late.
+  function decide(state, kind, now) {
+    const background = kind !== 'foreground';
+    const discovery = kind === 'discovery';
+    state.starts = (state.starts || []).filter(t => t > now - minute);
+    state.background = (state.background || []).filter(t => t > now - minute);
+    state.minutes = (state.minutes || []).filter(([end]) => end > now - day);
+    const limit = requestLimit(state, now);
+    if (limit) return limit;
     if (background && (state.pause > now || state.background.length >= backgroundLimit)) return false;
     if (discovery && now < state.discovery + 15000) return state.discovery + 15000 - now;
 
@@ -94,7 +100,8 @@ const SinstaPacing = (() => {
             // storage failed and decline the request rather than bypass pacing.
             try {
               if (storage) await storage.set({ [id]: state });
-              job.resolve({ allowed: job.priority !== 0, pause: state.pause });
+              const limit = job.kind === 'limit' ? requestLimit(state, now) : null;
+              job.resolve({ allowed: job.priority !== 0, pause: state.pause, ...limit });
             } catch (_) {
               job.resolve({ allowed: false, pause: state.pause, reason: 'storage' });
             }

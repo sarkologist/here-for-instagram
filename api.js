@@ -110,17 +110,23 @@ const Sinsta = (() => {
     return `${why} Reload this tab after ${when}.`;
   }
 
+  // A feed may fail before requesting anything (e.g. missing page tokens).
+  // Don’t blame an earlier refusal for that failure.
+  function watchRequests() {
+    const prior = refused;
+    return () => prior === refused ? '' : requestIssue();
+  }
+
   async function pace(account, kind, retryAt) {
     let result;
     try {
       result = await schedule({ type: 'sinsta-pace', account, kind, retryAt });
       if (result?.pause) pauses.set(account, result.pause);
-    } catch (_) {
-      result = { allowed: false, reason: 'connection' };
-    }
+    } catch (_) { /* disconnected */ }
     if (account !== me()) return false;
     if (!result) result = { allowed: false, reason: 'connection' };
     if (kind === 'foreground') refused = result.allowed ? null : { account, ...result };
+    if (kind === 'limit' && result.until) refused = { account, ...result };
     return result.allowed;
   }
 
@@ -1218,7 +1224,7 @@ const Sinsta = (() => {
   }
 
   return {
-    api, gql, followingPage, relationships, withFreshTokens, allowBackground, heldBack, requestIssue, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, gql, followingPage, relationships, withFreshTokens, allowBackground, heldBack, requestIssue, watchRequests, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     sendStory, sendPost, sendText, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, savedPage, collections, addToCollection, removeFromCollection, newCollection, follow,

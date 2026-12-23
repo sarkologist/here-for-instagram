@@ -236,6 +236,8 @@ test('a denied Home page explains why without trying another query, then recover
   answer = { allowed: false, reason: 'storage' };
   assert.equal(await client.feedPage('home'), null);
   assert.match(warnings.pop(), /request count in Firefox/);
+  const nextLoad = client.watchRequests();
+  assert.equal(nextLoad(), '');
   assert.equal(fetched, 0);
   answer = { allowed: true };
   assert.ok(await client.feedPage('home'));

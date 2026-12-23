@@ -107,7 +107,9 @@ test('Installed: a 429 stops requests in a new tab on the same account', async (
     return route.fulfill({ status: 429, body: '' });
   });
   const paused = 'button[title*="paused background requests"]';
+  const notice = tab => tab.getByRole('status').filter({ hasText: 'Instagram asked Here to wait. Reload this tab after' }).waitFor({ timeout: 8000 });
   await page.goto(ORIGIN + '/?variant=following');
+  await notice(page);
   await page.click('#sinsta-bar .sinsta-gear');
   await page.waitForSelector(paused, { state: 'attached', timeout: 8000 });
   assert.ok(denied);
@@ -117,7 +119,7 @@ test('Installed: a 429 stops requests in a new tab on the same account', async (
     if (['xhr', 'fetch'].includes(req.resourceType())) sent.push(new URL(req.url()).pathname);
   });
   await second.goto(ORIGIN + '/?variant=favorites');
-  await second.getByRole('status').filter({ hasText: 'Instagram asked Here to wait. Reload this tab after' }).waitFor({ timeout: 8000 });
+  await notice(second);
   await second.click('#sinsta-bar .sinsta-gear');
   await second.waitForSelector(paused, { state: 'attached', timeout: 8000 });
   assert.deepEqual(sent, []);

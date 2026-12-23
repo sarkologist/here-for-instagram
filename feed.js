@@ -978,12 +978,12 @@
     Object.assign(f, { loading: true, failed: false, sent: f.log.length });
     if (view === cur) syncStatus();
     // Session tokens can appear late. Don’t retry a refused request.
-    const jump = jumpSize(view, f), account = Sinsta.me();
+    const jump = jumpSize(view, f), account = Sinsta.me(), issue = Sinsta.watchRequests();
     const first = !jump && !f.after;
     // A profile's first page, just fetched for its card, isn't asked again.
     let page = fresh && !jump && isProfile(view) && !profileOf(view).tab ? Sinsta.heldProfilePage(profileOf(view).user) : null;
     // Not when Instagram has pushed back: retrying is what gets sessions flagged.
-    for (let attempt = 0; attempt < 3 && !page && !(attempt && (Sinsta.heldBack() || Sinsta.requestIssue())); attempt++) {
+    for (let attempt = 0; attempt < 3 && !page && !(attempt && (Sinsta.heldBack() || issue())); attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 1000 * attempt));
       if (account !== Sinsta.me()) break;
       page = jump ? await feedPage(view, null, jump) : await fetchPage(view, f.after);
@@ -1008,7 +1008,7 @@
     }
     if (!page) {
       f.failed = true;
-      if (view === cur && Sinsta.requestIssue()) Sinsta.toast(Sinsta.requestIssue());
+      if (view === cur && issue()) Sinsta.toast(issue());
       // A home view that never loaded falls back to Instagram's page. One
       // loading again (saved posts) keeps what it has, to try at the next visit.
       if (view !== 'reels' && fresh && !f.got) f.unavailable = 'failed';
