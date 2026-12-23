@@ -10,9 +10,9 @@ browser.runtime.onMessage.addListener(message => {
 const locks = new Map();
 browser.runtime.onConnect.addListener(port => {
   const name = port.name;
-  if (!/^sinsta-(favourites-by-account|discovery-\d+)$/.test(name)) return;
+  if (!/^sinsta-(favourites-by-account|(?:discovery|badge)-\d+)$/.test(name)) return;
   const queue = locks.get(name) || [];
-  if (queue.length && name.startsWith('sinsta-discovery-')) {
+  if (queue.length && name !== 'sinsta-favourites-by-account') {
     port.postMessage(false); // another tab is already checking this account
     return;
   }

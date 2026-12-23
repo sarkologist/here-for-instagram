@@ -32,6 +32,7 @@
         "seen.js",
         "feedback.js",
         "saved.js",
+        "notifications.js",
         "content.js",
         "wheel.js",
         "saving.js",

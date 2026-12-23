@@ -152,6 +152,7 @@ const Sinsta = (() => {
     if (typeof content === 'object' && content && content.fetch) fetchers.push(content.fetch.bind(content));
     fetchers.push(window.fetch.bind(window));
     for (const f of fetchers) {
+      if (opts.current && (document.hidden || !opts.current())) return null;
       if (!await pace(account, kind, undefined, purpose) || (opts.current && (document.hidden || !opts.current()))) return null;
       if (opts.onSend) opts.onSend();
       let res;
@@ -305,10 +306,10 @@ const Sinsta = (() => {
   // web (such as "X added a story" for accounts you get alerts for): the
   // badge total minus the categories the web panel lists. Reading the badge
   // doesn't mark anything as seen.
-  async function appOnlyNotifications() {
+  async function appOnlyNotifications(opts) {
     const t = tokens();
     if (!t || !t.device) return null;
-    const res = await gql(DOC_BADGE, { device_id: t.device }, true, { background: true });
+    const res = await gql(DOC_BADGE, { device_id: t.device }, true, { ...opts, background: true });
     const badge = res && res.data && res.data.xdt_notification_badge;
     const counts = badge && badge.badge_count;
     if (!counts) return null;
