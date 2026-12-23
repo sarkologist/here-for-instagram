@@ -23,6 +23,8 @@ Object.assign(Sinsta, (() => {
     const count = el('span', { className: 'fm-count' });
     const close = button('Close', icon(['M6 6l12 12M18 6L6 18']));
     const status = el('span', { role: 'status' });
+    const explanation = el('p', { className: 'fm-explanation' },
+      'Instagram doesn’t give Here your full Favourites list. We check the accounts you follow a few at a time to avoid Instagram’s limits. You can keep browsing.');
     const pause = el('button', { type: 'button' });
     const search = el('input', { type: 'search', placeholder: 'Find an account', ariaLabel: 'Find an account' });
     const sort = el('select', { ariaLabel: 'Sort favourites' },
@@ -33,7 +35,7 @@ Object.assign(Sinsta, (() => {
     const note = el('div', { className: 'fm-note', role: 'status', hidden: true });
     const dialog = el('dialog', { id: 'sinsta-manager', ariaLabel: 'Manage Favourites' },
       el('header', {}, el('h2', {}, 'Manage Favourites'), count, close),
-      el('div', { className: 'fm-progress' }, status, pause),
+      el('div', { className: 'fm-progress' }, status, pause), explanation,
       el('div', { className: 'fm-tools' }, search, sort),
       el('p', {}, 'Dates show the latest post Here has seen in your feeds.'),
       list, note);
@@ -75,6 +77,7 @@ Object.assign(Sinsta, (() => {
         : state.done ? `Checked ${date.format(state.done)}`
         : Sinsta.heldBack() || state.failed ? `Waiting to retry · ${checked} checked`
         : `Checking Following · ${checked} checked`;
+      explanation.hidden = !!(state.done || state.unavailable);
       pause.hidden = !!state.unavailable;
       pause.textContent = state.paused ? 'Resume' : state.done ? 'Pause updates' : 'Pause';
       const term = search.value.trim().replace(/^@/, '').toLowerCase();

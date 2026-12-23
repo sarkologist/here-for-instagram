@@ -34,7 +34,11 @@ test('Installed: Following then show_many find a silent favourite, with no profi
   // The first request must be automatic, before opening the manager.
   await page.waitForRequest('**/friendships/111/following/**', { timeout: 40000 });
   await manage();
+  const explanation = page.locator(panel + ' .fm-explanation');
+  assert.ok(await explanation.isVisible());
+  assert.match(await explanation.textContent(), /accounts you follow a few at a time/);
   await page.waitForSelector(panel + ' a[href="/quiet/"]', { timeout: 55000 });
+  await explanation.waitFor({ state: 'hidden', timeout: 3000 });
   assert.deepEqual(await handles(), ['@quiet', '@fav_of_a']);
   assert.equal(await page.locator(panel + ' small').first().textContent(), 'No posts seen');
   assert.notEqual(await page.locator(panel + ' small').last().textContent(), 'No posts seen');
