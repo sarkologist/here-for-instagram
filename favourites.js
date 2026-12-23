@@ -91,7 +91,7 @@ Object.assign(Sinsta, (() => {
   // The ordinary-page test harness uses Web Locks instead of Firefox ports.
   async function exclusive(name, work) {
     if (!storage || !browser.runtime) {
-      return navigator.locks.request(name, { ifAvailable: name !== KEY }, lock => lock && work());
+      return navigator.locks.request(name, { ifAvailable: name.startsWith('sinsta-discovery-') }, lock => lock && work());
     }
     const port = browser.runtime.connect({ name });
     try {

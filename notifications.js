@@ -45,27 +45,28 @@ Sinsta.notifications = (trayReel) => {
     const account = me();
     if (!account || document.hidden) return;
     const id = key(account);
-    const current = () => account === me() && !document.hidden;
+    const visible = () => account === me() && !document.hidden;
     try {
       // A newly visible tab may have missed the broadcast.
       const cached = await read(id);
-      if (!current()) return;
+      if (!visible()) return;
       show(account, cached);
       const due = state => !state.at || Date.now() - state.at >= BADGE_MS || state.at < afterClick;
       if (!due(cached) || !Sinsta.allowBackground(1)) return;
       await favourites.exclusive(id, async () => {
         const state = await read(id);
-        if (!current() || !due(state)) return;
+        if (!visible() || !due(state)) return;
+        // A slow lookup must not hold up a check after opening Notifications.
+        const signal = AbortSignal.timeout(15000);
+        const current = () => visible() && !signal.aborted;
         const write = async () => {
           if (storage) await storage.set({ [id]: state });
           else localStorage.setItem(id, JSON.stringify(state));
           show(account, state);
         };
-        const at = Date.now();
-        let sent = false;
-        const n = await Sinsta.appOnlyNotifications({ current, onSend() { sent = true; } });
-        if (!sent) return;
-        if (account !== me()) return;
+        let at;
+        const n = await Sinsta.appOnlyNotifications({ current, signal, onSend() { at = Date.now(); } });
+        if (!at || account !== me()) return;
         state.at = at;
         if (n === null) return write(); // share failed attempts too
         const now = Math.floor(at / 1000);
@@ -81,7 +82,7 @@ Sinsta.notifications = (trayReel) => {
         state.quietAt = now;
         await write();
         if (!n || state.guesses || !current() || !Sinsta.allowBackground(4)) return;
-        const found = await guessAppOnly(state.windows, current);
+        const found = await guessAppOnly(state.windows, current, signal);
         if (!current()) return;
         state.guesses = found;
         await write();
@@ -89,9 +90,10 @@ Sinsta.notifications = (trayReel) => {
     } catch (_) { /* Try again on the next visible check. */ }
   }
 
-  async function guessAppOnly(windows, current) {
-    const favIds = favourites.ids();
-    const opts = { background: true, current, purpose: 'guesses' };
+  async function guessAppOnly(windows, current, signal) {
+    // Visibility can change before the DOM sweep updates the active ID set.
+    const favIds = new Set(favourites.entries().map(([id]) => id));
+    const opts = { background: true, current, signal, purpose: 'guesses' };
     const since = Math.min(...windows.map((w) => w[0]));
     const inWindow = (t) => windows.some(([a, b]) => t > a && t <= b + 60);
     // Instagram's stories tray stops at 120 accounts, so favourites' stories
@@ -99,7 +101,7 @@ Sinsta.notifications = (trayReel) => {
     // for accounts you care about.
     const [tray, favReelsNow, posts] = await Promise.all([
       api('/api/v1/feed/reels_tray/', opts),
-      favIds ? fetchReels([...favIds], opts) : null,
+      favIds.size ? fetchReels([...favIds], opts) : null,
       recentPosts(since, 4, opts),
     ]);
     if (!current()) return [];
@@ -107,7 +109,7 @@ Sinsta.notifications = (trayReel) => {
     for (const reel of [...((tray && tray.tray) || []).map(trayReel), ...(favReelsNow || [])]) {
       if (reel && !reelsById.has(reel.id)) reelsById.set(reel.id, reel);
     }
-    const fav = (user) => !!(favIds && favIds.has(userIds.get(user)));
+    const fav = (user) => favIds.has(userIds.get(user));
     const found = [];
     for (const reel of reelsById.values()) {
       if (!inWindow(reel.latest)) continue;

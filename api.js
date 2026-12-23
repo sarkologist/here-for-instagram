@@ -158,7 +158,7 @@ const Sinsta = (() => {
       let res;
       let text;
       try {
-        res = await f(url, init);
+        res = await f(url, opts.signal ? { ...init, signal: opts.signal } : init);
       } catch (e) {
         lastFailure = `${where}: ${e}`;
         continue; // this fetch couldn't be used: try the next
