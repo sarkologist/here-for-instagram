@@ -33,6 +33,8 @@ If a feed can't be loaded, that view shows Instagram's own page instead, filtere
 
 Open **Manage** beside the active Favourites tab, or **Manage Favourites** in Settings. Search by username or sort the list. Quietest first puts accounts with no posts seen at the top, then those with the oldest posts. Dates come from the latest post by each favourite Here has encountered in your home feeds. Someone may have posted more recently. Select a username to open their profile in a new tab. Click a filled star to remove someone without unfollowing them. **Undo** adds them back.
 
+If you can’t add someone, Manage Favourites opens with their name under **Pending**. Remove a favourite to make room, then choose **Add** next to the person you want. **Dismiss** takes them off the pending list. Here saves this list separately for each account in this browser. It never adds anyone automatically.
+
 The count shows known favourites out of Instagram’s limit of 50. Following and Favourites start discovery automatically. Here checks your Following list in the background while the tab is visible, using the same two web requests as Instagram’s Following dialog. You can carry on browsing, pause or resume in Manage Favourites, or close the tab and continue on another visit. Each signed-in account keeps its own progress.
 
 Here checks up to 12 accounts at a time with at least 15 seconds between requests, giving priority to browsing. Each group usually takes two requests, so checking 1,000 accounts can take about 42 minutes of active browsing or longer. Here stops at the end of Following or once it confirms all 50 stars. A new check starts after a week. If Instagram turns down a request, the list stays available and Here waits before continuing.

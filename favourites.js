@@ -16,6 +16,9 @@ Object.assign(Sinsta, (() => {
 
   const KEY = 'sinsta-favourites-by-account';
   const STARTED_KEY = 'sinsta-favourites-started';
+  const PENDING = 'sinsta-pending-favourites';
+  let pending = {};
+  const edits = [];
   const POSTS = 'sinsta-favourite-posts';
   const limit = 50;
   const PIN_MS = 2 * 60000;
@@ -74,6 +77,7 @@ Object.assign(Sinsta, (() => {
     try {
       posts = await read(POSTS);
       stored = await read(KEY);
+      pending = await read(PENDING);
     } catch (_) {
       unreadable = true;
     }
@@ -101,12 +105,30 @@ Object.assign(Sinsta, (() => {
 
   const withStorage = work => exclusive(KEY, work);
 
+  // Keep the latest attempt first. A failed profile lookup leaves only a
+  // username until the user chooses Add again.
+  function applyEdit(data, [me, id, user, add]) {
+    const rows = data[me] || [];
+    data[me] = rows.filter(([key, name]) => !(id && key === id) && name !== user);
+    if (add) data[me].unshift([id, user]);
+  }
+
+  function editPending(id, user, add) {
+    const me = account();
+    if (!me || !byAccount || (add && (ids.has(id) || names.has(user)))) return;
+    const edit = [me, id, user, add];
+    applyEdit(pending, edit);
+    edits.push(edit);
+    changed();
+    return save();
+  }
+
   // Resolves to whether everything set so far is stored. What isn't is tried
   // again with the next save.
   function save() {
     saving = saving.then(async () => {
       if (unreadable) return false;
-      if (!unsaved.length && !pendingPosts.length) return true;
+      if (!unsaved.length && !pendingPosts.length && !edits.length) return true;
       try {
         return await withStorage(persist);
       } catch (_) { return false; }
@@ -128,6 +150,13 @@ Object.assign(Sinsta, (() => {
       await write(KEY, stored);
       unsaved.splice(0, n);
     }
+    if (edits.length) {
+      const data = await read(PENDING);
+      const n = edits.length;
+      for (const edit of edits) applyEdit(data, edit);
+      await write(PENDING, data);
+      edits.splice(0, n);
+    }
     if (pendingPosts.length) {
       const latest = await read(POSTS);
       const n = pendingPosts.length;
@@ -144,7 +173,11 @@ Object.assign(Sinsta, (() => {
   function receive(key, data) {
     if (!byAccount || !data) return;
     const me = account();
-    if (key === POSTS) {
+    if (key === PENDING) {
+      pending = data;
+      for (const edit of edits) applyEdit(pending, edit);
+      changed();
+    } else if (key === POSTS) {
       const mine = posts[me] ||= {};
       for (const [id, time] of Object.entries(data[me] || {})) mine[id] = Math.max(mine[id] || 0, time);
       changed();
@@ -161,10 +194,10 @@ Object.assign(Sinsta, (() => {
   }
   if (storage) browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    for (const key of [KEY, POSTS]) if (changes[key]) receive(key, changes[key].newValue);
+    for (const key of [KEY, POSTS, PENDING]) if (changes[key]) receive(key, changes[key].newValue);
   });
   else window.addEventListener('storage', e => {
-    if (e.key === KEY || e.key === POSTS) receive(e.key, JSON.parse(e.newValue));
+    if (e.key === KEY || e.key === POSTS || e.key === PENDING) receive(e.key, JSON.parse(e.newValue));
   });
 
   // What a home feed's post or a profile card said about an account.
@@ -193,6 +226,9 @@ Object.assign(Sinsta, (() => {
     // An unfollow takes them out by name, under whatever id the list has.
     if (!on && pin && !remote && !(id in mine)) id = Object.keys(mine).find((k) => mine[k] === username) || id;
     if (pin) pinnedUntil.set(id, Date.now() + PIN_MS);
+    if (on && pending[me]?.some(([key, name]) => key === id || name === username)) {
+      editPending(id, username, false);
+    }
     const was = mine[id];
     if (on ? was === username : was === undefined) {
       if (switched) changed();
@@ -284,6 +320,8 @@ Object.assign(Sinsta, (() => {
   return {
     favourites: {
       limit, hear, save, exclusive, withStorage,
+      editPending,
+      pending: () => (pending[account()] || []).filter(([id, user]) => !ids.has(id) && !names.has(user)),
       entries: () => Object.entries(byAccount?.[account()] || {}),
       lastPost: id => posts[account()]?.[id] || 0,
       ids: () => (byAccount ? ids : null),

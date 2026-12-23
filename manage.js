@@ -31,7 +31,11 @@ Object.assign(Sinsta, (() => {
       el('option', { value: 'old' }, 'Quietest first'),
       el('option', { value: 'new' }, 'Most recent'),
       el('option', { value: 'name' }, 'Username'));
-    const list = el('ul', {});
+    const hint = el('p', {});
+    const waiting = el('ul', { ariaLabel: 'Pending favourites' });
+    const pending = el('section', { className: 'fm-pending' },
+      el('h3', {}, 'Pending'), hint, waiting);
+    const list = el('ul', { ariaLabel: 'Current favourites' });
     const note = el('div', { className: 'fm-note', role: 'status', hidden: true });
     const dialog = el('dialog', { id: 'sinsta-manager', ariaLabel: 'Manage Favourites' },
       el('header', {}, el('h2', {}, 'Manage Favourites'), count, close),
@@ -43,19 +47,23 @@ Object.assign(Sinsta, (() => {
     const current = () => dialog.open && me() === account;
     const busy = new Set();
 
-    async function change(id, username, want) {
-      if (!current() || busy.has(id) || favs.ids()?.has(id) === want) return;
-      busy.add(id);
+    async function change(key, username, want, fromPending = false) {
+      const token = key || username;
+      if (!current() || busy.has(token) || (key && favs.ids()?.has(key) === want)) return;
+      busy.add(token);
       note.hidden = true;
       render();
-      const result = await Sinsta.setFavourite(id, want);
-      busy.delete(id);
+      const id = key || await Sinsta.lookUpId(username);
+      const result = id && me() === account && (!want || favs.ids().size < favs.limit)
+        ? await Sinsta.setFavourite(id, want) : null;
+      busy.delete(token);
       if (me() !== account) return;
       if (result === want) favs.set(id, username, want, true);
+      else if (want && !fromPending) favs.editPending(id, username, true);
       if (!current()) return;
       note.hidden = false;
       if (result !== want) note.replaceChildren(`Couldn’t update @${username}. Try again later.`);
-      else if (want) note.replaceChildren(`Restored @${username}.`);
+      else if (want) note.replaceChildren(`${fromPending ? 'Added' : 'Restored'} @${username}.`);
       else {
         const undo = button('Undo removal', 'Undo');
         undo.onclick = () => change(id, username, true);
@@ -65,10 +73,36 @@ Object.assign(Sinsta, (() => {
       render();
     }
 
+    const profile = user => el('a', { href: '/' + encodeURIComponent(user) + '/', target: '_blank', rel: 'noopener' }, '@' + user);
+
+    function renderPending(full) {
+      const rows = favs.pending();
+      if (!rows.length) return pending.remove();
+      if (!pending.isConnected) dialog.querySelector('header').after(pending);
+      hint.textContent = full ? 'All 50 spots are taken. Remove a favourite below, then choose Add.'
+        : 'Try Add again. If you have 50 favourites, remove one below first.';
+      const focused = document.activeElement?.dataset.pendingAction;
+      waiting.replaceChildren(...rows.map(([id, user]) => {
+        const add = button(`Add @${user} to Favourites`, 'Add');
+        const dismiss = button(`Dismiss @${user} from pending`, 'Dismiss');
+        add.dataset.pendingAction = 'add:' + (id || user);
+        dismiss.dataset.pendingAction = 'dismiss:' + (id || user);
+        add.disabled = full || busy.has(id || user);
+        dismiss.disabled = busy.has(id || user);
+        add.onclick = () => change(id, user, true, true);
+        dismiss.onclick = () => {
+          if (current()) favs.editPending(id, user, false);
+        };
+        return el('li', {}, profile(user), add, dismiss);
+      }));
+      if (focused) [...waiting.querySelectorAll('button')].find(b => b.dataset.pendingAction === focused)?.focus({ preventScroll: true });
+    }
+
     function render() {
       if (!current()) return dialog.close();
       const state = discovery.status();
       const entries = favs.entries();
+      renderPending(entries.length >= favs.limit);
       count.textContent = `${entries.length} / ${favs.limit}`;
       const checked = (state.checked || 0).toLocaleString();
       status.textContent = state.unavailable ? 'Can’t save progress in this browser.'
@@ -93,8 +127,7 @@ Object.assign(Sinsta, (() => {
         star.disabled = busy.has(id);
         star.onclick = () => change(id, user, false);
         const time = favs.lastPost(id);
-        const link = el('a', { href: '/' + encodeURIComponent(user) + '/', target: '_blank', rel: 'noopener' }, '@' + user);
-        return el('li', {}, el('div', {}, link, el('small', {}, time ? date.format(time * 1000) : 'No posts seen')), star);
+        return el('li', {}, el('div', {}, profile(user), el('small', {}, time ? date.format(time * 1000) : 'No posts seen')), star);
       }));
       if (!rows.length) list.append(el('li', { className: 'fm-empty' }, term ? 'No matching favourites.' : 'No favourites found yet.'));
       if (focused) [...list.querySelectorAll('button')].find(b => b.dataset.favId === focused)?.focus({ preventScroll: true });
