@@ -1290,34 +1290,29 @@
     const id = userIds.get(b.dataset.user);
     const on = !!(favIds && id && favIds.has(id));
     const full = !!(!on && favIds && favIds.size >= FAV_MAX);
-    // Not disabled when full, so the tooltip explaining why still shows.
     b.disabled = !favIds || b.dataset.busy === '1';
-    b.setAttribute('aria-disabled', String(full));
     b.setAttribute('aria-pressed', String(on));
     b.title = on ? 'Remove from Favourites'
-      : full ? `Favourites is full (Instagram allows ${FAV_MAX})`
+      : full ? `Manage Favourites to make room for @${b.dataset.user}`
         : 'Add to Favourites';
   }
 
   async function toggleFav(b) {
     if (!favIds || b.dataset.busy) return;
-    if (b.getAttribute('aria-disabled') === 'true') {
-      favNote(b, `Favourites is full: Instagram allows ${FAV_MAX}. Open Manage Favourites in Settings to remove someone.`);
-      return;
-    }
     b.dataset.busy = '1';
     syncFav(b);
-    const accountId = account();
-    const id = await lookUpId(b.dataset.user);
-    const want = !(id && favIds.has(id));
-    const now = id && account() === accountId ? await setFavourite(id, want) : null;
+    const accountId = account(), user = b.dataset.user;
+    const want = b.getAttribute('aria-pressed') !== 'true';
+    const id = await lookUpId(user);
+    const canChange = accountId && account() === accountId && id && favIds.has(id) !== want;
+    const now = canChange && (!want || favIds.size < FAV_MAX) ? await setFavourite(id, want) : null;
     delete b.dataset.busy;
-    if (now !== want) {
-      if (id && want) favNote(b, `Couldn't add to Favourites. If you already have ${FAV_MAX}, remove someone first.`);
-      else if (now === null) favNote(b, "Couldn't update Favourites. Try again, or use the menu on their profile.");
-      else favNote(b, 'Instagram refused the change.');
-    }
-    if (now !== null && account() === accountId) favs.set(id, b.dataset.user, now, true);
+    if (!accountId || account() !== accountId) return syncFav(b);
+    if (now === want) favs.set(id, user, now, true);
+    else if (want) {
+      favs.editPending(id, user, true);
+      Sinsta.manageFavourites();
+    } else favNote(b, "Couldn't update Favourites. Try again, or use the menu on their profile.");
     syncFav(b);
     schedule();
   }

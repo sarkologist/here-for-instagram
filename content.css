@@ -343,12 +343,11 @@ main a[href*="variant=home"] {
   cursor: pointer;
 }
 
-.sinsta-fav:hover:not(:disabled):not([aria-disabled="true"]) {
+.sinsta-fav:hover:not(:disabled) {
   background: rgb(var(--ig-secondary-button-hover, 219, 219, 219));
 }
 
-.sinsta-fav:disabled,
-.sinsta-fav[aria-disabled="true"] {
+.sinsta-fav:disabled {
   cursor: default;
   opacity: 0.5;
 }

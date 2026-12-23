@@ -1421,8 +1421,71 @@ test('Profile card: a failed add explains the possible limit with fewer than 50 
   await page.hover('.sf-post .sf-user');
   const star = page.locator('.sinsta-card .sinsta-fav');
   await star.click();
-  assert.match(await page.textContent('.sinsta-card .sinsta-fav-note'), /If you already have 50, remove someone first/);
-  assert.equal(await star.getAttribute('aria-pressed'), 'false');
+  const pending = page.locator('.fm-pending');
+  assert.match(await pending.textContent(), /If you have 50 favourites/);
+  await pending.getByText('Add', { exact: true }).click();
+  await page.waitForSelector('.fm-note:has-text("Couldn’t")');
+  assert.deepEqual(await pending.locator('a').allTextContents(), ['@alice']);
+  await page.reload();
+  await page.click('.sinsta-gear');
+  await page.click('.sinsta-set-manage');
+  await pending.getByText('Dismiss').click();
+  await pending.waitFor({ state: 'detached' });
+  assert.equal(await page.locator('#sinsta-manager a[href="/alice/"]').count(), 0);
+});
+
+test('Profile card: a full list carries pending accounts through removal until an explicit Add', async () => {
+  const stars = Object.fromEntries(Array.from({ length: 49 }, (_, i) => [100 + i, 'quiet_' + i]));
+  await open('following', { ...LIST, 'sinsta-favourites-by-account': { 111: { ...stars, 3: 'fav_of_a' } },
+    'sinsta-discovery-111': { paused: true }, 'sinsta-pending-favourites': { 111: [['2', 'carol']], 222: [['4', 'dave'], ['2', 'carol']] } });
+  await posts();
+  const calls = [];
+  await page.route('**/api/graphql', route => {
+    const form = new URLSearchParams(route.request().postData());
+    if (form.get('doc_id') !== '27833939016209017') return route.fallback();
+    const input = JSON.parse(form.get('variables')).input;
+    calls.push([input.add, input.remove]);
+    return route.fulfill({ json: { data: { xig_update_feed_favorites: {
+      user_id_and_relationship_infos: [{ relationship_info: { is_feed_favorite: input.add.length > 0 } }],
+    } } } });
+  });
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.click('.sinsta-card .sinsta-fav');
+  const pending = page.locator('.fm-pending');
+  const add = pending.getByRole('button', { name: 'Add @alice to Favourites' });
+  assert.equal(await add.isDisabled(), true);
+  assert.deepEqual(await pending.locator('a').allTextContents(), ['@alice', '@carol']);
+  assert.deepEqual(calls, []);
+  await page.fill('#sinsta-manager input', 'quiet_0');
+  await page.click('[aria-label="Remove @quiet_0 from Favourites"]');
+  await page.waitForSelector('.fm-note button');
+  assert.deepEqual(calls, [[[], ['100']]]);
+  await add.click();
+  await page.waitForSelector('.fm-note:has-text("Added @alice")');
+  assert.deepEqual(calls, [[[], ['100']], [['1'], []]]);
+  assert.deepEqual(await pending.locator('a').allTextContents(), ['@carol']);
+  assert.equal(await page.textContent('.fm-count'), '50 / 50');
+  const other = await newTab();
+  await other.goto(ORIGIN + '/?variant=favorites');
+  const dismiss = pending.getByRole('button', { name: 'Dismiss @carol from pending' });
+  await dismiss.focus();
+  await other.evaluate(() => {
+    const key = 'sinsta-pending-favourites';
+    const data = JSON.parse(localStorage.getItem(key));
+    data[111].unshift(['4', 'dave']);
+    localStorage.setItem(key, JSON.stringify(data));
+  });
+  await pending.getByText('@dave').waitFor({ timeout: 3000 });
+  assert.ok(await dismiss.evaluate(b => document.activeElement === b));
+  await other.close();
+  await page.evaluate(() => {
+    document.cookie = 'ds_user_id=222; path=/';
+    document.querySelector('[aria-label="Dismiss @carol from pending"]').click();
+  });
+  await page.waitForSelector('#sinsta-manager', { state: 'detached', timeout: 3000 });
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-pending-favourites')));
+  assert.deepEqual(stored, { 111: [['4', 'dave'], ['2', 'carol']], 222: [['4', 'dave'], ['2', 'carol']] });
 });
 
 test('Profile card: Following asks before unfollowing; Follow follows; the grid follows suit', async () => {
