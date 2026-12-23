@@ -73,7 +73,19 @@ Object.assign(Sinsta, (() => {
       render();
     }
 
-    const profile = user => el('a', { href: '/' + encodeURIComponent(user) + '/', target: '_blank', rel: 'noopener' }, '@' + user);
+    // Reuse the anchor through discovery updates while a hover is in flight.
+    const links = new Map();
+    function profile(id, user) {
+      const key = id || user;
+      let link = links.get(key);
+      if (link?.dataset.cardUser !== user) {
+        link = el('a', { href: '/' + encodeURIComponent(user) + '/', target: '_blank', rel: 'noopener' }, '@' + user);
+        link.dataset.cardUser = user;
+        if (id) link.dataset.cardId = id;
+        links.set(key, link);
+      }
+      return link;
+    }
 
     function renderPending(full) {
       const rows = favs.pending();
@@ -93,7 +105,7 @@ Object.assign(Sinsta, (() => {
         dismiss.onclick = () => {
           if (current()) favs.editPending(id, user, false);
         };
-        return el('li', {}, profile(user), add, dismiss);
+        return el('li', {}, profile(id, user), add, dismiss);
       }));
       if (focused) [...waiting.querySelectorAll('button')].find(b => b.dataset.pendingAction === focused)?.focus({ preventScroll: true });
     }
@@ -127,7 +139,7 @@ Object.assign(Sinsta, (() => {
         star.disabled = busy.has(id);
         star.onclick = () => change(id, user, false);
         const time = favs.lastPost(id);
-        return el('li', {}, el('div', {}, profile(user), el('small', {}, time ? date.format(time * 1000) : 'No posts seen')), star);
+        return el('li', {}, el('div', {}, profile(id, user), el('small', {}, time ? date.format(time * 1000) : 'No posts seen')), star);
       }));
       if (!rows.length) list.append(el('li', { className: 'fm-empty' }, term ? 'No matching favourites.' : 'No favourites found yet.'));
       if (focused) [...list.querySelectorAll('button')].find(b => b.dataset.favId === focused)?.focus({ preventScroll: true });
@@ -151,6 +163,7 @@ Object.assign(Sinsta, (() => {
     const guard = setInterval(() => { if (!current()) dialog.close(); }, 1000);
     dialog.onclose = () => {
       clearInterval(guard);
+      if (dialog === panel) Sinsta.closeProfileCard();
       dialog.remove();
       if (dialog === panel) panel = refresh = null;
     };
@@ -162,7 +175,12 @@ Object.assign(Sinsta, (() => {
 
   // Leave keyboard navigation and scrolling to the native modal.
   for (const type of ['keydown', 'wheel']) window.addEventListener(type, e => {
-    if (panel?.open) e.stopImmediatePropagation();
+    if (!panel?.open) return;
+    if (e.key === 'Escape' && panel.querySelector('.sinsta-confirm, .sinsta-card')) {
+      e.preventDefault();
+      Sinsta.closeProfileCard();
+    }
+    e.stopImmediatePropagation();
   }, true);
   favs.onChange(() => refresh?.());
   discovery.onChange(() => refresh?.());

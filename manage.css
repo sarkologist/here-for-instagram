@@ -14,7 +14,7 @@
 #sinsta-bar[data-view="favorites"] .sinsta-manage { display: flex; }
 #sinsta-bar.sinsta-snug .sinsta-manage span { display: none; }
 .sinsta-manage:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-.sinsta-manage svg, #sinsta-manager svg {
+.sinsta-manage svg, #sinsta-manager :where(header, li, .fm-progress, .fm-note) svg {
   width: 19px;
   height: 19px;
   fill: none;
@@ -53,17 +53,17 @@ html:has(#sinsta-manager[open]) { overflow: hidden; }
 }
 #sinsta-manager[open] { display: flex; flex-direction: column; }
 #sinsta-manager::backdrop { background: #0008; }
-#sinsta-manager :is(header, .fm-tools, .fm-progress, li, .fm-note:not([hidden])) {
+#sinsta-manager :where(header, .fm-tools, .fm-progress, li, .fm-note:not([hidden])) {
   display: flex;
   align-items: center;
   gap: 10px;
   justify-content: space-between;
   padding: 0 20px;
 }
-#sinsta-manager header { padding-block: 12px 0; }
+#sinsta-manager header { flex: none; padding: 10px 12px 10px 20px; }
 #sinsta-manager h2 { font: 700 19px/1.2 system-ui; letter-spacing: -.4px; margin: 0; }
 #sinsta-manager .fm-count { margin-right: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#sinsta-manager button {
+#sinsta-manager :where(header, li, .fm-progress, .fm-note) button {
   background: none;
   color: inherit;
   padding: 8px;
@@ -73,10 +73,10 @@ html:has(#sinsta-manager[open]) { overflow: hidden; }
   font-weight: 600;
   cursor: pointer;
 }
-#sinsta-manager button:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
-#sinsta-manager button:disabled { opacity: .4; cursor: wait; }
-#sinsta-manager svg { display: block; }
-#sinsta-manager .fm-progress { min-height: 38px; font-size: 13px; }
+#sinsta-manager :where(header, li, .fm-progress, .fm-note) button:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+#sinsta-manager :where(header, li, .fm-progress, .fm-note) button:disabled { opacity: .4; cursor: wait; }
+#sinsta-manager :where(header, li, .fm-progress, .fm-note) svg { display: block; }
+#sinsta-manager .fm-progress { min-height: 38px; padding-right: 12px; font-size: 13px; }
 #sinsta-manager :is(p, small, .fm-count, .fm-progress span) { color: var(--muted); }
 #sinsta-manager :is(input, select) {
   box-sizing: border-box;
@@ -95,8 +95,8 @@ html:has(#sinsta-manager[open]) { overflow: hidden; }
 #sinsta-manager li { min-height: 60px; }
 #sinsta-manager li + li { border-top: 1px solid var(--line); }
 #sinsta-manager li div { min-width: 0; }
-#sinsta-manager a { color: inherit; font-weight: 600; overflow-wrap: anywhere; text-decoration: none; }
-#sinsta-manager a:hover { text-decoration: underline; }
+#sinsta-manager li a { color: inherit; font-weight: 600; overflow-wrap: anywhere; text-decoration: none; }
+#sinsta-manager li a:hover { text-decoration: underline; }
 #sinsta-manager small { display: block; font-size: 13px; }
 #sinsta-manager li svg { fill: currentColor; width: 23px; height: 23px; color: #e4485b; }
 #sinsta-manager li button:hover svg { fill: none; }
@@ -105,15 +105,21 @@ html:has(#sinsta-manager[open]) { overflow: hidden; }
 
 #sinsta-manager .fm-pending {
   flex: none;
-  margin: 12px 0 4px;
+  margin: 0 0 4px;
   padding-top: 10px;
   background: color-mix(in srgb, currentColor 4%, transparent);
 }
 #sinsta-manager .fm-pending h3 { margin: 0 20px; font: 700 15px system-ui; }
 #sinsta-manager .fm-pending p { margin-block: 3px 8px; }
 #sinsta-manager .fm-pending ul { max-height: min(132px, 18dvh); }
-#sinsta-manager .fm-pending li { min-height: 44px; gap: 4px; }
+#sinsta-manager .fm-pending li { min-height: 44px; gap: 4px; padding-right: 12px; }
 #sinsta-manager .fm-pending a { margin-right: auto; min-width: 0; }
 #sinsta-manager .fm-pending button:first-of-type { color: rgb(var(--ig-link, 0, 100, 224)); }
 #sinsta-manager .fm-pending button:disabled { cursor: default; }
 #sinsta-manager:has(.fm-pending) > ul { min-height: 100px; }
+
+#sinsta-manager .sinsta-card {
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}

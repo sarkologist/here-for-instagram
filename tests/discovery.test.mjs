@@ -122,3 +122,44 @@ test('Manage Favourites: 50 stars fit a narrow screen and pause survives reload'
   await manage();
   await page.getByText('Resume', { exact: true }).waitFor({ timeout: 3000 });
 });
+
+test('Manage Favourites: hover cards use saved IDs for quiet and pending accounts inside the dialog', async () => {
+  await freshContext({ ...FAVS, 'sinsta-discovery-111': { paused: true },
+    'sinsta-pending-favourites': { 111: [['2', 'carol']] } });
+  await logIn('111');
+  accounts['111'].feeds.favorites = [];
+  // Only the stand-in knows these posts. The page has never seen either author.
+  accounts['111'].feeds.home = [media('Quiet', 'fav_of_a'), media('Pending', 'carol')];
+  const lookups = [];
+  page.on('request', req => {
+    if (/^\/(fav_of_a|carol)\/$/.test(new URL(req.url()).pathname)) lookups.push(req.url());
+  });
+  await page.goto(ORIGIN + '/?variant=favorites');
+  await manage();
+  const card = page.locator(panel + ' .sinsta-card');
+  await page.hover(panel + ' li a[href="/fav_of_a/"]');
+  await card.waitFor({ timeout: 4000 });
+  assert.equal(await card.locator('.sinsta-card-user').textContent(), 'fav_of_a');
+  assert.ok(await page.locator(panel).evaluate(dialog => {
+    const header = dialog.querySelector('header').getBoundingClientRect();
+    const title = dialog.querySelector('h2').getBoundingClientRect();
+    const start = dialog.querySelector('.fm-pending').getBoundingClientRect().top;
+    const star = dialog.querySelector('li button[data-fav-id]');
+    const preview = dialog.querySelector('.sinsta-card').getBoundingClientRect();
+    return Math.abs(title.top - header.top - (start - title.bottom)) < 2 && title.top - header.top >= 12
+      && preview.right < star.getBoundingClientRect().left && getComputedStyle(star.querySelector('svg')).fill !== 'none';
+  }));
+  assert.equal(await card.locator('.sinsta-fav').getAttribute('aria-pressed'), 'true');
+  assert.equal(await card.locator('.sinsta-card-user').getAttribute('target'), '_blank');
+  await card.locator('.sinsta-card-follow').click({ timeout: 3000 });
+  await page.waitForSelector(panel + ' .sinsta-confirm', { timeout: 3000 });
+  await page.keyboard.press('Escape');
+  await page.hover('.fm-pending a');
+  await card.waitFor({ timeout: 4000 });
+  assert.equal(await card.locator('.sinsta-card-user').textContent(), 'carol');
+  assert.equal(await card.locator('.sinsta-fav').getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(lookups, []);
+  await page.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached', timeout: 2000 });
+  assert.ok(await page.isVisible(panel));
+});
