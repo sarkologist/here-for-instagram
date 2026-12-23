@@ -745,5 +745,25 @@ Object.assign(Sinsta, (() => {
     };
   }
 
-  return { zoomed, scrollMoves, besideColumn, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
+  function placeCard(a, card) {
+    const r = a.getBoundingClientRect();
+    const { offsetWidth: w, offsetHeight: h } = card;
+    const gap = 6;
+    const below = r.bottom + gap + h <= window.innerHeight || r.top - gap - h < 0;
+    const top = below ? r.bottom + gap : r.top - gap - h;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    let at = besideColumn(a, card) || { top: Math.max(8, top), left };
+    if (a.closest('dialog')) {
+      // Leave the name under the pointer and the row controls uncovered
+      // when possible. On narrow screens keep the whole preview in reach.
+      const side = r.left - gap - w >= 8 ? r.left - gap - w
+        : r.right + gap + w <= innerWidth - 8 ? r.right + gap : left;
+      const y = side === left ? top : (r.top + r.bottom - h) / 2;
+      at = { left: side, top: Math.max(8, Math.min(y, innerHeight - h - 8)) };
+    }
+    card.style.setProperty('top', `${at.top}px`, 'important');
+    card.style.setProperty('left', `${at.left}px`, 'important');
+  }
+
+  return { zoomed, scrollMoves, besideColumn, placeCard, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
 })());

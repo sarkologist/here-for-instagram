@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, besideColumn, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
+  const { api, go, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -1274,9 +1274,10 @@
     for (const b of document.querySelectorAll('.sinsta-fav')) syncFav(b);
   }
 
-  function favButton(user) {
+  function favButton(user, id) {
     const b = el('button', { type: 'button', className: 'sinsta-fav' }, icon(viewById('favorites').icon));
     b.dataset.user = user;
+    if (id) b.dataset.cardId = id;
     b.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1287,7 +1288,7 @@
   }
 
   function syncFav(b) {
-    const id = userIds.get(b.dataset.user);
+    const id = b.dataset.cardId || userIds.get(b.dataset.user);
     const on = !!(favIds && id && favIds.has(id));
     const full = !!(!on && favIds && favIds.size >= FAV_MAX);
     b.disabled = !favIds || b.dataset.busy === '1';
@@ -1303,7 +1304,7 @@
     syncFav(b);
     const accountId = account(), user = b.dataset.user;
     const want = b.getAttribute('aria-pressed') !== 'true';
-    const id = await lookUpId(user);
+    const id = b.dataset.cardId || await lookUpId(user);
     const canChange = accountId && account() === accountId && id && favIds.has(id) !== want;
     const now = canChange && (!want || favIds.size < FAV_MAX) ? await setFavourite(id, want) : null;
     delete b.dataset.busy;
@@ -1339,9 +1340,9 @@
   const CARD_HIDE_MS = 250; // grace for moving onto the card
   const CARD_TTL_MS = 30 * 60 * 1000;
   const CARD_POSTS = 9;
-  const CARD_SCOPE = '#sinsta-surface, #sinsta-reel-player';
+  const CARD_SCOPE = '#sinsta-surface, #sinsta-reel-player, #sinsta-manager li';
   const NOT_USERS = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'about', 'legal']);
-  const cards = new Map(); // username -> { at, job: Promise<card | null> }
+  const cards = new Map(); // user id -> { at, job: Promise<card | null> }
   const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
   let card = null; // the popup
   let cardLink = null; // the name it is for (or is about to be for)
@@ -1358,10 +1359,11 @@
   }
 
   // Fetched when a card is about to show, never on the way past a name, and
-  // only for accounts whose id the posts and comments already gave: finding
+  // only for accounts whose id the posts, comments or manager gave: finding
   // an id means fetching the whole profile page.
-  function cardData(user) {
-    const hit = cards.get(user);
+  function cardData(user, id = userIds.get(user)) {
+    if (!id) return Promise.resolve(null);
+    const hit = cards.get(id);
     if (hit && Date.now() - hit.at < CARD_TTL_MS) return hit.job;
     // Instagram's card query has only the latest three posts; the profile's
     // own grid query has its first nine as the profile shows them (pinned
@@ -1369,7 +1371,7 @@
     // already loaded (the profile visited, or an earlier card) does without
     // asking again, while the card's latest posts are all in it.
     const held = Sinsta.heldFirstPage(user);
-    if (!userIds.has(user) || !Sinsta.allowBackground(held ? 1 : 2)) return Promise.resolve(null);
+    if (!Sinsta.allowBackground(held ? 1 : 2)) return Promise.resolve(null);
     const nineOf = (items) => (items && items.length
       ? items.slice(0, CARD_POSTS).map((it) => ({ code: it.code, thumb: smallThumb(it.thumbs) }))
       : null);
@@ -1378,11 +1380,13 @@
       .then((p) => p && p.items, () => null)
       .then((items) => (landed = { items }).items);
     const grid = held ? null : fetchGrid();
-    const job = lookUpId(user)
-      .then(async (id) => {
-        const c = id && await userCard(id);
+    const job = userCard(id)
+      .then((c) => {
         if (!c) return null;
         c.id = id;
+        // A saved name may now belong to someone else. Only the ID query
+        // is authoritative for that account's photos.
+        if (c.username !== user) return c;
         if (held && c.recent.every((p) => held.some((it) => it.code === p.code))) {
           c.recent = nineOf(held) || c.recent;
           return c;
@@ -1400,8 +1404,8 @@
         return c;
       })
       .catch(() => null);
-    cards.set(user, { at: Date.now(), job });
-    job.then((got) => { if (!got) cards.delete(user); });
+    cards.set(id, { at: Date.now(), job });
+    job.then((got) => { if (!got) cards.delete(id); });
     return job;
   }
 
@@ -1423,35 +1427,23 @@
   }
 
   async function showCard(a, user) {
-    const got = await cardData(user);
+    const got = await cardData(user, a.dataset.cardId);
     if (cardLink !== a || !a.isConnected || !got) return;
     if (card) card.remove();
     card = buildCard(got);
     // In the top layer, above the player, which is there too.
-    document.body.append(card);
+    (a.closest('dialog') || document.body).append(card);
     if (card.showPopover) {
       card.popover = 'manual';
       card.showPopover();
     }
-    placeCard(a);
+    placeCard(a, card);
     if (got.more) {
       got.more.then(() => {
         redrawCard(got);
-        if (card && cardLink) placeCard(cardLink);
+        if (card && cardLink) placeCard(cardLink, card);
       });
     }
-  }
-
-  function placeCard(a) {
-    const r = a.getBoundingClientRect();
-    const { offsetWidth: w, offsetHeight: h } = card;
-    const gap = 6;
-    const below = r.bottom + gap + h <= window.innerHeight || r.top - gap - h < 0;
-    const top = below ? r.bottom + gap : r.top - gap - h;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-    const at = besideColumn(a, card) || { top: Math.max(8, top), left };
-    card.style.setProperty('top', `${at.top}px`, 'important');
-    card.style.setProperty('left', `${at.left}px`, 'important');
   }
 
   function buildCard(c) {
@@ -1491,7 +1483,7 @@
     if (c.youFollow) {
       btn.textContent = 'Following';
       btn.addEventListener('click', () => confirmUnfollow(c));
-      row.append(btn, favButton(c.username));
+      row.append(btn, favButton(c.username, c.id));
     } else if (c.requested) {
       btn.textContent = 'Requested';
       btn.addEventListener('click', () => confirmUnfollow(c));
@@ -1506,8 +1498,11 @@
 
     const node = el('div', { className: 'sinsta-card', role: 'dialog' }, ...kids);
     node.dataset.user = c.username;
-    // Its links go through Instagram's router, closing the player if it's
-    // open, as the extension's other names do.
+    // Keep the manager open, just like its username links.
+    if (cardLink?.closest('#sinsta-manager')) {
+      for (const a of node.querySelectorAll('a')) { a.target = '_blank'; a.rel = 'noopener'; }
+      return node;
+    }
     node.addEventListener('click', (e) => {
       const a = e.target.closest('a[href]');
       if (!a) return;
@@ -1576,6 +1571,7 @@
   // As Instagram's card does: "Unfollow @name?" over the page.
   let confirmBox = null;
   function confirmUnfollow(c) {
+    const host = card?.closest('dialog') || document.body;
     hideCard();
     closeConfirm();
     const yes = el('button', { type: 'button', className: 'sinsta-confirm-yes' }, c.requested ? 'Withdraw request' : 'Unfollow');
@@ -1587,7 +1583,7 @@
       yes, no);
     const node = el('div', { className: 'sinsta-confirm' }, box);
     confirmBox = node;
-    document.body.append(node);
+    host.append(node);
     if (node.showPopover) {
       node.popover = 'manual';
       node.showPopover();
@@ -1654,13 +1650,13 @@
   // crosses it on the way to the card) leaves it be.
   window.addEventListener('scroll', (e) => {
     const t = e.target;
-    if (!card || card.contains(t)) return;
-    if (!cardLink || Sinsta.scrollMoves(t, cardLink)) hideCard();
+    if (card && cardLink && !card.contains(t) && Sinsta.scrollMoves(t, cardLink)) hideCard();
   }, true);
   document.addEventListener('click', (e) => {
     if (cardLink && !(card && card.contains(e.target))) hideCard();
   }, true);
   window.addEventListener('popstate', hideCard);
+  Sinsta.closeProfileCard = () => { hideCard(); closeConfirm(); };
   // The player reuses its name link from post to post as keys move it on.
   document.addEventListener('keydown', () => { if (cardLink) hideCard(); }, true);
 

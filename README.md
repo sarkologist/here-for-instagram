@@ -31,7 +31,7 @@ If a feed can't be loaded, that view shows Instagram's own page instead, filtere
 
 ## Manage Favourites
 
-Open **Manage** beside the active Favourites tab, or **Manage Favourites** in Settings. Search by username or sort the list. Quietest first puts accounts with no posts seen at the top, then those with the oldest posts. Dates come from the latest post by each favourite Here has encountered in your home feeds. Someone may have posted more recently. Select a username to open their profile in a new tab. Click a filled star to remove someone without unfollowing them. **Undo** adds them back.
+Open **Manage** beside the active Favourites tab, or **Manage Favourites** in Settings. Search by username or sort the list. Quietest first puts accounts with no posts seen at the top, then those with the oldest posts. Dates come from the latest post by each favourite Here has encountered in your home feeds. Someone may have posted more recently. Hover over a username in either list to preview the profile and recent posts. Select it to open the profile in a new tab. Click a filled star to remove someone without unfollowing them. **Undo** adds them back.
 
 If you can’t add someone, Manage Favourites opens with their name under **Pending**. Remove a favourite to make room, then choose **Add** next to the person you want. **Dismiss** takes them off the pending list. Here saves this list separately for each account in this browser. It never adds anyone automatically.
 
