@@ -96,14 +96,32 @@ const Sinsta = (() => {
     return !heldBack() && (backgroundStarts.get(me()) || []).filter(t => t > Date.now() - 60000).length + cost <= SinstaPacing.backgroundLimit;
   }
 
+  // A local refusal has no HTTP response. Keep it separate from pauses
+  // that affect only background work, and clear it on the next admission.
+  let refused;
+  function requestIssue() {
+    if (!refused || refused.account !== me()) return '';
+    const { reason, until } = refused;
+    if (reason === 'storage') return 'Here couldn’t access its request count in Firefox. Reload the extension and this tab.';
+    if (!until) return 'Here couldn’t reach its background script. Reload the extension and this tab.';
+    if (until <= Date.now()) return '';
+    const when = new Date(until).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    const why = reason === 'instagram' ? 'Instagram asked Here to wait.' : `Here reached its ${reason} request limit.`;
+    return `${why} Reload this tab after ${when}.`;
+  }
+
   async function pace(account, kind, retryAt) {
+    let result;
     try {
-      const result = await schedule({ type: 'sinsta-pace', account, kind, retryAt });
-      if (result.pause) pauses.set(account, result.pause);
-      return result.allowed && account === me();
+      result = await schedule({ type: 'sinsta-pace', account, kind, retryAt });
+      if (result?.pause) pauses.set(account, result.pause);
     } catch (_) {
-      return false; // no connection to the scheduler: no request
+      result = { allowed: false, reason: 'connection' };
     }
+    if (account !== me()) return false;
+    if (!result) result = { allowed: false, reason: 'connection' };
+    if (kind === 'foreground') refused = result.allowed ? null : { account, ...result };
+    return result.allowed;
   }
 
   async function pushback(account, why, response) {
@@ -330,6 +348,7 @@ const Sinsta = (() => {
       const i = (feedDoc + n) % DOC_FEEDS.length;
       res = await gql(DOC_FEEDS[i], variables, false, opts);
       const conn = res && res.data && res.data.xdt_api__v1__feed__timeline__connection;
+      if (!res && !opts?.background && requestIssue()) break;
       if (conn) {
         feedDoc = i;
         for (const e of conn.edges || []) {
@@ -341,7 +360,7 @@ const Sinsta = (() => {
       }
     }
     console.warn('Here for Instagram: the home feed query failed', variant,
-      res ? JSON.stringify(res.errors || res).slice(0, 300) : lastFailure);
+      res ? JSON.stringify(res.errors || res).slice(0, 300) : requestIssue() || lastFailure);
     return null;
   }
 
@@ -1199,7 +1218,7 @@ const Sinsta = (() => {
   }
 
   return {
-    api, gql, followingPage, relationships, withFreshTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
+    api, gql, followingPage, relationships, withFreshTokens, allowBackground, heldBack, requestIssue, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
     userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     sendStory, sendPost, sendText, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, savedPage, collections, addToCollection, removeFromCollection, newCollection, follow,

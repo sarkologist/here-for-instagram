@@ -21,7 +21,16 @@ const SinstaPacing = (() => {
       if (end > now - hour) hourly += count;
       daily += count;
     }
-    if (state.block > now || hourly >= 600 || daily >= 3000) return false;
+    const block = state.block > now ? state.block : 0;
+    // A whole minute expires together. If both windows are full, wait
+    // until the later one opens. Neither queues work for later.
+    if (block || hourly >= 600 || daily >= 3000) {
+      const opens = span => state.minutes.find(([end]) => end > now - span)[0] + span;
+      const h = hourly >= 600 ? opens(hour) : 0;
+      const d = daily >= 3000 ? opens(day) : 0;
+      if (block >= Math.max(h, d)) return { reason: 'instagram', until: block };
+      return { reason: d >= h ? 'daily' : 'hourly', until: Math.max(h, d) };
+    }
     if (background && (state.pause > now || state.background.length >= backgroundLimit)) return false;
     if (discovery && now < state.discovery + 15000) return state.discovery + 15000 - now;
 
@@ -75,8 +84,8 @@ const SinstaPacing = (() => {
                 timer = setTimeout(pump, result);
                 return;
               }
-              if (!result) {
-                waiting.shift().resolve({ allowed: false, pause: state.pause });
+              if (result !== true) {
+                waiting.shift().resolve({ allowed: false, pause: state.pause, ...result });
                 continue;
               }
             }
@@ -87,11 +96,11 @@ const SinstaPacing = (() => {
               if (storage) await storage.set({ [id]: state });
               job.resolve({ allowed: job.priority !== 0, pause: state.pause });
             } catch (_) {
-              job.resolve({ allowed: false, pause: state.pause });
+              job.resolve({ allowed: false, pause: state.pause, reason: 'storage' });
             }
           }
         } catch (_) {
-          for (const job of waiting.splice(0)) job.resolve({ allowed: false });
+          for (const job of waiting.splice(0)) job.resolve({ allowed: false, reason: 'storage' });
         } finally {
           busy = false;
         }

@@ -107,7 +107,10 @@ test('hourly and daily budgets never queue stale actions and survive restarts', 
       tick(1100);
     }
     restart();
-    assert.equal((await send()).allowed, false);
+    const denied = await send();
+    assert.equal(denied.allowed, false);
+    assert.equal(denied.reason, h < 4 ? 'hourly' : 'daily');
+    assert.equal(denied.until, 100 * hour + minute + (h < 4 ? h * 61 * minute + hour : 24 * hour));
     tick(61 * minute - 600 * 1100);
   }
   assert.equal((await send()).allowed, false);
@@ -121,10 +124,12 @@ test('no request is admitted without durable storage', async t => {
   const fail = async () => { throw new Error('unavailable'); };
   const get = local.get;
   local.get = fail;
-  assert.equal((await send()).allowed, false);
+  assert.equal((await send()).reason, 'storage');
   local.get = get;
   local.set = fail;
-  assert.equal((await send()).allowed, false);
+  const denied = await send();
+  assert.equal(denied.allowed, false);
+  assert.equal(denied.reason, 'storage');
 });
 
 test('a 429 respects longer Retry-After even for foreground traffic after restart', async t => {
@@ -202,4 +207,38 @@ test('Firefox coordinates one discovery owner per account and releases locks whe
   assert.deepEqual(waiting.replies, []);
   writer.close();
   assert.deepEqual(waiting.replies, [true]);
+});
+
+test('a denied Home page explains why without trying another query, then recovers', async () => {
+  const warnings = [];
+  let scheduled = 0, fetched = 0;
+  let answer = { allowed: false, reason: 'daily', until: Date.now() + hour };
+  const document = { cookie: 'ds_user_id=1', scripts: [
+    { textContent: '"DTSGInitialData",[],{"token":"test"},"LSD",[],{"token":"test"},"device_id":"test"' },
+  ] };
+  const client = runInNewContext(read('pacing.js') + '\n' + read('api.js') + '\nSinsta', {
+    document, location: { origin: 'https://example.invalid' }, URLSearchParams,
+    browser: { runtime: { async sendMessage() { scheduled++; return answer; } }, storage: { onChanged: { addListener() {} } } },
+    console: { warn(...args) { warnings.push(args.at(-1)); } },
+    window: { async fetch() {
+      fetched++;
+      return { ok: true, text: async () => '{"data":{"xdt_api__v1__feed__timeline__connection":{"edges":[]}}}' };
+    } },
+  });
+  assert.equal(await client.feedPage('home'), null);
+  assert.equal(scheduled, 1);
+  assert.match(warnings.pop(), /daily request limit.*Reload this tab after/);
+  document.cookie = 'ds_user_id=2';
+  assert.equal(client.requestIssue(), '');
+  answer = undefined;
+  assert.equal(await client.feedPage('home'), null);
+  assert.match(warnings.pop(), /background script/);
+  answer = { allowed: false, reason: 'storage' };
+  assert.equal(await client.feedPage('home'), null);
+  assert.match(warnings.pop(), /request count in Firefox/);
+  assert.equal(fetched, 0);
+  answer = { allowed: true };
+  assert.ok(await client.feedPage('home'));
+  assert.equal(client.requestIssue(), '');
+  assert.equal(fetched, 1);
 });
