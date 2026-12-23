@@ -189,6 +189,34 @@ Object.assign(Sinsta, (() => {
   // The gear and its panel, for the bar's groups of tabs (.sinsta-tab, each
   // with data-view), view(id): { label }, and the slot for the layout
   // controls. Tabs unticked leave the bar, and a group with none left goes.
+  // Snapshot on opening. Reading it costs no Instagram requests.
+  function requestUsage() {
+    const rows = el('div', {});
+    const details = el('details', { className: 'sinsta-usage' },
+      el('summary', {}, 'Requests in the last 24 hours'), rows);
+    let generation = 0;
+    async function refresh() {
+      const current = ++generation;
+      const account = Sinsta.me();
+      rows.replaceChildren();
+      if (!details.open || !account) return;
+      const key = SinstaPacing.key(account);
+      try {
+        const stored = await ext.get(key);
+        if (current !== generation || account !== Sinsta.me()) return;
+        const { total, counts } = SinstaPacing.usage(stored[key]);
+        const line = (label, n) => el('div', {}, el('span', {}, label), el('b', {}, n.toLocaleString()));
+        rows.replaceChildren(line('Total across tabs', total),
+          ...Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => line(SinstaPacing.purposes[k], n)),
+          el('p', { className: 'sinsta-set-note' }, 'Daily limit 3,000 per account. Reopen for updated counts.'));
+      } catch (_) {
+        if (current === generation) rows.textContent = 'Request counts unavailable.';
+      }
+    }
+    details.addEventListener('toggle', refresh);
+    return details;
+  }
+
   function settingsButton(groups, view, slot) {
     order = groups.flatMap((g) => [...g.children].map((t) => t.dataset.view));
     const tabs = order.map((id) => ({ id, label: view(id).label }));
@@ -218,6 +246,7 @@ Object.assign(Sinsta, (() => {
     const row = (box, ...text) => el('label', { className: 'sinsta-set-row' }, box, ...text);
     const manage = el('button', { type: 'button', className: 'sinsta-set-manage' }, 'Manage Favourites');
     manage.addEventListener('click', () => { show(false); gear.focus(); Sinsta.manageFavourites(); });
+    const usage = requestUsage();
     const panel = el('div', { id: 'sinsta-settings', hidden: true, role: 'dialog' },
       el('section', { className: 'sinsta-set-layout' }, el('h3', {}, 'Layout'), slot,
         el('p', { className: 'sinsta-set-note' }, 'Each tab keeps its own number of columns.'),
@@ -231,7 +260,7 @@ Object.assign(Sinsta, (() => {
       row(autoRemute, 'Mute again for each post or story'),
       el('h3', {}, 'Stories'),
       row(perStory, 'A card per story', el('span', { className: 'sinsta-set-key' }, 'C')),
-      el('div', { className: 'sinsta-set-foot' }, Sinsta.feedbackLink));
+      usage, el('div', { className: 'sinsta-set-foot' }, Sinsta.feedbackLink));
     panel.setAttribute('aria-label', 'Settings');
 
     settings.onChange((v) => {
@@ -260,6 +289,7 @@ Object.assign(Sinsta, (() => {
     function show(on) {
       if (on === !panel.hidden) return;
       panel.hidden = !on;
+      if (!on) usage.open = false;
       gear.setAttribute('aria-expanded', String(on));
       if (on) {
         onTop(panel); // over Instagram's page and ours

@@ -96,9 +96,9 @@ const Sinsta = (() => {
     return !heldBack() && (backgroundStarts.get(me()) || []).filter(t => t > Date.now() - 60000).length + cost <= SinstaPacing.backgroundLimit;
   }
 
-  async function pace(account, kind, retryAt) {
+  async function pace(account, kind, retryAt, purpose) {
     try {
-      const result = await schedule({ type: 'sinsta-pace', account, kind, retryAt });
+      const result = await schedule({ type: 'sinsta-pace', account, kind, retryAt, purpose });
       if (result.pause) pauses.set(account, result.pause);
       return result.allowed && account === me();
     } catch (_) {
@@ -116,6 +116,27 @@ const Sinsta = (() => {
     window.dispatchEvent(new CustomEvent('sinsta-pushback'));
   }
 
+  // Classify locally so URLs, account names and query variables never
+  // enter the scheduler. The caller can distinguish why a query ran.
+  function purposeOf(path, doc) {
+    if (doc === DOC_BADGE) return 'badge';
+    if (DOC_FEEDS.includes(doc)) return 'feed';
+    if (doc === DOC_CLIPS) return 'reels';
+    if (doc === DOC_SEARCH || path.startsWith('/api/v1/discover/')) return 'explore';
+    if (path === '/api/v1/feed/reels_tray/') return 'tray';
+    if (path.startsWith('/api/v1/feed/')) return 'saved';
+    if (path.includes('/comments/') || path.includes('/child_comments/')) return 'comments';
+    if (path.includes('/list_reel_media_viewer/')) return 'stories';
+    if (path.startsWith('/api/v1/media/')) return 'media';
+    if (!doc || [DOC_PROFILE_POSTS, DOC_PROFILE_REELS, DOC_PROFILE_REELS_MORE, DOC_PROFILE_REPOSTS,
+      DOC_PROFILE_REPOSTS_MORE, DOC_PROFILE_TAGGED, DOC_PROFILE_TAGGED_MORE, DOC_USER_CARD].includes(doc)) return 'profile';
+    if ([DOC_COMMENT, DOC_COMMENT_LIKE, DOC_COMMENT_UNLIKE].includes(doc)) return 'comments';
+    if ([DOC_SAVE, DOC_UNSAVE, DOC_COLLECTIONS, DOC_COLLECTIONS_MORE, DOC_COLLECTION_ADD,
+      DOC_COLLECTION_REMOVE, DOC_COLLECTION_NEW].includes(doc)) return 'saved';
+    if ([DOC_SHARE_RECENT, DOC_SHARE_SEARCH, DOC_STORY_REPLY, DOC_STORY_SHARE, DOC_MEDIA_SHARE, DOC_TEXT_SEND].includes(doc)) return 'sharing';
+    return 'actions';
+  }
+
   let lastFailure = ''; // why the last request failed, for the console
   // `opts.background`: see Pacing. `opts.text`: the page itself is wanted,
   // not JSON. `opts.onSend`: called if it does go out.
@@ -124,13 +145,14 @@ const Sinsta = (() => {
     const kind = opts.discovery ? 'discovery' : opts.background ? 'background' : 'foreground';
     const url = location.origin + path;
     const where = path.split('?')[0];
+    const purpose = opts.discovery ? 'discovery' : opts.purpose || purposeOf(where, opts.doc);
     // Firefox: content.fetch sends the request exactly as the page would;
     // the page's own fetch only if that can't be used at all.
     const fetchers = [];
     if (typeof content === 'object' && content && content.fetch) fetchers.push(content.fetch.bind(content));
     fetchers.push(window.fetch.bind(window));
     for (const f of fetchers) {
-      if (!await pace(account, kind) || (opts.current && (document.hidden || !opts.current()))) return null;
+      if (!await pace(account, kind, undefined, purpose) || (opts.current && (document.hidden || !opts.current()))) return null;
       if (opts.onSend) opts.onSend();
       let res;
       let text;
@@ -235,7 +257,7 @@ const Sinsta = (() => {
       credentials: 'include',
       headers,
       body: new URLSearchParams(params).toString(),
-    }, opts);
+    }, { ...opts, doc: docId });
   }
 
 

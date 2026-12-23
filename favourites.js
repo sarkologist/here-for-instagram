@@ -306,7 +306,7 @@ Object.assign(Sinsta, (() => {
     const want = [...ids].filter((id) => all || !asked.has(id));
     if (!want.length || Sinsta.heldBack()) return false;
     reelsBusy = true;
-    const got = await Sinsta.fetchReels(want);
+    const got = await Sinsta.fetchReels(want, { purpose: 'favourites' });
     reelsBusy = false;
     if (account() !== me) return false;
     if (all) reelsAt = Date.now();

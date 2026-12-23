@@ -533,7 +533,7 @@ Object.assign(Sinsta, (() => {
       media_id: null,
       reel_ids_arr: ids,
       __relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider: true,
-    }, true, opts);
+    }, true, { purpose: 'stories', ...opts });
     const reelsOf = (data) => data && data.data && data.data.xdt_api__v1__feed__reels_media;
     const job = withFreshTokens(send, reelsOf).then((got) => {
       if (!got) console.warn('Here for Instagram: the stories query failed');
@@ -626,7 +626,7 @@ Object.assign(Sinsta, (() => {
       reelMediaOwnerId: reel.id,
       reelMediaTakenAt: item.takenAt,
       viewSeenAt: Math.floor(Date.now() / 1000),
-    }, true);
+    }, true, { purpose: 'stories' });
     withFreshTokens(send, res => res?.data?.xdt_mark_story_reel_seen || null);
   }
 
