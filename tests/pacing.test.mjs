@@ -23,7 +23,7 @@ function setup(t) {
     runInNewContext(source, { Date, setTimeout, clearTimeout, browser: { runtime: { onMessage, onConnect: { addListener() {} } }, storage: { local } } });
   }
   restart();
-  const send = (kind = 'foreground', account = '1', retryAt) => receive({ type: 'sinsta-pace', account, kind, retryAt });
+  const send = (kind = 'foreground', account = '1', retryAt, purpose) => receive({ type: 'sinsta-pace', account, kind, retryAt, purpose });
   return { send, restart, local, tick: ms => t.mock.timers.tick(ms) };
 }
 
@@ -243,4 +243,24 @@ test('a denied Home page explains why without trying another query, then recover
   assert.ok(await client.feedPage('home'));
   assert.equal(client.requestIssue(), '');
   assert.equal(fetched, 1);
+});
+
+test('usage counts reservations across upgrades and restarts, never refusals or raw labels', async t => {
+  const { send, local, restart, tick } = setup(t);
+  const { key, usage } = runInNewContext(read('pacing.js') + '\nSinstaPacing', { Date });
+  const id = key('1');
+  await local.set({ [id]: { minutes: [[Date.now() + minute, 4]] } });
+  await send('background', '1', null, 'badge');
+  await send('discovery', '1', null, 'discovery');
+  await send('foreground', '2', null, 'reels');
+  restart();
+  await send('foreground', '1', null, 'feed');
+  await send('foreground', '1', null, '/private/path');
+  await send('pause');
+  assert.equal((await send('background', '1', null, 'badge')).allowed, false);
+  const state = (await local.get(id))[id];
+  assert.ok(!JSON.stringify(state).includes('/private/path'));
+  assert.deepEqual(structuredClone(usage(state)), { total: 8, counts: { previous: 4, badge: 1, discovery: 1, feed: 1, other: 1 } });
+  tick(24 * hour + minute);
+  assert.equal(usage(state).total, 0);
 });

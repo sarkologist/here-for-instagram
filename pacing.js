@@ -27,9 +27,34 @@ const SinstaPacing = (() => {
     }
   }
 
+  // Only fixed categories are stored, alongside each minute's total. Older
+  // buckets may have a total alone, including part of the upgrade minute.
+  const purposes = {
+    badge: 'Notification checks', guesses: 'Notification lookups', discovery: 'Favourites discovery',
+    tray: 'Stories row', favourites: 'Favourite stories', stories: 'Stories', feed: 'Home feeds',
+    explore: 'Explore and search', reels: 'Reels', profile: 'Profiles', media: 'Post details',
+    comments: 'Comments', saved: 'Saved posts', sharing: 'Sharing and replies',
+    actions: 'Likes, follows and stars', other: 'Other', previous: 'Before tracking',
+  };
+  function usage(state, now = Date.now()) {
+    const counts = {};
+    let total = 0;
+    for (const [end, count, split] of state?.minutes || []) {
+      if (end <= now - day) continue;
+      total += count;
+      let previous = count;
+      for (const [name, n] of Object.entries(split || {})) {
+        counts[name] = (counts[name] || 0) + n;
+        previous -= n;
+      }
+      if (previous) counts.previous = (counts.previous || 0) + previous;
+    }
+    return { total, counts };
+  }
+
   // Count starts in rolling windows. Minute buckets for the longer windows
   // expire only when the whole bucket is outside, up to 59s late.
-  function decide(state, kind, now) {
+  function decide(state, kind, now, purpose) {
     const background = kind !== 'foreground';
     const discovery = kind === 'discovery';
     state.starts = (state.starts || []).filter(t => t > now - minute);
@@ -52,8 +77,12 @@ const SinstaPacing = (() => {
     if (discovery) state.discovery = now;
     const end = (Math.floor(now / minute) + 1) * minute;
     const last = state.minutes.at(-1);
-    if (last && last[0] === end) last[1]++;
-    else state.minutes.push([end, 1]);
+    const bucket = last?.[0] === end ? last : [end, 0];
+    if (bucket !== last) state.minutes.push(bucket);
+    bucket[1]++;
+    const split = bucket[2] ||= {};
+    const name = Object.hasOwn(purposes, purpose) && purpose !== 'previous' ? purpose : 'other';
+    split[name] = (split[name] || 0) + 1;
     return true;
   }
 
@@ -85,7 +114,7 @@ const SinstaPacing = (() => {
               if (Number.isFinite(job.retryAt)) state.pause = Math.max(state.pause, job.retryAt);
               if (job.kind === 'limit') state.block = state.pause;
             } else {
-              const result = decide(state, job.kind, now);
+              const result = decide(state, job.kind, now, job.purpose);
               if (typeof result === 'number') {
                 timer = setTimeout(pump, result);
                 return;
@@ -112,19 +141,19 @@ const SinstaPacing = (() => {
           busy = false;
         }
       }
-      return (kind, retryAt) => new Promise(resolve => {
+      return (kind, retryAt, purpose) => new Promise(resolve => {
         const priority = kind === 'limit' ? 0 : ['pause', 'foreground', 'background', 'discovery'].indexOf(kind);
         if (priority < 0 || (priority >= 2 && waiting.length > 1)) return resolve({ allowed: false });
-        waiting.push({ kind, priority, resolve, retryAt });
+        waiting.push({ kind, priority, resolve, retryAt, purpose });
         waiting.sort((a, b) => a.priority - b.priority);
         pump();
       });
     }
-    return ({ account, kind, retryAt }) => {
+    return ({ account, kind, retryAt, purpose }) => {
       if (!accounts.has(account)) accounts.set(account, queue(account));
-      return accounts.get(account)(kind, retryAt);
+      return accounts.get(account)(kind, retryAt, purpose);
     };
   }
 
-  return { scheduler, key, backgroundLimit };
+  return { scheduler, key, backgroundLimit, purposes, usage };
 })();

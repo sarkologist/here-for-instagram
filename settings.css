@@ -40,6 +40,8 @@
   inset: auto;
   box-sizing: border-box;
   width: 260px;
+  max-height: calc(100vh - 84px);
+  overflow-y: auto;
   margin: 0;
   padding: 6px 14px 12px;
   border: 1px solid rgb(var(--ig-separator, 219, 219, 219));
@@ -123,4 +125,26 @@
 
 .sinsta-set-layout:has(.sf-stepper[hidden]) .sinsta-set-note {
   display: none;
+}
+
+.sinsta-usage {
+  margin-top: 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sinsta-usage summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.sinsta-usage > div > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+
+.sinsta-usage > div > div:first-child {
+  margin: 6px 0 3px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
 }

@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, appOnlyNotifications, recentPosts, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
+  const { api, go, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -934,147 +934,7 @@
     requestAnimationFrame(sweep);
   }
 
-  // ---- App-only notifications ---------------------------------------------
-
-  // Some notifications light the Notifications dot but never appear in the
-  // web panel, such as "X added to their story" for accounts you get alerts
-  // for. Say so on the dot, and guess what they are: a notification arrives
-  // right after what it is about, so look for stories and posts by followed
-  // accounts published between the last check without it and the first
-  // check with it.
-  const BADGE_MS = 60000;
-  const SLACK = 120; // seconds a notification may trail what it is about
-  const PRECISE = 15 * 60; // a narrower window gives a confident guess
-  const PHONE = ['M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M11 18h2'];
-  let appOnly = 0;
-  let badgeAt = 0;
-  let quietAt = 0; // unix seconds of the last check where the count hadn't risen
-  let guesses = []; // [{ at, label, open }], newest first
-  let guessKey = '';
-  let precise = false;
-
-  async function checkBadge() {
-    if (!seen || Date.now() - badgeAt < BADGE_MS / 2) return; // seen: stored state loaded
-    if (!Sinsta.allowBackground(1)) return;
-    badgeAt = Date.now();
-    const n = await appOnlyNotifications();
-    if (n === null) return;
-    const now = Math.floor(Date.now() / 1000);
-    const windows = prefs.appOnlyWindows || [];
-    if (n === 0) {
-      quietAt = now;
-      guesses = [];
-      guessKey = '';
-      if (windows.length || now - (prefs.appOnlyQuietAt || 0) > 300) {
-        prefs.appOnlyWindows = [];
-        prefs.appOnlyQuietAt = now;
-        save(PREFS_KEY, prefs);
-      }
-    } else if (n > windows.length) {
-      // Risen since the last check (or since this browser last checked).
-      const from = Math.max(quietAt || prefs.appOnlyQuietAt || 0, now - 86400) - SLACK;
-      prefs.appOnlyWindows = [...windows, [from, now]].slice(-5);
-      prefs.appOnlyQuietAt = quietAt = now;
-      save(PREFS_KEY, prefs);
-    } else {
-      quietAt = now;
-    }
-    appOnly = n;
-    syncBadgeTip();
-    if (n > 0) guessAppOnly(prefs.appOnlyWindows || []);
-  }
-
-  async function guessAppOnly(windows) {
-    const key = JSON.stringify(windows);
-    if (!windows.length || key === guessKey) return;
-    if (!Sinsta.allowBackground(4)) return; // tried again at the next check
-    guessKey = key;
-    const since = Math.min(...windows.map((w) => w[0]));
-    const inWindow = (t) => windows.some(([a, b]) => t > a && t <= b + 60);
-    // Instagram's stories tray stops at 120 accounts, so favourites' stories
-    // are asked for directly too. Favourites rank first: alerts are usually
-    // for accounts you care about.
-    const [tray, favReelsNow, posts] = await Promise.all([
-      api('/api/v1/feed/reels_tray/', BACKGROUND),
-      favIds ? fetchReels([...favIds], BACKGROUND) : null,
-      recentPosts(since, 4, BACKGROUND),
-    ]);
-    if (key !== guessKey) return;
-    const reelsById = new Map();
-    for (const reel of [...((tray && tray.tray) || []).map(trayReel), ...(favReelsNow || [])]) {
-      if (reel && !reelsById.has(reel.id)) reelsById.set(reel.id, reel);
-    }
-    const fav = (user) => !!(favIds && favIds.has(userIds.get(user)));
-    const found = [];
-    for (const reel of reelsById.values()) {
-      if (!inWindow(reel.latest)) continue;
-      found.push({ at: reel.latest, fav: fav(reel.username), label: `${reel.username}'s story`, open: () => openViewer([reel], 0) });
-    }
-    for (const p of posts || []) {
-      if (inWindow(p.takenAt)) found.push({ at: p.takenAt, fav: fav(p.username), label: `${p.username}'s ${p.kind}`, open: () => go(p.href) });
-    }
-    guesses = found.sort((a, b) => b.fav - a.fav || b.at - a.at);
-    precise = windows.every(([a, b]) => b - a <= PRECISE + SLACK);
-    syncBadgeTip();
-  }
-
-  function ago(t) {
-    const mins = Math.max(1, Math.round((Date.now() / 1000 - t) / 60));
-    return mins < 60 ? `${mins}m ago` : `${Math.round(mins / 60)}h ago`;
-  }
-
-  function syncBadgeTip() {
-    const svg = document.querySelector('svg[aria-label="Notifications"]');
-    const item = svg && svg.closest('a, [role="link"], [role="button"]');
-    if (!item) return;
-    let tip = appOnly === 0 ? ''
-      : appOnly === 1 ? '1 notification that only shows in the Instagram app'
-        : `${appOnly} notifications that only show in the Instagram app`;
-    if (tip && guesses.length) {
-      const list = guesses.slice(0, 3).map((g) => `${g.label} (${ago(g.at)})`);
-      tip += `\n${precise ? 'Probably' : 'Possibly'}: ${list.join(', ')}`;
-    }
-    if (tip && item.title !== tip) {
-      item.title = tip;
-      item.dataset.sinstaTip = '';
-    } else if (!tip && 'sinstaTip' in item.dataset) {
-      item.removeAttribute('title');
-      delete item.dataset.sinstaTip;
-    }
-    // The sidebar shows its labels when hovered or wide: put a phone icon and
-    // the count after "Notifications" (the label row is too narrow for words).
-    // Clicking it opens the best guess instead of the panel.
-    const label = [...item.querySelectorAll('span')].find((s) => s.childElementCount === 0 && s.textContent.trim() === 'Notifications');
-    const row = label && label.parentElement && label.parentElement.parentElement;
-    let note = item.querySelector('.sinsta-app-note');
-    if (!tip || !row) {
-      if (note) note.remove();
-      return;
-    }
-    if (!note) {
-      note = el('span', { className: 'sinsta-app-note' }, icon(PHONE), el('span', {}));
-      note.addEventListener('click', (e) => {
-        if (!guesses.length) return; // no guess: let it open the panel
-        e.preventDefault();
-        e.stopPropagation();
-        guesses[0].open();
-      });
-    }
-    note.lastChild.textContent = String(appOnly);
-    note.title = guesses.length ? `Open ${guesses[0].label}` : tip;
-    if (note.parentElement !== row) row.append(note);
-  }
-
-  setInterval(checkBadge, BADGE_MS);
-  // Opening the panel clears the dot: check again shortly after.
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest || !e.target.closest('a:has(svg[aria-label="Notifications"]), [role="link"]:has(svg[aria-label="Notifications"])')) return;
-    if (e.target.closest('.sinsta-app-note') && guesses.length) return;
-    setTimeout(() => {
-      badgeAt = 0;
-      checkBadge();
-    }, 3000);
-  }, true);
+  const syncBadgeTip = Sinsta.notifications(trayReel);
 
   // ---- Stories from a profile ---------------------------------------------
 
@@ -1692,5 +1552,4 @@
   window.addEventListener('popstate', schedule);
   Sinsta.home.ready = loadState(); // (feed.js waits for it: Hide seen sizes its first page)
   Sinsta.home.ready.then(() => { stateRead = true; }, () => { stateRead = true; });
-  window.addEventListener('load', () => setTimeout(checkBadge, 2000));
 })();
