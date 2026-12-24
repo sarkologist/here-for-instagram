@@ -516,11 +516,6 @@ const SinstaPlayer = (surface) => {
     syncSound();
   }
 
-  const resetPlayback = () => {
-    if (Sinsta.settings.get('autoRemute') && !surface.prefs.muted) setMuted(true);
-    if (Sinsta.settings.get('resetSpeed') && surface.prefs.speed !== 1) setSpeed(1);
-  };
-
   function toggleMute() {
     setMuted(!surface.prefs.muted);
   }
@@ -764,7 +759,7 @@ const SinstaPlayer = (surface) => {
 
   // `hold`: moving on from a post on screen (see stageTrack).
   function show(handoff, start = 0, hold = false) {
-    resetPlayback();
+    Sinsta.settings.resetPlayback(surface.prefs, setMuted, setSpeed);
     const it = list()[pi];
     si = start;
     slideTarget = null;
@@ -934,7 +929,7 @@ const SinstaPlayer = (surface) => {
   // `step`: closed by the person (see nav.done).
   function closePlayer(step = false) {
     if (!playerOpen) return;
-    resetPlayback();
+    Sinsta.settings.resetPlayback(surface.prefs, setMuted, setSpeed);
     playerOpen = false;
     const back = step && backOnClose && !!nav.data('player');
     // On a post's own page, opened afresh, there's nothing to go back to:

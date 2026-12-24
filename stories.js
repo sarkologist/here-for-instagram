@@ -1313,11 +1313,6 @@ Object.assign(Sinsta, (() => {
     if (current && current.tagName === 'VIDEO') current.muted = muted;
   }
 
-  function resetPlayback() {
-    if (settings.get('autoRemute')) setMuted(true);
-    if (settings.get('resetSpeed') && speed !== 1) setSpeed(1);
-  }
-
   function setSpeed(value) {
     speed = value;
     speedBox.sync(speed);
@@ -1346,8 +1341,7 @@ Object.assign(Sinsta, (() => {
 
   async function show() {
     const my = ++token;
-    storyIn = false;
-    resetPlayback();
+    storyIn = false; settings.resetPlayback({ muted, speed }, setMuted, setSpeed);
     // Ask for the account's stories before anything else, so the request
     // isn't held up by laying out the deck.
     loadAhead();
@@ -1628,8 +1622,7 @@ Object.assign(Sinsta, (() => {
   // `step`: closed by the person (see nav.done).
   function close(step = true) {
     if (!open) return;
-    open = false;
-    resetPlayback();
+    open = false; settings.resetPlayback({ muted, speed }, setMuted, setSpeed);
     nav.done('story', step);
     title('story', null);
     token++;

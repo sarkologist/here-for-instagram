@@ -96,6 +96,10 @@ Object.assign(Sinsta, (() => {
 
   const settings = {
     get: (k) => values[k],
+    resetPlayback({ muted, speed }, setMuted, setSpeed) {
+      if (values.autoRemute && !muted) setMuted(true);
+      if (values.resetSpeed && speed !== 1) setSpeed(1);
+    },
     // fn(values), now and on every change, from this tab or another.
     onChange(fn) {
       heard.add(fn);
