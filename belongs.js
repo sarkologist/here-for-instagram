@@ -9,25 +9,38 @@ Sinsta.belongs = (view, it) => {
   'use strict';
 
   if (it.ad) return false;
+  if (view === 'following' || view === 'favorites') return !!Sinsta.feedAuthor(view, it);
+  if (view !== 'algo') return true;
+  const followed = Sinsta.home && Sinsta.home.followed;
+  const now = (u) => followed && followed.get(u.username) === true;
+  return it.following === false && !now(it) && !(it.coauthors || []).some(now);
+};
+
+// The author who puts this post in Following or Favourites. One person at
+// a time uses the same choice for the row and when leaving the player.
+// Owner first if several qualify, so each post appears just once.
+Sinsta.feedAuthor = (view, it) => {
+  'use strict';
+
   const h = Sinsta.home || null; // content.js's: favourites, follows
   const now = (u) => h && h.followed ? h.followed.get(u) : undefined;
-  const authors = [{ username: it.username, following: it.ownerFollowing }, ...(it.coauthors || [])];
+  const authors = [{ username: it.username, pic: it.pic, following: it.ownerFollowing }, ...(it.coauthors || [])];
+  const favs = h ? h.favNames : new Set();
+  if (view === 'following') {
+    if (favs.has(it.username)) return null;
+    const eligible = (u) => !favs.has(u.username);
+    const follows = (u) => now(u.username) ?? u.following;
+    const known = authors.find((u) => eligible(u) && follows(u));
+    // Only fall back to an unknown author if the feed named no followed
+    // author, even if that author has since been unfollowed.
+    if (known || authors.some((u) => u.following)) return known;
+    return authors.find((u) => eligible(u) && follows(u) == null);
+  }
   // A favourite, unless taken out since. The owner of a post on its own is
   // taken to be one (Favourites has it); of a collab post, as the list
   // of favourites says, once known.
-  const favs = h ? h.favNames : new Set();
   const fav = (u, owner) => !(h && h.unfavved.has(u.username))
     && (favs.has(u.username) || (owner && (authors.length === 1 || !favs.size)));
-  if (view === 'following') {
-    if (favs.has(it.username)) return false;
-    // If the feed names no followed author, the post may be here for
-    // anyone whose follow status Instagram omitted.
-    const unspecified = !authors.some((u) => u.following);
-    const follows = (u) => now(u.username) ?? u.following ?? unspecified;
-    return authors.some((u) => !favs.has(u.username) && follows(u));
-  }
   // Favourites implies a follow for the owner unless the card says otherwise.
-  if (view === 'favorites') return authors.some((u, i) => (now(u.username) ?? (!i || u.following)) && fav(u, !i));
-  if (view === 'algo') return it.following === false && !authors.some((u) => now(u.username) === true);
-  return true;
+  return authors.find((u, i) => (now(u.username) ?? (!i || u.following)) && fav(u, !i));
 };
