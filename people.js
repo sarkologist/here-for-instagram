@@ -42,8 +42,9 @@ Sinsta.people = (surface) => {
     switching = false;
     const of = new Map();
     for (const it of visible) {
-      let g = of.get(it.username);
-      if (!g) of.set(it.username, (g = { username: it.username, pic: it.pic, latest: it.takenAt || 0, items: [] }));
+      const { username, pic } = Sinsta.feedAuthor(view, it);
+      let g = of.get(username);
+      if (!g) of.set(username, (g = { username, pic, latest: it.takenAt || 0, items: [] }));
       g.items.push(it);
     }
     groups = [...of.values()];
@@ -326,8 +327,10 @@ Sinsta.people = (surface) => {
     },
     // Closing the player on another person's post: theirs show.
     land(it) {
-      if (!it || !on() || it.username === whoOf[cur()]) return;
-      whoOf[cur()] = it.username;
+      if (!it || !on()) return;
+      const author = Sinsta.feedAuthor(cur(), it);
+      if (!author || author.username === whoOf[cur()]) return;
+      whoOf[cur()] = author.username;
       switching = true;
     },
   };

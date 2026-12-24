@@ -62,6 +62,46 @@ test('The column lists people by their newest post; the first one picked shows o
   assert.equal(await page.evaluate(() => !!document.querySelector('.sinsta-stories')?.getClientRects().length), false);
 });
 
+test('Collabs group under the followed author, including when closing the player', async () => {
+  await freshContext({ ...BY, ...GRID });
+  await logIn('111');
+  const coauthors = [{ username: 'guest', following: false }, { username: 'carol', following: true }];
+  accounts['111'].feeds.following = [
+    media('Cbob', 'bob', { ago: 100 }),
+    media('Cshared', 'dan', { ago: 200, following: false, coauthors }),
+    media('Cunknown', 'erin', { ago: 300, following: null, coauthors }),
+    media('Cboth', 'carol', { ago: 400, coauthors: [{ username: 'bob', following: true }] }),
+  ];
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.waitForSelector('.sf-tile');
+  await settled(posts);
+  assert.deepEqual((await people()).filter((p) => p.n).map((p) => [p.user, p.n]), [['bob', 1], ['carol', 3]]);
+  assert.equal(await page.getAttribute('.sf-person[data-user="carol"] img', 'src'), `${ORIGIN}/test/pic/carol.jpg`);
+  assert.equal((await people()).find((p) => p.user === 'carol').ring, true);
+  await page.click('.sf-tile[href="/p/Cbob/"]');
+  await page.waitForSelector('#sinsta-reel-player');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => location.pathname === '/p/Cshared/');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  await settled(posts);
+  assert.equal((await people()).find((p) => p.on).user, 'carol');
+  assert.deepEqual(await posts(), ['Cshared', 'Cunknown', 'Cboth']);
+});
+
+test('Favourites groups a collab under the favourite even when both authors are followed', async () => {
+  await freshContext({ ...BY, ...GRID });
+  await logIn('111');
+  accounts['111'].feeds.favorites = [
+    media('Cshared', 'bob', { coauthors: [{ username: 'fav_of_a', following: true }] }),
+  ];
+  await page.goto(`${ORIGIN}/?variant=favorites`);
+  await page.waitForSelector('.sf-tile');
+  await settled(posts);
+  assert.equal((await people()).find((p) => p.on).user, 'fav_of_a');
+  assert.deepEqual(await posts(), ['Cshared']);
+});
+
 test('Picking someone shows their posts; → and ← go to the next and the one before', async () => {
   await open(GRID);
   await settled(posts);
