@@ -1336,17 +1336,17 @@
       kids.push(el('div', { className: 'sinsta-card-empty' }, 'No posts yet'));
     }
 
-    // Follow, or Following (which asks before unfollowing) with the star:
+    // Follow, or Following with the star:
     // only accounts you follow can be favourites.
     const row = el('div', { className: 'sinsta-card-row' });
     const btn = el('button', { type: 'button', className: 'sinsta-card-follow', disabled: !!c.busy });
     if (c.youFollow) {
       btn.textContent = 'Following';
-      btn.addEventListener('click', () => confirmUnfollow(c));
+      btn.addEventListener('click', () => unfollow(c));
       row.append(btn, favButton(c.username, c.id));
     } else if (c.requested) {
       btn.textContent = 'Requested';
-      btn.addEventListener('click', () => confirmUnfollow(c));
+      btn.addEventListener('click', () => unfollow(c));
       row.append(btn);
     } else {
       btn.textContent = c.followsYou ? 'Follow back' : 'Follow';
@@ -1404,8 +1404,10 @@
     if (c.busy || !c.id) return;
     c.busy = true;
     redrawCard(c);
+    const me = account();
     const now = await Sinsta.follow(c.id, on);
     c.busy = false;
+    if (account() !== me) return;
     if (now) {
       if (c.youFollow !== now.following && c.followers != null) c.followers += now.following ? 1 : -1;
       c.youFollow = now.following;
@@ -1428,53 +1430,15 @@
     if (row) favNote(row.firstChild, text);
   }
 
-  // As Instagram's card does: "Unfollow @name?" over the page.
-  let confirmBox = null;
-  function confirmUnfollow(c) {
+  function unfollow(c) {
     const host = card?.closest('dialog') || document.body;
+    const me = account();
     hideCard();
-    closeConfirm();
-    const yes = el('button', { type: 'button', className: 'sinsta-confirm-yes' }, c.requested ? 'Withdraw request' : 'Unfollow');
-    const no = el('button', { type: 'button', className: 'sinsta-confirm-no' }, 'Cancel');
-    const box = el('div', { className: 'sinsta-confirm-box', role: 'dialog' },
-      el('img', { className: 'sinsta-confirm-pic', src: c.pic, alt: '' }),
-      el('div', { className: 'sinsta-confirm-text' },
-        c.requested ? `Withdraw your request to follow @${c.username}?` : `Unfollow @${c.username}?`),
-      yes, no);
-    const node = el('div', { className: 'sinsta-confirm' }, box);
-    confirmBox = node;
-    host.append(node);
-    if (node.showPopover) {
-      node.popover = 'manual';
-      node.showPopover();
-    }
-    yes.focus();
-    yes.addEventListener('click', () => {
-      closeConfirm();
-      setFollow(c, false);
-    });
-    no.addEventListener('click', closeConfirm);
-    node.addEventListener('click', (e) => {
-      if (e.target === node) closeConfirm();
-    });
+    Sinsta.unfollow(c, host, () => {
+      if (me && account() === me) setFollow(c, false);
+      else redrawCard(c);
+    }, () => redrawCard(c));
   }
-  function closeConfirm() {
-    if (!confirmBox) return;
-    confirmBox.remove();
-    confirmBox = null;
-  }
-  // Escape closes it, before the player (which would close) hears the key.
-  window.addEventListener('keydown', (e) => {
-    if (!confirmBox) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      closeConfirm();
-    } else {
-      // Keys press its buttons, not the player's behind it.
-      e.stopImmediatePropagation();
-    }
-  }, true);
 
   document.addEventListener('mouseover', (e) => {
     const t = e.target;
@@ -1516,7 +1480,7 @@
     if (cardLink && !(card && card.contains(e.target))) hideCard();
   }, true);
   window.addEventListener('popstate', hideCard);
-  Sinsta.closeProfileCard = () => { hideCard(); closeConfirm(); };
+  Sinsta.closeProfileCard = () => { hideCard(); Sinsta.closeConfirm(); };
   // The player reuses its name link from post to post as keys move it on.
   document.addEventListener('keydown', () => { if (cardLink) hideCard(); }, true);
 

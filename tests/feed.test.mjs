@@ -1488,7 +1488,55 @@ test('Profile card: a full list carries pending accounts through removal until a
   assert.deepEqual(stored, { 111: [['4', 'dave'], ['2', 'carol']], 222: [['4', 'dave'], ['2', 'carol']] });
 });
 
-test('Profile card: Following asks before unfollowing; Follow follows; the grid follows suit', async () => {
+test('Profile card: public Undo sends nothing, expiry unfollows once', async () => {
+  await freshContext(LIST);
+  await logIn('111');
+  feeds111();
+  accounts['111'].feeds.following[0].user.is_private = false;
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await posts();
+  const start = async () => {
+    await page.hover('.sf-post');
+    await page.hover('.sf-post .sf-user');
+    await page.click('.sinsta-card-follow', { timeout: 4000 });
+    await page.waitForSelector('.sinsta-unfollows button', { timeout: 2000 });
+    assert.equal(await page.locator('.sinsta-confirm').count(), 0);
+    assert.deepEqual(followCalls, []);
+  };
+  await start();
+  await page.click('.sf-post[data-pk] .sf-media');
+  await page.waitForSelector('#sinsta-reel-player .sr-photo');
+  // A real click has to reach Undo through the player's top layer.
+  await page.getByRole('button', { name: 'Undo unfollow of @alice' }).click({ timeout: 2000 });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  await page.waitForTimeout(5100);
+  assert.deepEqual(followCalls, []);
+  assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
+  await start();
+  await page.waitForSelector('.sinsta-unfollows', { state: 'detached', timeout: 7000 });
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length === 1);
+  assert.deepEqual(followCalls, [{ kind: 'unfollow', id: '1' }]);
+  assert.deepEqual(await posts(), ['carol']);
+});
+
+test('Profile card: a public unfollow cannot carry over to another login', async () => {
+  await freshContext(LIST);
+  await logIn('111');
+  feeds111();
+  accounts['111'].feeds.following[0].user.is_private = false;
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await posts();
+  await page.hover('.sf-post');
+  await page.hover('.sf-post .sf-user');
+  await page.click('.sinsta-card-follow', { timeout: 4000 });
+  await page.waitForSelector('.sinsta-unfollows button', { timeout: 2000 });
+  await logIn('222');
+  await page.waitForTimeout(5300);
+  assert.deepEqual(followCalls, []);
+});
+
+test('Profile card: unknown privacy asks before unfollowing; Follow follows; the grid follows suit', async () => {
   await open('following', LIST);
   await posts();
   const hoverAlice = async () => {
@@ -1544,6 +1592,7 @@ test('Profile card: unfollowing a favourite takes them out of Favourites', async
   await freshContext(LIST);
   await logIn('111');
   feeds111();
+  accounts['111'].feeds.following[1].user.is_private = true;
   await page.goto(`${ORIGIN}/?variant=favorites`);
   assert.deepEqual(await posts(), ['fav_of_a']);
   await page.hover('.sf-post');
