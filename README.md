@@ -19,7 +19,7 @@ The gear at the end of the bar opens the settings:
 - **Layout:** List or Grid, and the number of columns, for the view you're on (see [List and grid](#list-and-grid)).
 - **Following and Favourites:** newest first, or one person at a time (see [One person at a time](#one-person-at-a-time)).
 - **Tabs:** untick the ones you don't want in the bar; at least one stays. A tab left out still works at its address, but Home's links no longer land on it: instagram.com reopens the last of the first three you were on if it's still in the bar, else Algo, or with Algo out too, the first tab left.
-- **Playback:** with **Mute again for each post or story** on, unmuting a video or a photo's song lasts only while that post or story is on screen; the next one starts muted.
+- **Playback:** with **Mute again for each post or story** on, unmuting a video or a photo's song lasts only while that post or story is on screen; the next one starts muted. **Reset speed to 1× for each post or story** works independently. Click the speed button to restore your last speed.
 - **A card per story:** in the story viewer (below), a card per story rather than per account; `C` flips it there too.
 - **Feedback** (see [Feedback](#feedback)).
 
