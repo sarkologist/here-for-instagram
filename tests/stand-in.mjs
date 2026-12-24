@@ -661,7 +661,7 @@ export async function freshContext(storage = {}, { asInstalled = false } = {}) {
             xig_user_by_igid_v2: {
               user_dict: {
                 pk: user.pk, username: user.username, full_name: user.username.toUpperCase(), profile_pic_url: user.profile_pic_url,
-                is_verified: false, is_private: false, media_count: ((acc.posts && acc.posts[user.username]) || theirs).length, follower_count: 65600, following_count: 418,
+                is_verified: false, is_private: user.is_private, media_count: ((acc.posts && acc.posts[user.username]) || theirs).length, follower_count: 65600, following_count: 418,
                 friendship_status: { following, followed_by: false, is_feed_favorite: acc.favourites.includes(user.pk) },
               },
               polaris_ordered_timeline_connection: {

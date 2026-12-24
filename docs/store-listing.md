@@ -51,7 +51,7 @@ Instagram's Home mixes the accounts you follow with suggestions, ads and reshuff
 
 **Small things**
 - The gear at the end of the tab bar holds the settings: list or grid and columns, which tabs show, one person at a time, a card per story, and Feedback.
-- Rest the pointer on a name for its profile card: counts, nine of its posts, Follow (Unfollow asks first) and a star that adds or removes Favourites.
+- Rest the pointer on a name for its profile card: counts, nine of its posts, Follow (five seconds to Undo a public unfollow, confirmation otherwise) and a star that adds or removes Favourites.
 - Save posts from the list or the player (or press S), straight into one of your collections or a new one; saved posts show a bookmark in the grid.
 - Send a post or story to people in your DMs, with a message if you like.
 - See who is tagged in a photo, each name at its spot and listed in the photo's corner.

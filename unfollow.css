@@ -1,0 +1,91 @@
+/* "Unfollow @name?", as Instagram asks. */
+.sinsta-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.sinsta-confirm-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgb(var(--ig-elevated-background, var(--ig-primary-background, 255, 255, 255)));
+  color: rgb(var(--ig-primary-text, 0, 0, 0));
+  font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.sinsta-confirm-pic {
+  width: 90px;
+  height: 90px;
+  margin: 32px 0 16px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.sinsta-confirm-text {
+  margin: 0 24px 24px;
+  text-align: center;
+}
+
+.sinsta-confirm-box button {
+  align-self: stretch;
+  margin: 0;
+  padding: 14px;
+  border: 0;
+  border-top: 1px solid rgb(var(--ig-separator, 219, 219, 219));
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sinsta-confirm-box .sinsta-confirm-yes {
+  color: rgb(237, 73, 86);
+  font-weight: 700;
+}
+
+.sinsta-unfollows {
+  position: fixed;
+  inset: auto 0 32px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.sinsta-unfollows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 6px;
+  padding: 4px 8px 4px 18px;
+  border-radius: 10px;
+  background: #242424;
+  color: white;
+  font: 14px/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.sinsta-unfollows button {
+  padding: 10px;
+  border: 0;
+  background: transparent;
+  color: #8dcaff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

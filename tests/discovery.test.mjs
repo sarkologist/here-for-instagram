@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, accounts, media, page, freshContext, logIn, FAVS, newTab } from './stand-in.mjs';
+import { ORIGIN, accounts, media, page, freshContext, logIn, FAVS, newTab, followCalls } from './stand-in.mjs';
 
 const panel = '#sinsta-manager';
 const handles = () => page.locator(panel + ' li a').allTextContents();
@@ -162,4 +162,21 @@ test('Manage Favourites: hover cards use saved IDs for quiet and pending account
   await page.keyboard.press('Escape');
   await card.waitFor({ state: 'detached', timeout: 2000 });
   assert.ok(await page.isVisible(panel));
+});
+
+test('Manage Favourites: closing the dialog cancels a pending public unfollow', async () => {
+  await freshContext({ ...FAVS, 'sinsta-discovery-111': { paused: true } });
+  await logIn('111');
+  const post = media('Quiet', 'fav_of_a');
+  post.user.is_private = false;
+  accounts['111'].feeds.home = [post];
+  accounts['111'].feeds.favorites = [];
+  await page.goto(ORIGIN + '/?variant=favorites');
+  await manage();
+  await page.hover(panel + ' li a[href="/fav_of_a/"]');
+  await page.click(panel + ' .sinsta-card-follow', { timeout: 4000 });
+  await page.waitForSelector(panel + ' .sinsta-unfollows button', { timeout: 2000 });
+  await page.click(panel + ' button[aria-label="Close"]');
+  await page.waitForTimeout(5300);
+  assert.deepEqual(followCalls, []);
 });

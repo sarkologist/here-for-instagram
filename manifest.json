@@ -33,6 +33,7 @@
         "feedback.js",
         "saved.js",
         "notifications.js",
+        "unfollow.js",
         "content.js",
         "wheel.js",
         "saving.js",
@@ -51,6 +52,7 @@
       ],
       "css": [
         "content.css",
+        "unfollow.css",
         "playback.css",
         "saving.css",
         "tile.css",

@@ -1196,7 +1196,7 @@ const Sinsta = (() => {
       fullName: u.full_name || '',
       pic: (u.hd_profile_pic_url_info && u.hd_profile_pic_url_info.url) || u.profile_pic_url || '',
       verified: !!u.is_verified,
-      private: !!u.is_private,
+      private: u.is_private,
       posts: u.media_count == null ? null : u.media_count,
       followers: u.follower_count == null ? null : u.follower_count,
       following: u.following_count == null ? null : u.following_count,
