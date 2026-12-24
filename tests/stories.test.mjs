@@ -408,6 +408,29 @@ test('Video story: seekbar and playback speed', async () => {
   await clock.filter({ hasText: /^0:0[23] \/ 0:04$/ }).waitFor({ timeout: 1000 });
 });
 
+test('Video story: reset speed for each story from the same account', async () => {
+  await freshContext({ 'sinsta-settings': { resetSpeed: true } });
+  await logIn('111');
+  const r = videoReel('6', 'vid');
+  r.items.push({
+    ...r.items[0], pk: '6002', id: '6002',
+    video_versions: [{ width: 90, height: 160, url: `${ORIGIN}/test/vid/story-7.mp4` }],
+  });
+  accounts['111'].tray = [r];
+  accounts['111'].favourites = [];
+  assert.deepEqual(await row('following'), ['vid']);
+  await page.click('.sinsta-story');
+  const speed = page.locator('#sinsta-viewer .sinsta-speed');
+  const video = page.locator('#sinsta-viewer video');
+  await speed.click();
+  assert.equal(await video.evaluate(v => v.playbackRate), 1.5);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => location.pathname === '/stories/vid/6002/' &&
+    document.querySelector('#sinsta-viewer:not(.sv-loading) video')?.readyState >= 2);
+  assert.equal(await speed.textContent(), '1×');
+  assert.equal(await video.evaluate(v => v.playbackRate), 1);
+});
+
 test('Video story: with Mute again for each post or story on, unmuting lasts only for that story', async () => {
   await freshContext({ 'sinsta-settings': { autoRemute: true } });
   await logIn('111');

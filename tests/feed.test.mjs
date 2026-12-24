@@ -2340,6 +2340,34 @@ test('Player: a photo post\'s song plays its part on a loop, with the sound cont
   assert.deepEqual(songLookups.sort(), [tune.pk, quiet.pk].sort());
 });
 
+test('Player: reset speed for each post keeps the shortcut and leaves sound alone', async () => {
+  await freshContext({ ...GRID, 'sinsta-settings': { resetSpeed: true } });
+  await logIn('111');
+  accounts['111'].feeds.following = [
+    media('Cone', 'alice', { ago: 100, video: true }),
+    media('Ctwo', 'carol', { ago: 200, video: true }),
+  ];
+  await page.addInitScript(openShadows);
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.click('.sf-tile[href*="Cone"]');
+  const speed = page.locator('#sinsta-reel-player .sinsta-speed');
+  const video = page.locator('#sinsta-reel-player .sr-video');
+  await speed.click();
+  await page.keyboard.press('>');
+  assert.equal(await speed.textContent(), '1.6×');
+  assert.equal(await video.evaluate(host => host.shadowRoot.firstChild.muted), false);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('#sinsta-reel-player .sr-cuser').textContent === 'carol');
+  assert.equal(await speed.textContent(), '1×');
+  assert.equal(await video.evaluate(host => host.shadowRoot.firstChild.playbackRate), 1);
+  assert.equal(await video.evaluate(host => host.shadowRoot.firstChild.muted), false);
+  await speed.click();
+  assert.equal(await speed.textContent(), '1.6×');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sinsta-surface')).speed), 1);
+});
+
 test('Player: with Mute again for each post on, unmuting lasts only for the post on screen', async () => {
   await freshContext({ ...GRID, 'sinsta-settings': { autoRemute: true } });
   await logIn('111');

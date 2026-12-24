@@ -14,6 +14,7 @@
 //   rather than all together, newest first.
 // - autoRemute: in the player and story viewer, unmuting lasts only for the
 //   post or story on screen; the next starts muted.
+// - resetSpeed: start each post or story at 1×.
 Object.assign(Sinsta, (() => {
   'use strict';
 
@@ -45,7 +46,7 @@ Object.assign(Sinsta, (() => {
     try { await ext.remove(keys); } catch (_) {}
   };
 
-  let values = { hiddenTabs: [], cardPerStory: false, byPerson: false, gridMosaic: false, autoRemute: false };
+  let values = { hiddenTabs: [], cardPerStory: false, byPerson: false, gridMosaic: false, autoRemute: false, resetSpeed: false };
   const heard = new Set();
   const tell = () => { for (const fn of heard) fn(values); };
   const take = (got) => {
@@ -237,7 +238,9 @@ Object.assign(Sinsta, (() => {
     const perStory = el('input', { type: 'checkbox', name: 'cardPerStory' });
     perStory.addEventListener('change', () => settings.set('cardPerStory', perStory.checked));
     const autoRemute = el('input', { type: 'checkbox', name: 'autoRemute' });
+    const resetSpeed = el('input', { type: 'checkbox', name: 'resetSpeed' });
     autoRemute.addEventListener('change', () => settings.set('autoRemute', autoRemute.checked));
+    resetSpeed.addEventListener('change', () => settings.set('resetSpeed', resetSpeed.checked));
     const by = ['time', 'person'].map((v) => {
       const box = el('input', { type: 'radio', name: 'sinsta-by', value: v });
       box.addEventListener('change', () => box.checked && settings.set('byPerson', v === 'person'));
@@ -258,6 +261,7 @@ Object.assign(Sinsta, (() => {
       el('div', { className: 'sinsta-set-tabs' }, ...tabBoxes.map((b, i) => row(b, tabs[i].label))),
       el('h3', {}, 'Playback'),
       row(autoRemute, 'Mute again for each post or story'),
+      row(resetSpeed, 'Reset speed to 1× for each post or story'),
       el('h3', {}, 'Stories'),
       row(perStory, 'A card per story', el('span', { className: 'sinsta-set-key' }, 'C')),
       usage, el('div', { className: 'sinsta-set-foot' }, Sinsta.feedbackLink));
@@ -271,6 +275,7 @@ Object.assign(Sinsta, (() => {
       mosaic.checked = !!v.gridMosaic;
       perStory.checked = !!v.cardPerStory;
       autoRemute.checked = !!v.autoRemute;
+      resetSpeed.checked = !!v.resetSpeed;
       by[0].checked = !v.byPerson;
       by[1].checked = !!v.byPerson;
       for (const g of groups) {
