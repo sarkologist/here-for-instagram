@@ -1404,8 +1404,10 @@
     if (c.busy || !c.id) return;
     c.busy = true;
     redrawCard(c);
+    const me = account();
     const now = await Sinsta.follow(c.id, on);
     c.busy = false;
+    if (account() !== me) return;
     if (now) {
       if (c.youFollow !== now.following && c.followers != null) c.followers += now.following ? 1 : -1;
       c.youFollow = now.following;

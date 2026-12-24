@@ -60,11 +60,25 @@
     if (!stack) {
       stack = el('div', { className: 'sinsta-unfollows', popover: 'manual' });
       host.append(stack);
-      stack.showPopover();
+    } else {
+      stack.hidePopover();
     }
+    stack.showPopover();
     const undo = el('button', { type: 'button', ariaLabel: `Undo unfollow of @${c.username}` }, 'Undo');
     const row = el('div', { role: 'status' }, `Unfollowing @${c.username}`, undo);
     stack.append(row);
+
+    // A later player or story goes above the notice in the top layer.
+    function keepVisible(e) {
+      if (e.newState !== 'open' || e.target === stack || !stack.isConnected) return;
+      if (e.target.matches('dialog:modal') && !e.target.contains(stack)) {
+        // A notice outside a modal is inert, even in the top layer.
+        stop();
+      } else if (row === stack.firstElementChild && e.target.matches(':popover-open')) {
+        stack.hidePopover();
+        stack.showPopover();
+      }
+    }
 
     function finish(action) {
       if (!row.parentNode) return;
@@ -72,12 +86,14 @@
       window.removeEventListener('pagehide', stop);
       host.removeEventListener('close', stop);
       row.remove();
+      document.removeEventListener('toggle', keepVisible, true);
       if (!stack.childElementCount) stack.remove();
       c.busy = false;
       action();
     }
     const stop = () => finish(cancel);
     undo.onclick = stop;
+    document.addEventListener('toggle', keepVisible, true);
     window.addEventListener('pagehide', stop);
     host.addEventListener('close', stop);
     const timer = setTimeout(() => finish(stack.isConnected && !stack.closest('dialog:not([open])') ? commit : cancel), 5000);

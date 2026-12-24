@@ -1504,7 +1504,12 @@ test('Profile card: public Undo sends nothing, expiry unfollows once', async () 
     assert.deepEqual(followCalls, []);
   };
   await start();
-  await page.getByRole('button', { name: 'Undo unfollow of @alice' }).click();
+  await page.click('.sf-post[data-pk] .sf-media');
+  await page.waitForSelector('#sinsta-reel-player .sr-photo');
+  // A real click has to reach Undo through the player's top layer.
+  await page.getByRole('button', { name: 'Undo unfollow of @alice' }).click({ timeout: 2000 });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#sinsta-reel-player', { state: 'detached' });
   await page.waitForTimeout(5100);
   assert.deepEqual(followCalls, []);
   assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
