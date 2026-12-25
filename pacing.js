@@ -8,6 +8,25 @@ const SinstaPacing = (() => {
   const key = account => 'sinsta-pacing-' + account;
   const backgroundLimit = 20;
 
+  function requestLimit(state, now) {
+    let hourly = 0, daily = 0;
+    for (const [end, count] of state.minutes || []) {
+      if (end <= now - day) continue;
+      if (end > now - hour) hourly += count;
+      daily += count;
+    }
+    const block = state.block > now ? state.block : 0;
+    // A whole minute expires together. If both windows are full, wait
+    // until the later one opens. Neither queues work for later.
+    if (block || hourly >= 600 || daily >= 3000) {
+      const opens = span => state.minutes.find(([end]) => end > now - span)[0] + span;
+      const h = hourly >= 600 ? opens(hour) : 0;
+      const d = daily >= 3000 ? opens(day) : 0;
+      if (block >= Math.max(h, d)) return { reason: 'instagram', until: block };
+      return { reason: d >= h ? 'daily' : 'hourly', until: Math.max(h, d) };
+    }
+  }
+
   // Only fixed categories are stored, alongside each minute's total. Older
   // buckets may have a total alone, including part of the upgrade minute.
   const purposes = {
@@ -41,12 +60,8 @@ const SinstaPacing = (() => {
     state.starts = (state.starts || []).filter(t => t > now - minute);
     state.background = (state.background || []).filter(t => t > now - minute);
     state.minutes = (state.minutes || []).filter(([end]) => end > now - day);
-    let hourly = 0, daily = 0;
-    for (const [end, count] of state.minutes) {
-      if (end > now - hour) hourly += count;
-      daily += count;
-    }
-    if (state.block > now || hourly >= 600 || daily >= 3000) return false;
+    const limit = requestLimit(state, now);
+    if (limit) return limit;
     if (background && (state.pause > now || state.background.length >= backgroundLimit)) return false;
     if (discovery && now < state.discovery + 15000) return state.discovery + 15000 - now;
 
@@ -104,8 +119,8 @@ const SinstaPacing = (() => {
                 timer = setTimeout(pump, result);
                 return;
               }
-              if (!result) {
-                waiting.shift().resolve({ allowed: false, pause: state.pause });
+              if (result !== true) {
+                waiting.shift().resolve({ allowed: false, pause: state.pause, ...result });
                 continue;
               }
             }
@@ -114,13 +129,14 @@ const SinstaPacing = (() => {
             // storage failed and decline the request rather than bypass pacing.
             try {
               if (storage) await storage.set({ [id]: state });
-              job.resolve({ allowed: job.priority !== 0, pause: state.pause });
+              const limit = job.kind === 'limit' ? requestLimit(state, now) : null;
+              job.resolve({ allowed: job.priority !== 0, pause: state.pause, ...limit });
             } catch (_) {
-              job.resolve({ allowed: false, pause: state.pause });
+              job.resolve({ allowed: false, pause: state.pause, reason: 'storage' });
             }
           }
         } catch (_) {
-          for (const job of waiting.splice(0)) job.resolve({ allowed: false });
+          for (const job of waiting.splice(0)) job.resolve({ allowed: false, reason: 'storage' });
         } finally {
           busy = false;
         }
