@@ -2749,6 +2749,76 @@ test('List: clicking a post opens the player; each post links to itself', async 
   assert.equal(await page.getAttribute('#sinsta-reel-player a.sr-act', 'href'), '/p/Calice1/');
 });
 
+test('Player: only Command on Mac or Control elsewhere scrubs an open carousel', async () => {
+  await freshContext(GRID);
+  await logIn('111');
+  feeds111();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=', 'base64');
+  await page.route('**/test/pic/**', (route) => route.fulfill({ contentType: 'image/png', body: png }));
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.click('.sf-tile[href="/p/Ccarol1/"]', { position: { x: 10, y: 100 } });
+  const track = page.locator('#sinsta-reel-player .sr-track');
+  const box = await track.boundingBox();
+  const move = (x) => page.mouse.move(box.x + x * box.width, box.y + box.height / 2);
+  const at = (i) => page.waitForFunction((i) => {
+    const t = document.querySelector('#sinsta-reel-player .sr-track');
+    return t.scrollLeft === i * t.clientWidth && document.querySelectorAll('.sr-dots i')[i]?.classList.contains('sr-on');
+  }, i, { timeout: 3000 });
+  const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'));
+  const key = mac ? 'Meta' : 'Control';
+  const other = mac ? 'Control' : 'Meta';
+  await at(0);
+  await move(0.9);
+  await page.keyboard.down(other);
+  await move(0.5);
+  await page.keyboard.up(other);
+  await page.waitForTimeout(250);
+  assert.equal(await track.evaluate((t) => t.scrollLeft), 0);
+  // Hold the last photo back. Letting go of the key cancels that move.
+  await track.evaluate((t) => {
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = function () {
+      if (this.parentNode !== t.lastChild) return decode.call(this);
+      return new Promise((resolve) => {
+        window.releasePhoto = () => {
+          HTMLImageElement.prototype.decode = decode;
+          resolve();
+        };
+      });
+    };
+  });
+  await page.keyboard.down(key);
+  await move(0.9);
+  await page.waitForFunction(() => window.releasePhoto != null, null, { timeout: 3000 });
+  assert.equal(await track.evaluate((t) => t.scrollLeft), 0);
+  await page.keyboard.up(key);
+  await page.evaluate(() => window.releasePhoto());
+  await page.waitForTimeout(250);
+  assert.equal(await track.evaluate((t) => t.scrollLeft), 0);
+  await move(0.1);
+  await page.keyboard.down(key);
+  await move(0.9);
+  await at(2);
+  await move(0.5);
+  await at(1);
+  await page.keyboard.up(key);
+  await move(0.1);
+  await page.waitForTimeout(250);
+  await at(1);
+  // Press Right from the first slide before scrollend updates playback.
+  await track.evaluate((t) => {
+    t.addEventListener('scroll', () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      window.arrowSent = true;
+    }, { once: true });
+  });
+  await page.keyboard.down(key);
+  await move(0.15);
+  await page.waitForFunction(() => window.arrowSent, null, { timeout: 3000 });
+  await page.keyboard.up(key);
+  await at(1);
+});
+
 test('Player: a carousel that comes to rest after the player closed does nothing', async () => {
   await open('following', GRID);
   await page.click('.sf-tile[href="/p/Ccarol1/"]');

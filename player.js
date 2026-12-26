@@ -70,7 +70,7 @@ const SinstaPlayer = (surface) => {
   let si = 0; // slide of the post on screen
   let video = null;
   let strack = null; // the post's photos, side by side (see trackOf)
-  let slideTarget = null; // the photo a click or key is scrolling to
+  let slideTarget = null; // the photo a click, key or scrub is scrolling to
   let preload = null; // { index, video } for the next post
   const AHEAD = 3; // posts whose photos load ahead
   let ahead = []; // their images
@@ -177,11 +177,49 @@ const SinstaPlayer = (surface) => {
       togglePause();
     }
   });
+
+  // Keep the current slide until the pointed-at photo is ready. Releasing
+  // the key leaves the player on the last slide it actually showed.
+  const mac = navigator.platform.startsWith('Mac');
+  let pendingScrub = null;
+  const cancelScrub = () => { pendingScrub = null; };
+  stage.addEventListener('pointerleave', cancelScrub);
+  stage.addEventListener('pointerdown', cancelScrub);
+  stage.addEventListener('wheel', cancelScrub, { passive: true });
+  window.addEventListener('blur', cancelScrub);
+  window.addEventListener('keyup', (e) => {
+    if (e.key === (mac ? 'Meta' : 'Control')) cancelScrub();
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!(mac ? e.metaKey : e.ctrlKey) || e.buttons || e.pointerType === 'touch' || !strack.contains(e.target)) return cancelScrub();
+    const it = list()[pi];
+    if (!it || it.slides.length < 2) return;
+    const box = strack.getBoundingClientRect();
+    const i = Math.max(0, Math.min(it.slides.length - 1, Math.floor((e.clientX - box.left) / box.width * it.slides.length)));
+    if (pendingScrub === i) return;
+    cancelScrub();
+    if (i === cellAt(strack) && slideTarget == null) return;
+    pendingScrub = i;
+    const track = strack;
+    fillCells(track, it, i, bigPhoto, 0, false);
+    const photo = track.children[i].querySelector('.sr-photo');
+    Sinsta.tracks.decoded(photo).then(() => {
+      if (track !== strack || pendingScrub !== i) return;
+      cancelScrub();
+      if (!photo.naturalWidth && !it.slides[i].video) return;
+      const left = i * track.clientWidth;
+      slideTarget = si === i && track.scrollLeft === left ? null : i;
+      track.scrollLeft = left;
+    });
+  });
+
   watchTracks(stage, (t, i) => {
+    if (t !== strack) return;
     const it = list()[pi];
     syncDots(dots, i, 'sr-on');
     if (it) fillCells(t, it, i, bigPhoto, it.slides.length);
   }, (t, i) => {
+    if (t !== strack) return;
     slideTarget = null;
     if (i === si) return;
     si = i;
@@ -693,6 +731,7 @@ const SinstaPlayer = (surface) => {
   // progressive JPEGs).
   let leaving = null;
   function stageTrack(it, hold) {
+    cancelScrub();
     // Stepping on again before the last post's photo is in, the one still
     // held under stays.
     if (!hold) dropLeaving();
@@ -862,6 +901,7 @@ const SinstaPlayer = (surface) => {
 
   // Scrolls the carousel there; it plays once it lands (see watchTracks).
   function slide(delta) {
+    cancelScrub();
     const it = list()[pi];
     const n = (slideTarget == null ? si : slideTarget) + delta;
     if (!it || n < 0 || n >= it.slides.length) return false;
@@ -928,6 +968,7 @@ const SinstaPlayer = (surface) => {
 
   // `step`: closed by the person (see nav.done).
   function closePlayer(step = false) {
+    cancelScrub();
     if (!playerOpen) return;
     Sinsta.settings.resetPlayback(surface.prefs, setMuted, setSpeed);
     playerOpen = false;
