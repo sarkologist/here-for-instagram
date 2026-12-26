@@ -70,7 +70,7 @@ const SinstaPlayer = (surface) => {
   let si = 0; // slide of the post on screen
   let video = null;
   let strack = null; // the post's photos, side by side (see trackOf)
-  let slideTarget = null; // the photo a click or key is scrolling to
+  let slideTarget = null; // the photo a click, key or scrub is scrolling to
   let preload = null; // { index, video } for the next post
   const AHEAD = 3; // posts whose photos load ahead
   let ahead = []; // their images
@@ -207,16 +207,19 @@ const SinstaPlayer = (surface) => {
       if (track !== strack || pendingScrub !== i) return;
       cancelScrub();
       if (!photo.naturalWidth && !it.slides[i].video) return;
-      slideTarget = null;
-      track.scrollLeft = i * track.clientWidth;
+      const left = i * track.clientWidth;
+      slideTarget = track.scrollLeft === left ? null : i;
+      track.scrollLeft = left;
     });
   });
 
   watchTracks(stage, (t, i) => {
+    if (t !== strack) return;
     const it = list()[pi];
     syncDots(dots, i, 'sr-on');
     if (it) fillCells(t, it, i, bigPhoto, it.slides.length);
   }, (t, i) => {
+    if (t !== strack) return;
     slideTarget = null;
     if (i === si) return;
     si = i;

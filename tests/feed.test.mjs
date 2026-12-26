@@ -2805,8 +2805,18 @@ test('Player: only Command on Mac or Control elsewhere scrubs an open carousel',
   await move(0.1);
   await page.waitForTimeout(250);
   await at(1);
-  await page.keyboard.press('ArrowRight');
-  await at(2);
+  // Press Right from the first slide before scrollend updates playback.
+  await track.evaluate((t) => {
+    t.addEventListener('scroll', () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      window.arrowSent = true;
+    }, { once: true });
+  });
+  await page.keyboard.down(key);
+  await move(0.15);
+  await page.waitForFunction(() => window.arrowSent, null, { timeout: 3000 });
+  await page.keyboard.up(key);
+  await at(1);
 });
 
 test('Player: a carousel that comes to rest after the player closed does nothing', async () => {
