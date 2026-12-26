@@ -208,7 +208,7 @@ const SinstaPlayer = (surface) => {
       cancelScrub();
       if (!photo.naturalWidth && !it.slides[i].video) return;
       const left = i * track.clientWidth;
-      slideTarget = track.scrollLeft === left ? null : i;
+      slideTarget = si === i && track.scrollLeft === left ? null : i;
       track.scrollLeft = left;
     });
   });
