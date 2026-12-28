@@ -1490,6 +1490,8 @@ test('Following menu: a second click while saving sends no duplicate without a C
     release();
   }
   await page.getByText('Added @alice to Favourites.').waitFor();
+  await row.click();
+  await page.getByText('@alice is already in Favourites.').waitFor();
   assert.equal(calls, 1);
   assert.deepEqual(await page.evaluate(() => nativeActions), []);
 });
