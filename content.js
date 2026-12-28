@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, setFavourite, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
+  const { api, go, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -1164,16 +1164,11 @@
     syncFav(b);
     const accountId = account(), user = b.dataset.user;
     const want = b.getAttribute('aria-pressed') !== 'true';
-    const id = b.dataset.cardId || await lookUpId(user);
-    const canChange = accountId && account() === accountId && id && favIds.has(id) !== want;
-    const now = canChange && (!want || favIds.size < FAV_MAX) ? await setFavourite(id, want) : null;
+    const now = await favs.change(user, want, b.dataset.cardId);
     delete b.dataset.busy;
-    if (!accountId || account() !== accountId) return syncFav(b);
-    if (now === want) favs.set(id, user, now, true);
-    else if (want) {
-      favs.editPending(id, user, true);
-      Sinsta.manageFavourites();
-    } else favNote(b, "Couldn't update Favourites. Try again, or use the menu on their profile.");
+    if (accountId && account() === accountId && !want && now !== false) {
+      favNote(b, "Couldn't update Favourites. Try again, or use the menu on their profile.");
+    }
     syncFav(b);
     schedule();
   }
