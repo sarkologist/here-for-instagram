@@ -257,7 +257,8 @@ Object.assign(Sinsta, (() => {
     const me = account();
     const id = knownId || await Sinsta.lookUpId(user);
     if (!me || account() !== me) return null;
-    if (id && ids.has(id) === want) return want;
+    // A lookup can reveal a renamed favourite. Reserve true for a confirmed add.
+    if (id && ids.has(id) === want) return want ? undefined : false;
     const now = id && (!want || ids.size < limit) ? await Sinsta.setFavourite(id, want) : null;
     if (account() !== me) return null;
     if (now === want) set(id, user, now, true);
@@ -268,29 +269,45 @@ Object.assign(Sinsta, (() => {
     return now;
   }
 
-  // Only take over Add when the dialog names the profile we're on. Leave
-  // Instagram in charge of other menus and of dismissing its own dialog.
-  document.addEventListener('click', e => {
+  // Instagram's SVG titles are part of textContent. Match the rendered
+  // labels instead, including when the click lands on the star itself.
+  const adding = new Set(), confirmed = new WeakMap();
+  window.addEventListener('click', async e => {
     if (!e.isTrusted || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const menu = e.target.closest('[role="dialog"], dialog');
-    if (!menu) return;
-    const row = e.target.closest('button, [role="button"]');
-    if (!row || !/^Add to favou?rites$/i.test(row.textContent.trim())) return;
+    const menu = e.target.closest('[role="dialog"], [aria-modal="true"], dialog');
+    if (!menu || !byAccount || !current || current !== account()) return;
     const user = location.pathname.match(/^\/([\w.]+)(?:\/(?:reels|tagged|reposts))?\/?$/)?.[1];
-    if (!user || !byAccount || !current || current !== account()) return;
-    const actions = menu.querySelectorAll('button, [role="button"]');
-    if (![...actions].some(action => action.textContent.trim() === 'Unfollow')) return;
-    const title = menu.innerText.trim().split('\n')[0].trim();
+    if (!user) return;
+    let row = e.target;
+    while (row && row !== menu && !/^Add to favou?rites$/i.test(row.innerText?.trim())) row = row.parentElement;
+    if (!row || row === menu || !menu.innerText.includes('Unfollow')) return;
+    const title = menu.innerText.trim().replace(/^Close\s+/i, '').split('\n')[0].trim();
     if (title.toLowerCase() !== user.toLowerCase()) return;
+    const key = current + ':' + title;
+    const already = confirmed.get(menu) === key && names.has(title);
     // A native removal can leave our list stale. If Instagram offers Add
     // for a favourite we still have, let it handle the discrepancy.
-    if (names.has(title) || ids.has(Sinsta.userIds.get(title))) return;
-    const close = menu.querySelector('[aria-label="Close"]')?.closest('button, [role="button"]');
-    if (!close || !menu.contains(close)) return;
+    if (!already && (names.has(title) || ids.has(Sinsta.userIds.get(title)))) {
+      Sinsta.toast(`@${title} is already in your local Favourites. Instagram is handling this add.`);
+      return;
+    }
+    const close = menu.querySelector('[aria-label="Close" i], [title="Close" i]')?.closest('button, [role="button"], [tabindex]');
     e.preventDefault();
     e.stopImmediatePropagation();
-    change(title, true);
-    close.click();
+    if (already) return Sinsta.toast(`@${title} is already in Favourites.`);
+    if (adding.has(key)) return;
+    adding.add(key);
+    try {
+      const result = change(title, true);
+      if (close && menu.contains(close) && !close.contains(row)) close.click();
+      const now = await result;
+      if (now === true) {
+        confirmed.set(menu, key);
+        Sinsta.toast(`Added @${title} to Favourites.`);
+      } else if (now === undefined) Sinsta.toast(`@${title} is already in your local Favourites.`);
+    } finally {
+      adding.delete(key);
+    }
   }, true);
 
   // Once for a run of changes (a page of posts brings many).

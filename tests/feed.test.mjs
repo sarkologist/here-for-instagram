@@ -1452,7 +1452,12 @@ test('Following menu: a failed add below the known limit keeps the profile pendi
     if (new URLSearchParams(route.request().postData()).get('doc_id') !== '27833939016209017') return route.fallback();
     return route.fulfill({ json: { errors: [{ message: 'Failed to save' }] } });
   });
+  await row.evaluate(el => {
+    el.querySelector('svg').innerHTML = '<title>Favorite</title>';
+    el.closest('[role=dialog]').querySelector('button svg').innerHTML = '<title>Close</title>';
+  });
   await row.click();
+  assert.equal(await row.count(), 0);
   const pending = page.locator('.fm-pending');
   assert.match(await pending.textContent(), /If you have 50 favourites/);
   assert.deepEqual(await pending.locator('a').allTextContents(), ['@alice']);
@@ -1462,6 +1467,33 @@ test('Following menu: a stale local favourite leaves Instagram’s Add available
   const row = await followingMenu({ 1: 'alice' });
   await row.locator('span').click();
   assert.deepEqual(await page.evaluate(() => nativeActions), ['Add to favorites']);
+  assert.match(await page.locator('.sf-toast').innerText(), /already in your local Favourites/);
+});
+
+test('Following menu: a second click while saving sends no duplicate without a Close button', async () => {
+  const row = await followingMenu();
+  await page.locator('[role=dialog] button').first().evaluate(b => b.remove());
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  await page.route('**/api/graphql', async route => {
+    if (new URLSearchParams(route.request().postData()).get('doc_id') !== '27833939016209017') return route.fallback();
+    calls++;
+    await waiting;
+    return route.fulfill({ json: { data: { xig_update_feed_favorites: {
+      user_id_and_relationship_infos: [{ relationship_info: { is_feed_favorite: true } }],
+    } } } });
+  });
+  try {
+    await row.dblclick();
+  } finally {
+    release();
+  }
+  await page.getByText('Added @alice to Favourites.').waitFor();
+  await row.click();
+  await page.getByText('@alice is already in Favourites.').waitFor();
+  assert.equal(calls, 1);
+  assert.deepEqual(await page.evaluate(() => nativeActions), []);
 });
 
 test('Following menu: only the matching profile adds, once, and saves the confirmed favourite', async () => {
@@ -1483,6 +1515,7 @@ test('Following menu: only the matching profile adds, once, and saves the confir
   assert.deepEqual(await page.evaluate(() => nativeActions.filter(Boolean)), ['Add to favorites']);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('sinsta-favourites-by-account'))?.[111]?.[1] === 'alice');
   assert.deepEqual(calls, [['1']]);
+  assert.equal(await page.locator('.sf-toast').innerText({ timeout: 2000 }), 'Added @alice to Favourites.');
   assert.equal(await page.locator('#sinsta-manager').count(), 0);
 });
 
