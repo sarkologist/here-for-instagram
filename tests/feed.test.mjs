@@ -1409,6 +1409,77 @@ test('Profile card: shows with the card\'s three while the grid is on its way, t
   assert.deepEqual(late.box, early.box); // in place, the same size
 });
 
+async function followingMenu(stars = {}) {
+  await freshContext({ 'sinsta-favourites-by-account': { 111: stars }, 'sinsta-discovery-111': { paused: true } });
+  await logIn('111');
+  await page.goto(ORIGIN + '/alice/');
+  await page.waitForSelector('.sinsta-gear');
+  await page.evaluate(() => {
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'dialog');
+    menu.style = 'position:fixed;top:150px;left:100px;z-index:2147483647;background:white';
+    menu.innerHTML = `<button><svg aria-label="Close"></svg></button><h2>alice</h2>
+      <button>Add to close friends list</button>
+      <div role="button" tabindex="0"><span>Add to favorites</span><svg width="20" height="20"></svg></div>
+      <button>Mute</button><button>Unfollow</button>`;
+    menu.querySelector('button').onclick = () => menu.remove();
+    window.nativeActions = [];
+    menu.onclick = e => window.nativeActions.push(e.target.closest('button, [role=button]').textContent);
+    document.body.append(menu);
+  });
+  return page.locator('[role=dialog] [role=button]');
+}
+
+test('Following menu: a full list opens Manage with the profile pending and sends no add', async () => {
+  const row = await followingMenu(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [100 + i, 'quiet_' + i])));
+  const calls = [];
+  await page.route('**/api/graphql', route => {
+    if (new URLSearchParams(route.request().postData()).get('doc_id') === '27833939016209017') calls.push('add');
+    return route.fallback();
+  });
+  await page.getByText('Add to close friends list').click();
+  await row.locator('svg').click();
+  assert.deepEqual(await page.evaluate(() => nativeActions.filter(Boolean)), ['Add to close friends list']);
+  await row.waitFor({ state: 'detached' });
+  const add = page.getByRole('button', { name: 'Add @alice to Favourites' });
+  assert.equal(await add.isDisabled(), true);
+  assert.deepEqual(calls, []);
+});
+
+test('Following menu: a failed add below the known limit keeps the profile pending', async () => {
+  const row = await followingMenu();
+  await page.route('**/api/graphql', route => {
+    if (new URLSearchParams(route.request().postData()).get('doc_id') !== '27833939016209017') return route.fallback();
+    return route.fulfill({ json: { errors: [{ message: 'Failed to save' }] } });
+  });
+  await row.click();
+  const pending = page.locator('.fm-pending');
+  assert.match(await pending.textContent(), /If you have 50 favourites/);
+  assert.deepEqual(await pending.locator('a').allTextContents(), ['@alice']);
+});
+
+test('Following menu: only the matching profile adds, once, and saves the confirmed favourite', async () => {
+  const row = await followingMenu();
+  const heading = page.locator('[role=dialog] h2');
+  await heading.evaluate(h => h.textContent = 'carol');
+  await row.locator('span').click();
+  await heading.evaluate(h => h.textContent = 'alice');
+  const calls = [];
+  await page.route('**/api/graphql', route => {
+    const form = new URLSearchParams(route.request().postData());
+    if (form.get('doc_id') !== '27833939016209017') return route.fallback();
+    calls.push(JSON.parse(form.get('variables')).input.add);
+    return route.fulfill({ json: { data: { xig_update_feed_favorites: {
+      user_id_and_relationship_infos: [{ relationship_info: { is_feed_favorite: true } }],
+    } } } });
+  });
+  await row.locator('span').click();
+  assert.deepEqual(await page.evaluate(() => nativeActions.filter(Boolean)), ['Add to favorites']);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('sinsta-favourites-by-account'))?.[111]?.[1] === 'alice');
+  assert.deepEqual(calls, [['1']]);
+  assert.equal(await page.locator('#sinsta-manager').count(), 0);
+});
+
 test('Profile card: a failed add explains the possible limit with fewer than 50 known favourites', async () => {
   await open('following', LIST);
   await posts();

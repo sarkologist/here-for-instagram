@@ -251,6 +251,45 @@ Object.assign(Sinsta, (() => {
     changed();
   }
 
+  // Both the card star and the profile's Following menu carry an unsuccessful
+  // add into Manage, even when we don't yet know all 50 favourites.
+  async function change(user, want, knownId) {
+    const me = account();
+    const id = knownId || await Sinsta.lookUpId(user);
+    if (!me || account() !== me) return null;
+    if (id && ids.has(id) === want) return want;
+    const now = id && (!want || ids.size < limit) ? await Sinsta.setFavourite(id, want) : null;
+    if (account() !== me) return null;
+    if (now === want) set(id, user, now, true);
+    else if (want) {
+      editPending(id, user, true);
+      Sinsta.manageFavourites();
+    }
+    return now;
+  }
+
+  // Only take over Add when the dialog names the profile we're on. Leave
+  // Instagram in charge of other menus and of dismissing its own dialog.
+  document.addEventListener('click', e => {
+    if (!e.isTrusted || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const menu = e.target.closest('[role="dialog"], dialog');
+    if (!menu) return;
+    const row = e.target.closest('button, [role="button"]');
+    if (!row || !/^Add to favou?rites$/i.test(row.textContent.trim())) return;
+    const user = location.pathname.match(/^\/([\w.]+)(?:\/(?:reels|tagged|reposts))?\/?$/)?.[1];
+    if (!user || !byAccount || !current || current !== account()) return;
+    const actions = menu.querySelectorAll('button, [role="button"]');
+    if (![...actions].some(action => action.textContent.trim() === 'Unfollow')) return;
+    const title = menu.innerText.trim().split('\n')[0].trim();
+    if (title.toLowerCase() !== user.toLowerCase()) return;
+    const close = menu.querySelector('[aria-label="Close"]')?.closest('button, [role="button"]');
+    if (!close || !menu.contains(close)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    change(title, true);
+    close.click();
+  }, true);
+
   // Once for a run of changes (a page of posts brings many).
   function changed() {
     if (queued) return;
@@ -320,7 +359,7 @@ Object.assign(Sinsta, (() => {
   return {
     favourites: {
       limit, hear, save, exclusive, withStorage,
-      editPending,
+      editPending, change,
       pending: () => (pending[account()] || []).filter(([id, user]) => !ids.has(id) && !names.has(user)),
       entries: () => Object.entries(byAccount?.[account()] || {}),
       lastPost: id => posts[account()]?.[id] || 0,
