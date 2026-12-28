@@ -1458,6 +1458,12 @@ test('Following menu: a failed add below the known limit keeps the profile pendi
   assert.deepEqual(await pending.locator('a').allTextContents(), ['@alice']);
 });
 
+test('Following menu: a stale local favourite leaves Instagram’s Add available', async () => {
+  const row = await followingMenu({ 1: 'alice' });
+  await row.locator('span').click();
+  assert.deepEqual(await page.evaluate(() => nativeActions), ['Add to favorites']);
+});
+
 test('Following menu: only the matching profile adds, once, and saves the confirmed favourite', async () => {
   const row = await followingMenu();
   const heading = page.locator('[role=dialog] h2');

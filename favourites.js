@@ -282,6 +282,9 @@ Object.assign(Sinsta, (() => {
     if (![...actions].some(action => action.textContent.trim() === 'Unfollow')) return;
     const title = menu.innerText.trim().split('\n')[0].trim();
     if (title.toLowerCase() !== user.toLowerCase()) return;
+    // A native removal can leave our list stale. If Instagram offers Add
+    // for a favourite we still have, let it handle the discrepancy.
+    if (names.has(title) || ids.has(Sinsta.userIds.get(title))) return;
     const close = menu.querySelector('[aria-label="Close"]')?.closest('button, [role="button"]');
     if (!close || !menu.contains(close)) return;
     e.preventDefault();
