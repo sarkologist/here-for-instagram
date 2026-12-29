@@ -141,6 +141,43 @@ async function inSettings() {
   return got;
 }
 
+const clickLogo = () => page.locator('nav svg[aria-label="Instagram"]').dispatchEvent('click', { button: 0 });
+const addLogo = () => page.evaluate(() => {
+  document.querySelector('nav').insertAdjacentHTML('beforeend', '<a href="/"><svg aria-label="Instagram"></svg></a>');
+});
+
+test('Instagram logo scrolls the current feed first, then opens Following', async () => {
+  await freshContext(LIST);
+  await logIn('111');
+  feeds111();
+  accounts['111'].explore = Array.from({ length: 8 }, (_, i) => media(`Ex${i}`, `user${i}`, { following: false }));
+  await page.goto(ORIGIN + '/explore/');
+  await page.waitForFunction(() => document.querySelectorAll('#sinsta-surface .sf-post').length >= 6);
+  await addLogo();
+  const surface = page.locator('#sinsta-surface');
+  await surface.evaluate((n) => { n.scrollTop = n.scrollHeight; });
+  assert.ok(await surface.evaluate((n) => n.scrollTop > 0));
+  await clickLogo();
+  assert.equal(await surface.evaluate((n) => n.scrollTop), 0);
+  assert.equal(page.url(), ORIGIN + '/explore/');
+  await clickLogo();
+  await page.waitForURL(ORIGIN + '/?variant=following', { timeout: 3000 });
+  assert.deepEqual(await posts(), ['alice', 'carol', 'alice']);
+});
+
+test('Instagram logo uses the page scroll on profiles and skips the last tab', async () => {
+  await openProfile({ ...GRID, 'sinsta-prefs': { lastTab: 'favorites' } });
+  await page.waitForSelector('#sinsta-surface .sf-tile', { timeout: 5000 });
+  await addLogo();
+  await page.evaluate(() => window.scrollTo(0, 300));
+  assert.ok(await page.evaluate(() => window.scrollY > 0));
+  await clickLogo();
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  assert.equal(page.url(), ORIGIN + '/alice/');
+  await clickLogo();
+  await page.waitForURL(ORIGIN + '/?variant=following', { timeout: 3000 });
+});
+
 test('On a tab of the bar, Instagram\'s Home link scrolls it back to its top and stays', async () => {
   for (const [href, lastView] of [['/', undefined], ['/', 'algo'], ['/?variant=following', 'following'], ['/explore/', 'following']]) {
     const label = `${href} ${lastView}`;

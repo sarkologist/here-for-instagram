@@ -692,11 +692,18 @@
   });
 
   // To the view's top: the surface's, or Instagram's page, whose Reels player
-  // scrolls a box of its own, not the page.
+  // scrolls a box of its own, not the page. Return whether we were below the top.
   const toTop = () => {
     if (Sinsta.surface && Sinsta.surface.active()) return Sinsta.surface.toTop();
+    let moved = window.scrollY > 0;
     window.scrollTo(0, 0);
-    for (const n of document.querySelectorAll('main, main *')) if (n.scrollTop > 0) n.scrollTop = 0;
+    for (const n of document.querySelectorAll('main, main *')) {
+      if (n.scrollTop > 0) {
+        moved = true;
+        n.scrollTop = 0;
+      }
+    }
+    return moved;
   };
 
   function syncToggle() {
@@ -734,7 +741,7 @@
     else go(href);
   });
 
-  // Instagram's Home links (sidebar item, logo): on a tab of the bar, its top
+  // Instagram's Home item: on a tab of the bar, its top
   // (Instagram's click would scroll its page, or open Algo); elsewhere, the
   // last tab. Algo is left to Instagram but on the surface. Clicked before
   // the last tab is read (Instagram's link would open Algo), it opens once it
@@ -749,7 +756,14 @@
   }
   document.addEventListener('click', (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if (!e.target.closest || !e.target.closest('a[href="/"]') || bar.contains(e.target)) return;
+    const link = e.target.closest?.('a[href="/"]');
+    if (!link || bar.contains(e.target)) return;
+    if (link.matches('[aria-label="Instagram"]') || link.querySelector('[aria-label="Instagram"]')) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!toTop()) openTab('following');
+      return;
+    }
     const on = tabView();
     if (!on && !stateRead) {
       e.preventDefault();
