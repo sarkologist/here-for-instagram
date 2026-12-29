@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
+  const { api, go, toTop, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -690,21 +690,6 @@
     toTop();
     schedule();
   });
-
-  // To the view's top: the surface's, or Instagram's page, whose Reels player
-  // scrolls a box of its own, not the page. Return whether we were below the top.
-  const toTop = () => {
-    if (Sinsta.surface && Sinsta.surface.active()) return Sinsta.surface.toTop();
-    let moved = window.scrollY > 0;
-    window.scrollTo(0, 0);
-    for (const n of document.querySelectorAll('main, main *')) {
-      if (n.scrollTop > 0) {
-        moved = true;
-        n.scrollTop = 0;
-      }
-    }
-    return moved;
-  };
 
   function syncToggle() {
     const n = prefs.hideSeen ? hiddenCount : 0;
