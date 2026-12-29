@@ -1313,6 +1313,7 @@ Object.assign(Sinsta, (() => {
   }
 
   function setSpeed(value) {
+    if (muted && settings.shouldUnmute(speed, value)) setMuted(false);
     speed = value;
     speedBox.sync(speed);
     if (current && current.tagName === 'VIDEO') setRate(current, speed);

@@ -575,9 +575,11 @@ const SinstaPlayer = (surface) => {
   }
 
   function setSpeed(rate) {
+    const unmute = surface.prefs.muted && Sinsta.settings.shouldUnmute(surface.prefs.speed, rate);
     surface.prefs.speed = rate;
     syncSpeed();
-    save();
+    if (unmute) setMuted(false);
+    else save();
   }
 
   function syncSpeed() {
