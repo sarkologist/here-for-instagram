@@ -1195,7 +1195,7 @@
   const CARD_HIDE_MS = 250; // grace for moving onto the card
   const CARD_TTL_MS = 30 * 60 * 1000;
   const CARD_POSTS = 9;
-  const CARD_SCOPE = '#sinsta-surface, #sinsta-reel-player, #sinsta-manager li';
+  const CARD_SCOPE = '#sinsta-surface, #sinsta-reel-player, #sinsta-manager li, #sinsta-viewer .sv-user';
   const NOT_USERS = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'about', 'legal']);
   const cards = new Map(); // user id -> { at, job: Promise<card | null> }
   const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
@@ -1204,8 +1204,7 @@
   let showTimer = 0;
   let hideTimer = 0;
 
-  // A name's link, or a name or picture that says whose it is (a grid
-  // tile's, inside the tile's own link).
+  // A profile link or a labelled name or picture inside another link.
   const CARD_TARGET = '[data-card-user], a[href]';
   function cardUser(a) {
     if (!a || !a.closest(CARD_SCOPE)) return null;
@@ -1282,8 +1281,8 @@
   }
 
   async function showCard(a, user) {
-    const got = await cardData(user, a.dataset.cardId);
-    if (cardLink !== a || !a.isConnected || !got) return;
+    const got = await cardData(user, a.cardOwner ? await a.cardOwner() : a.dataset.cardId);
+    if (cardLink !== a || !a.isConnected || cardUser(a) !== user || !got) return;
     if (card) card.remove();
     card = buildCard(got);
     // In the top layer, above the player, which is there too.
@@ -1469,12 +1468,13 @@
   // crosses it on the way to the card) leaves it be.
   window.addEventListener('scroll', (e) => {
     const t = e.target;
-    if (card && cardLink && !card.contains(t) && Sinsta.scrollMoves(t, cardLink)) hideCard();
+    if (card && cardLink && t !== window && !card.contains(t) && Sinsta.scrollMoves(t, cardLink)) hideCard();
   }, true);
   document.addEventListener('click', (e) => {
     if (cardLink && !(card && card.contains(e.target))) hideCard();
   }, true);
   window.addEventListener('popstate', hideCard);
+  Sinsta.hideProfileCardFor = (link) => { if (cardLink === link) hideCard(); };
   Sinsta.closeProfileCard = () => { hideCard(); Sinsta.closeConfirm(); };
   // The player reuses its name link from post to post as keys move it on.
   document.addEventListener('keydown', () => { if (cardLink) hideCard(); }, true);
