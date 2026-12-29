@@ -639,6 +639,8 @@ Object.assign(Sinsta, (() => {
     return { row, attach };
   }
 
+  const SOUND_OFF = ['M4 9v6h4l5 4V5L8 9z', 'M16.5 9.5l5 5M21.5 9.5l-5 5'];
+  const SOUND_ON = ['M4 9v6h4l5 4V5L8 9z', 'M16.5 8.5a5 5 0 0 1 0 7'];
   const MIN_SPEED = 0.5;
   const MAX_SPEED = 2;
   // Work in tenths so repeated steps never leave a rounding tail in the label.
@@ -784,5 +786,5 @@ Object.assign(Sinsta, (() => {
     card.style.setProperty('left', `${at.left}px`, 'important');
   }
 
-  return { zoomed, scrollMoves, besideColumn, placeCard, go, scrollToTop, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
+  return { zoomed, scrollMoves, besideColumn, placeCard, go, scrollToTop, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, SOUND_OFF, SOUND_ON, shiftSpeed, speedControl, setRate, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
 })());

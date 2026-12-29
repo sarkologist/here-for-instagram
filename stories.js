@@ -8,7 +8,7 @@ Object.assign(Sinsta, (() => {
 
   const {
     gql, withFreshTokens, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
-    go, nav, title, el, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
+    go, nav, title, el, seekbar, SOUND_OFF, SOUND_ON, shiftSpeed, speedControl, setRate, cover, uncover, onTop, icon, ago, sendButton, sendOpen,
     deckSlots, deckPlace, deckFan, deckOpen, deckCard, cardPicture, deckSnap: snap, deckSpare, storyRail, settings, stickersOf, stickerPlaceholder: placeholder,
   } = Sinsta;
 
@@ -58,9 +58,6 @@ Object.assign(Sinsta, (() => {
   let storyIn = false; // the story on stage is in (or given up on): the cards' pictures and preloads may load
 
   // ---- Viewer DOM ---------------------------------------------------------
-
-  const SOUND_OFF = ['M4 9v6h4l5 4V5L8 9z', 'M16.5 9.5l5 5M21.5 9.5l-5 5'];
-  const SOUND_ON = ['M4 9v6h4l5 4V5L8 9z', 'M16.5 8.5a5 5 0 0 1 0 7'];
 
   const mediaBox = el('div', { className: 'sv-media' });
   const bars = el('div', { className: 'sv-bars' });
@@ -1313,6 +1310,7 @@ Object.assign(Sinsta, (() => {
   }
 
   function setSpeed(value) {
+    if (muted && settings.shouldUnmute(speed, value)) setMuted(false);
     speed = value;
     speedBox.sync(speed);
     if (current && current.tagName === 'VIDEO') setRate(current, speed);

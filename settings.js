@@ -15,6 +15,7 @@
 // - autoRemute: in the player and story viewer, unmuting lasts only for the
 //   post or story on screen; the next starts muted.
 // - resetSpeed: start each post or story at 1×.
+// - unmuteOnSpeedUp: turn on sound when switching above 1×.
 Object.assign(Sinsta, (() => {
   'use strict';
 
@@ -46,7 +47,7 @@ Object.assign(Sinsta, (() => {
     try { await ext.remove(keys); } catch (_) {}
   };
 
-  let values = { hiddenTabs: [], cardPerStory: false, byPerson: false, gridMosaic: false, autoRemute: false, resetSpeed: false };
+  let values = { hiddenTabs: [], cardPerStory: false, byPerson: false, gridMosaic: false, autoRemute: false, resetSpeed: false, unmuteOnSpeedUp: false };
   const heard = new Set();
   const tell = () => { for (const fn of heard) fn(values); };
   const take = (got) => {
@@ -96,6 +97,9 @@ Object.assign(Sinsta, (() => {
 
   const settings = {
     get: (k) => values[k],
+    shouldUnmute(previous, next) {
+      return values.unmuteOnSpeedUp && previous <= 1 && next > 1;
+    },
     resetPlayback({ muted, speed }, setMuted, setSpeed) {
       if (values.autoRemute && !muted) setMuted(true);
       if (values.resetSpeed && speed !== 1) setSpeed(1);
@@ -243,8 +247,10 @@ Object.assign(Sinsta, (() => {
     perStory.addEventListener('change', () => settings.set('cardPerStory', perStory.checked));
     const autoRemute = el('input', { type: 'checkbox', name: 'autoRemute' });
     const resetSpeed = el('input', { type: 'checkbox', name: 'resetSpeed' });
+    const unmuteOnSpeedUp = el('input', { type: 'checkbox', name: 'unmuteOnSpeedUp' });
     autoRemute.addEventListener('change', () => settings.set('autoRemute', autoRemute.checked));
     resetSpeed.addEventListener('change', () => settings.set('resetSpeed', resetSpeed.checked));
+    unmuteOnSpeedUp.addEventListener('change', () => settings.set('unmuteOnSpeedUp', unmuteOnSpeedUp.checked));
     const by = ['time', 'person'].map((v) => {
       const box = el('input', { type: 'radio', name: 'sinsta-by', value: v });
       box.addEventListener('change', () => box.checked && settings.set('byPerson', v === 'person'));
@@ -266,6 +272,7 @@ Object.assign(Sinsta, (() => {
       el('h3', {}, 'Playback'),
       row(autoRemute, 'Mute again for each post or story'),
       row(resetSpeed, 'Reset speed to 1× for each post or story'),
+      row(unmuteOnSpeedUp, 'Turn on sound when switching above 1×'),
       el('h3', {}, 'Stories'),
       row(perStory, 'A card per story', el('span', { className: 'sinsta-set-key' }, 'C')),
       usage, el('div', { className: 'sinsta-set-foot' }, Sinsta.feedbackLink));
@@ -280,6 +287,7 @@ Object.assign(Sinsta, (() => {
       perStory.checked = !!v.cardPerStory;
       autoRemute.checked = !!v.autoRemute;
       resetSpeed.checked = !!v.resetSpeed;
+      unmuteOnSpeedUp.checked = !!v.unmuteOnSpeedUp;
       by[0].checked = !v.byPerson;
       by[1].checked = !!v.byPerson;
       for (const g of groups) {

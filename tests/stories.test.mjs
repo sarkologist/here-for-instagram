@@ -433,6 +433,25 @@ test('Video story: seekbar and playback speed', async () => {
   await clock.filter({ hasText: /^0:0[23] \/ 0:04$/ }).waitFor({ timeout: 1000 });
 });
 
+test('Video story: only crossing above 1× turns on sound when enabled', async () => {
+  await freshContext({ 'sinsta-settings': { unmuteOnSpeedUp: true } });
+  await logIn('111');
+  accounts['111'].tray = [videoReel('6', 'vid')];
+  accounts['111'].favourites = [];
+  assert.deepEqual(await row('following'), ['vid']);
+  await page.click('.sinsta-story');
+  const muted = () => page.locator('#sinsta-viewer video').evaluate(v => v.muted);
+  await page.keyboard.press('<');
+  assert.equal(await muted(), true);
+  await page.keyboard.press('>');
+  assert.equal(await muted(), true);
+  await page.keyboard.press('>');
+  assert.equal(await muted(), false);
+  await page.keyboard.press('m');
+  await page.keyboard.press('>');
+  assert.equal(await muted(), true);
+});
+
 test('Video story: reset speed for each story from the same account', async () => {
   await freshContext({ 'sinsta-settings': { resetSpeed: true } });
   await logIn('111');
@@ -449,6 +468,7 @@ test('Video story: reset speed for each story from the same account', async () =
   const video = page.locator('#sinsta-viewer video');
   await speed.click();
   assert.equal(await video.evaluate(v => v.playbackRate), 1.5);
+  assert.equal(await video.evaluate(v => v.muted), true);
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => location.pathname === '/stories/vid/6002/' &&
     document.querySelector('#sinsta-viewer:not(.sv-loading) video')?.readyState >= 2);

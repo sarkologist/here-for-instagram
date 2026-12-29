@@ -2536,6 +2536,26 @@ test('Player: a photo post\'s song plays its part on a loop, with the sound cont
   assert.deepEqual(songLookups.sort(), [tune.pk, quiet.pk].sort());
 });
 
+test('Player: switching above 1× can turn on sound without linking the controls both ways', async () => {
+  await freshContext({ ...GRID, 'sinsta-settings': { unmuteOnSpeedUp: true, autoRemute: true } });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cone', 'alice', { video: true })];
+  await page.addInitScript(openShadows);
+  await page.goto(`${ORIGIN}/?variant=following`);
+  await page.click('.sf-tile[href*="Cone"]');
+  const speed = page.locator('#sinsta-reel-player .sinsta-speed');
+  const muted = () => page.locator('#sinsta-reel-player .sr-video').evaluate(host => host.shadowRoot.firstChild.muted);
+  assert.equal(await muted(), true);
+  await speed.click();
+  assert.equal(await muted(), false);
+  await speed.click();
+  assert.equal(await speed.textContent(), '1×');
+  assert.equal(await muted(), false);
+  await page.keyboard.press('m');
+  await page.keyboard.press('m');
+  assert.equal(await speed.textContent(), '1×');
+});
+
 test('Player: reset speed for each post keeps the shortcut and leaves sound alone', async () => {
   await freshContext({ ...GRID, 'sinsta-settings': { resetSpeed: true } });
   await logIn('111');

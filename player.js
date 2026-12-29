@@ -7,7 +7,7 @@ const SinstaPlayer = (surface) => {
   'use strict';
 
   const {
-    go, nav, title: setTitle, el, shadowVideo, hostOf, icon, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, onTop, complete, songFor, ago,
+    go, nav, title: setTitle, el, shadowVideo, hostOf, icon, seekbar, SOUND_OFF, SOUND_ON, shiftSpeed, speedControl, setRate, cover, uncover, onTop, complete, songFor, ago,
     likeComment, comments, replies, addComment, sendButton, tagged, tagButton, toggleTags,
   } = Sinsta;
   const {
@@ -22,9 +22,6 @@ const SinstaPlayer = (surface) => {
   const WHEEL_IDLE = 200; // ms without scroll events that ends a gesture
   const UP = ['M6 15l6-6 6 6'];
   const DOWN = ['M6 9l6 6 6-6'];
-  const SOUND_OFF = ['M4 9v6h4l5 4V5L8 9z', 'M16.5 9.5l5 5M21.5 9.5l-5 5'];
-  const SOUND_ON = ['M4 9v6h4l5 4V5L8 9z', 'M16.5 8.5a5 5 0 0 1 0 7'];
-
   // One wheel gesture, a trackpad's momentum tail included, acts once: `act`
   // gets the direction once it has gone far enough. A gesture keeps the `key`
   // it started with (an axis), which it returns; events for another key are
@@ -575,9 +572,11 @@ const SinstaPlayer = (surface) => {
   }
 
   function setSpeed(rate) {
+    const unmute = surface.prefs.muted && Sinsta.settings.shouldUnmute(surface.prefs.speed, rate);
     surface.prefs.speed = rate;
     syncSpeed();
-    save();
+    if (unmute) setMuted(false);
+    else save();
   }
 
   function syncSpeed() {
