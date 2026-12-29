@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, toTop, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
+  const { api, go, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -691,6 +691,7 @@
     schedule();
   });
 
+  const toTop = () => Sinsta.scrollToTop(Sinsta.surface?.scrollTarget());
   function syncToggle() {
     const n = prefs.hideSeen ? hiddenCount : 0;
     seenToggle.setAttribute('aria-pressed', String(prefs.hideSeen));

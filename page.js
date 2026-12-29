@@ -19,8 +19,7 @@ Object.assign(Sinsta, (() => {
 
   // To the view's top: the surface's, or Instagram's page, whose Reels player
   // scrolls a box of its own, not the page. Return whether we were below the top.
-  function toTop() {
-    const target = Sinsta.surface?.scrollTarget();
+  function scrollToTop(target) {
     if (target) {
       const moved = (target === window ? window.scrollY : target.scrollTop) > 0;
       target.scrollTo({ top: 0 });
@@ -785,5 +784,5 @@ Object.assign(Sinsta, (() => {
     card.style.setProperty('left', `${at.left}px`, 'important');
   }
 
-  return { zoomed, scrollMoves, besideColumn, placeCard, go, toTop, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
+  return { zoomed, scrollMoves, besideColumn, placeCard, go, scrollToTop, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
 })());
