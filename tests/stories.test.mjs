@@ -22,6 +22,31 @@ test('Following: unwatched first, then watched, favourites left out', async () =
   assert.deepEqual(await row('following'), ['carol', 'alice (watched)']);
 });
 
+test('The story name opens the current account’s profile card and clears it on navigation', async () => {
+  await freshContext(FAVS);
+  await logIn('111');
+  accounts['111'].tray = [reel('2', 'carol', { ago: 300 }), reel('1', 'alice', { ago: 600 })];
+  assert.deepEqual(await row('following'), ['carol', 'alice']);
+  accounts['111'].feeds.home = [media('Cc1', 'carol'), media('Ca1', 'alice')];
+  await page.click('.sinsta-story');
+  const name = page.locator('#sinsta-viewer .sv-user');
+  const card = page.locator('.sinsta-card');
+  await name.hover();
+  await card.locator('.sinsta-card-stats').hover({ timeout: 4000 });
+  assert.equal(await card.locator('.sinsta-card-user').textContent(), 'carol');
+  await page.keyboard.press('ArrowRight');
+  await viewing('alice');
+  await card.waitFor({ state: 'detached' });
+  // Playwright's hover scrolls the deck back to its first account.
+  await page.waitForSelector('#sinsta-viewer:not(.sv-paused) .sv-user');
+  const box = await name.boundingBox();
+  await page.mouse.move(box.x + 5, box.y + 5);
+  await card.waitFor({ timeout: 4000 });
+  assert.equal(await card.locator('.sinsta-card-user').textContent(), 'alice');
+  await page.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached' });
+});
+
 test('Favourites: only the favourites', async () => {
   await freshContext();
   await logIn('111');
@@ -972,6 +997,26 @@ const onStage = () => page.evaluate(() => ({
   path: location.pathname,
   bars: document.querySelectorAll('#sinsta-viewer .sv-bars > span').length,
 }));
+
+test('Hovering a highlight title waits for the owner when the stories are slow', async () => {
+  await freshContext();
+  await logIn('111');
+  withHighlights();
+  accounts['111'].feeds.home = [media('Cc1', 'carol')];
+  await page.goto(`${ORIGIN}/carol/`);
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/graphql', async (route) => {
+    if (route.request().postData()?.includes('reel_ids_arr')) await held;
+    await route.fallback();
+  });
+  await page.click('a[aria-label="View Trips highlight"]');
+  await page.hover('#sinsta-viewer .sv-user');
+  await page.waitForTimeout(700); // past the hover delay
+  assert.equal(await page.locator('#sinsta-viewer .sv-bars > span').count(), 0);
+  release();
+  assert.equal(await page.locator('.sinsta-card-user').textContent({ timeout: 4000 }), 'carol');
+});
 
 test('A highlight on a profile opens in the extension viewer, then the next one', async () => {
   await freshContext();

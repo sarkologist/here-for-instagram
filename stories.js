@@ -211,8 +211,7 @@ Object.assign(Sinsta, (() => {
     syncPause();
   }
 
-  // Registered once, at document start, so it runs before Instagram's own
-  // key handlers, which could otherwise swallow the keys.
+  // Register at document start before Instagram can swallow the keys.
   window.addEventListener('keydown', (e) => {
     if (open) onKey(e);
   }, true);
@@ -1342,8 +1341,7 @@ Object.assign(Sinsta, (() => {
   async function show() {
     const my = ++token;
     storyIn = false; settings.resetPlayback({ muted, speed }, setMuted, setSpeed);
-    // Ask for the account's stories before anything else, so the request
-    // isn't held up by laying out the deck.
+    // Start the request before laying out the deck.
     loadAhead();
     if (current && current.tagName === 'VIDEO') current.pause();
     current = null;
@@ -1351,10 +1349,15 @@ Object.assign(Sinsta, (() => {
     shown = false;
     played = 0;
     const reel = list[ri];
+    Sinsta.hideProfileCardFor(userLink);
     avatar.src = reel.pic;
     userLink.textContent = (reel.highlight && reel.title) || reel.username;
     userLink.title = reel.highlight ? reel.username : '';
     title('story', reel.highlight ? `${reel.title || 'Highlight'} (${reel.username})` : `${reel.username}'s story`);
+    userLink.cardOwner = async () => {
+      if (reel.highlight) await pending.get(reel.id)?.catch(() => {});
+      return ownerOf(reel);
+    };
     userLink.href = `/${reel.username}/`;
     timeText.textContent = '';
     renderStickers({ ratio: 9 / 16, stickers: [] });
@@ -1514,9 +1517,7 @@ Object.assign(Sinsta, (() => {
     }
   }
 
-  // No timer moves stories on: a photo stays until you move on and a video
-  // loops. The current story's bar is full for a photo and follows a video's
-  // playback.
+  // Photos stay and videos loop. The bar follows playback or stays full for photos.
   function tick() {
     if (!open) return;
     raf = requestAnimationFrame(tick);
@@ -1552,8 +1553,7 @@ Object.assign(Sinsta, (() => {
     show();
   }
 
-  // Straight to another account, from its card: the story the card shows
-  // (story j, when scrubbed to it).
+  // Jump to the story shown on another account’s card (j if scrubbed).
   function toReel(k, j = null) {
     if (k < 0 || k >= list.length || k === ri) return;
     dir = k > ri ? 1 : -1;
@@ -1581,8 +1581,7 @@ Object.assign(Sinsta, (() => {
   function openViewer(reels, index, hooks) {
     if (open) return;
     startAt = (hooks && hooks.at) || null;
-    // Opened on an unwatched account: end after the last unwatched one instead
-    // of running on into accounts already watched (the row puts those last).
+    // Starting unwatched, stop before the watched accounts at the end.
     let end = reels.length;
     if (reels[index].unseen) {
       end = reels.findIndex((r, i) => i > index && !r.unseen);
@@ -1638,6 +1637,7 @@ Object.assign(Sinsta, (() => {
     listing = false;
     viewersBox.hidden = true;
     root.classList.remove('sv-listing');
+    Sinsta.hideProfileCardFor(userLink);
     root.remove();
     uncover('story');
     if (onClose) onClose();
