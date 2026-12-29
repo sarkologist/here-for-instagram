@@ -1637,7 +1637,7 @@
     barView: () => active && inline() && (tracksSeen(cur) ? 'profile' : 'settings'),
     // Whether /explore/ is Search, Instagram's box alone (see exploreMode).
     searchOnly: () => searchOnly(),
-    toTop: () => (active && !inline() ? root.scrollTo({ top: 0 }) : window.scrollTo(0, 0)),
+    scrollTarget: () => active ? (inline() ? window : root) : null,
     // Explore as its grid, not Search (as the tab bar's link does).
     exploreGrid: () => setExploreMode('grid'),
     // content.js changed what shows (seen posts, favourites, a new visit).

@@ -17,6 +17,25 @@ Object.assign(Sinsta, (() => {
     }
   }
 
+  // To the view's top: the surface's, or Instagram's page, whose Reels player
+  // scrolls a box of its own, not the page. Return whether we were below the top.
+  function scrollToTop(target) {
+    if (target) {
+      const moved = (target === window ? window.scrollY : target.scrollTop) > 0;
+      target.scrollTo({ top: 0 });
+      return moved;
+    }
+    let moved = window.scrollY > 0;
+    window.scrollTo(0, 0);
+    for (const n of document.querySelectorAll('main, main *')) {
+      if (n.scrollTop > 0) {
+        moved = true;
+        n.scrollTop = 0;
+      }
+    }
+    return moved;
+  }
+
   // ---- History -------------------------------------------------------------
 
   // The player and the story viewer give each post and story its own
@@ -765,5 +784,5 @@ Object.assign(Sinsta, (() => {
     card.style.setProperty('left', `${at.left}px`, 'important');
   }
 
-  return { zoomed, scrollMoves, besideColumn, placeCard, go, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
+  return { zoomed, scrollMoves, besideColumn, placeCard, go, scrollToTop, nav, title, mark, el, stillOf, photo, slideOfImg, sharpFor, laterBehind, keepBehind, putBehind, PHOTO, shadowVideo, hostOf, unload, playOnceReady, videosAhead, loadingVideo, seekbar, shiftSpeed, speedControl, setRate, cover, uncover, covers: () => opened, onTop, icon, ago, compact };
 })());
