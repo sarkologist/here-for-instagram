@@ -260,6 +260,18 @@ Object.assign(Sinsta, (() => {
     const manage = el('button', { type: 'button', className: 'sinsta-set-manage' }, 'Manage Favourites');
     manage.addEventListener('click', () => { show(false); gear.focus(); Sinsta.manageFavourites(); });
     const usage = requestUsage();
+    const log = el('textarea', { readOnly: true, rows: 8, ariaLabel: 'Diagnostic report' });
+    const diagnostics = el('details', { className: 'sinsta-diagnostics' },
+      el('summary', {}, 'Diagnostic report'),
+      el('p', { className: 'sinsta-set-note' }, 'This tab, newest first. Select to copy. Cleared on reload.'), log);
+    diagnostics.addEventListener('toggle', () => {
+      if (!diagnostics.open) { log.value = ''; return; }
+      const view = document.querySelector('#sinsta-surface > .sf-grid') ? 'Here grid'
+        : document.querySelector('#sinsta-surface > .sf-list') ? 'Here list' : 'No Here grid or list';
+      log.value = view + '\n' + Sinsta.diagnosticReport();
+      log.scrollTop = 0;
+    });
+    log.addEventListener('click', () => log.select());
     const panel = el('div', { id: 'sinsta-settings', hidden: true, role: 'dialog' },
       el('section', { className: 'sinsta-set-layout' }, el('h3', {}, 'Layout'), slot,
         el('p', { className: 'sinsta-set-note' }, 'Each tab keeps its own number of columns.'),
@@ -275,7 +287,7 @@ Object.assign(Sinsta, (() => {
       row(unmuteOnSpeedUp, 'Turn on sound when switching above 1×'),
       el('h3', {}, 'Stories'),
       row(perStory, 'A card per story', el('span', { className: 'sinsta-set-key' }, 'C')),
-      usage, el('div', { className: 'sinsta-set-foot' }, Sinsta.feedbackLink));
+      usage, diagnostics, el('div', { className: 'sinsta-set-foot' }, Sinsta.feedbackLink));
     panel.setAttribute('aria-label', 'Settings');
 
     settings.onChange((v) => {
@@ -306,7 +318,7 @@ Object.assign(Sinsta, (() => {
     function show(on) {
       if (on === !panel.hidden) return;
       panel.hidden = !on;
-      if (!on) usage.open = false;
+      if (!on) usage.open = diagnostics.open = false;
       gear.setAttribute('aria-expanded', String(on));
       if (on) {
         onTop(panel); // over Instagram's page and ours

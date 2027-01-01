@@ -127,12 +127,24 @@
   display: none;
 }
 
+.sinsta-diagnostics,
 .sinsta-usage {
   margin-top: 10px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
+.sinsta-diagnostics textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  background: transparent;
+  color: inherit;
+  font: 12px/1.4 monospace;
+  user-select: text;
+}
+
+.sinsta-diagnostics summary,
 .sinsta-usage summary {
   cursor: pointer;
   font-weight: 600;

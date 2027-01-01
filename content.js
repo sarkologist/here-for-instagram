@@ -9,7 +9,7 @@
   // feed.js draws these views itself, and Explore's grid; what's here filters
   // Instagram's own page, which a view falls back to when its feed can't be
   // loaded.
-  const { api, go, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, userIds, lookUpId, userCard, settingsButton, tabShown: shown, homeView } = Sinsta;
+  const { api, go, placeCard, nav, covers, el, mark, icon, openViewer, instagramStories, toInstagramStories, highlightReel, fetchReels, seenUpTo, userIds, lookUpId, cardData, CARD_POSTS, report, settingsButton, tabShown: shown, homeView } = Sinsta;
   const BACKGROUND = { background: true }; // for requests nobody is waiting for (see stories.js)
 
   const VIEWS = [
@@ -1193,11 +1193,8 @@
   // from the query Instagram's card uses, with the Favourites star in it.
   const CARD_SHOW_MS = 500; // rest on a name this long
   const CARD_HIDE_MS = 250; // grace for moving onto the card
-  const CARD_TTL_MS = 30 * 60 * 1000;
-  const CARD_POSTS = 9;
   const CARD_SCOPE = '#sinsta-surface, #sinsta-reel-player, #sinsta-manager li, #sinsta-viewer .sv-user';
   const NOT_USERS = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'about', 'legal']);
-  const cards = new Map(); // user id -> { at, job: Promise<card | null> }
   const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
   let card = null; // the popup
   let cardLink = null; // the name it is for (or is about to be for)
@@ -1212,64 +1209,6 @@
     return user && !NOT_USERS.has(user) ? user : null;
   }
 
-  // Fetched when a card is about to show, never on the way past a name, and
-  // only for accounts whose id the posts, comments or manager gave: finding
-  // an id means fetching the whole profile page.
-  function cardData(user, id = userIds.get(user)) {
-    if (!id) return Promise.resolve(null);
-    const hit = cards.get(id);
-    if (hit && Date.now() - hit.at < CARD_TTL_MS) return hit.job;
-    // Instagram's card query has only the latest three posts; the profile's
-    // own grid query has its first nine as the profile shows them (pinned
-    // first). Private accounts you don't follow have only the card's. A grid
-    // already loaded (the profile visited, or an earlier card) does without
-    // asking again, while the card's latest posts are all in it.
-    const held = Sinsta.heldFirstPage(user);
-    if (!Sinsta.allowBackground(held ? 1 : 2)) return Promise.resolve(null);
-    const nineOf = (items) => (items && items.length
-      ? items.slice(0, CARD_POSTS).map((it) => ({ code: it.code, thumb: smallThumb(it.thumbs) }))
-      : null);
-    let landed = null; // the grid's answer, once it has one: { items }
-    const fetchGrid = () => Sinsta.profilePage(user, null, BACKGROUND)
-      .then((p) => p && p.items, () => null)
-      .then((items) => (landed = { items }).items);
-    const grid = held ? null : fetchGrid();
-    const job = userCard(id)
-      .then((c) => {
-        if (!c) return null;
-        c.id = id;
-        // A saved name may now belong to someone else. Only the ID query
-        // is authoritative for that account's photos.
-        if (c.username !== user) return c;
-        if (held && c.recent.every((p) => held.some((it) => it.code === p.code))) {
-          c.recent = nineOf(held) || c.recent;
-          return c;
-        }
-        if (landed) {
-          c.recent = nineOf(landed.items) || c.recent;
-          return c;
-        }
-        // The card shows now, with the card query's three; the grid's nine
-        // take their place when they come.
-        c.more = (grid || fetchGrid()).then((items) => {
-          c.recent = nineOf(items) || c.recent;
-          c.more = null;
-        });
-        return c;
-      })
-      .catch(() => null);
-    cards.set(id, { at: Date.now(), job });
-    job.then((got) => { if (!got) cards.delete(id); });
-    return job;
-  }
-
-  // The smallest of a post's pictures (largest first) that is still sharp
-  // in a third of the card.
-  function smallThumb(thumbs) {
-    const ok = (thumbs || []).filter((t) => t.width >= 240 && t.height >= 240);
-    return ((ok.length ? ok[ok.length - 1] : (thumbs || [])[0]) || {}).url || '';
-  }
-
   function hideCard() {
     clearTimeout(showTimer);
     clearTimeout(hideTimer);
@@ -1281,8 +1220,13 @@
   }
 
   async function showCard(a, user) {
+    report('Hover', 'Name detected');
     const got = await cardData(user, a.cardOwner ? await a.cardOwner() : a.dataset.cardId);
-    if (cardLink !== a || !a.isConnected || cardUser(a) !== user || !got) return;
+    if (!got) return;
+    if (cardLink !== a || !a.isConnected || cardUser(a) !== user) {
+      report('Hover', 'Discarded, target changed');
+      return;
+    }
     if (card) card.remove();
     card = buildCard(got);
     // In the top layer, above the player, which is there too.
@@ -1292,6 +1236,7 @@
       card.showPopover();
     }
     placeCard(a, card);
+    report('Hover', card.getClientRects().length ? 'Card rendered' : 'Card hidden');
     if (got.more) {
       got.more.then(() => {
         redrawCard(got);
@@ -1451,7 +1396,9 @@
       clearTimeout(hideTimer);
       if (card) hideCard();
       cardLink = a;
-      showTimer = setTimeout(() => showCard(a, user), CARD_SHOW_MS);
+      showTimer = setTimeout(() => showCard(a, user).catch(() => {
+        report('Hover', 'Could not open card');
+      }), CARD_SHOW_MS);
       return;
     }
     if (!cardLink) return;

@@ -137,6 +137,20 @@ const Sinsta = (() => {
     return 'actions';
   }
 
+  // Tab-local, newest first. Only fixed labels and HTTP status numbers:
+  // never store paths, response text, account details or exception messages.
+  const events = [];
+  function report(area, result) {
+    events.unshift({ at: Date.now(), area, result });
+    if (events.length > 24) events.pop();
+  }
+
+  function diagnosticReport() {
+    const now = Date.now();
+    const age = at => Math.max(0, Math.floor((now - at) / 1000));
+    return events.map(e => `${age(e.at)}s ago · ${e.area} · ${e.result}`).join('\n') || 'No activity recorded in this tab.';
+  }
+
   let lastFailure = ''; // why the last request failed, for the console
   // `opts.background`: see Pacing. `opts.text`: the page itself is wanted,
   // not JSON. `opts.onSend`: called if it does go out.
@@ -146,6 +160,8 @@ const Sinsta = (() => {
     const url = location.origin + path;
     const where = path.split('?')[0];
     const purpose = opts.discovery ? 'discovery' : opts.purpose || purposeOf(where, opts.doc);
+    const area = opts.doc === DOC_USER_CARD ? 'Profile card' : SinstaPacing.purposes[purpose] || 'Other';
+    const fail = reason => { report(area, reason); return null; };
     // Firefox: content.fetch sends the request exactly as the page would;
     // the page's own fetch only if that can't be used at all.
     const fetchers = [];
@@ -153,7 +169,9 @@ const Sinsta = (() => {
     fetchers.push(window.fetch.bind(window));
     for (const f of fetchers) {
       if (opts.current && (document.hidden || !opts.current())) return null;
-      if (!await pace(account, kind, undefined, purpose) || (opts.current && (document.hidden || !opts.current()))) return null;
+      if (!await pace(account, kind, undefined, purpose)) return fail('Skipped by scheduler');
+      if (opts.current && (document.hidden || !opts.current())) return null;
+      if (opts.doc === DOC_USER_CARD) report(area, 'Request started');
       if (opts.onSend) opts.onSend();
       let res;
       let text;
@@ -166,13 +184,13 @@ const Sinsta = (() => {
       if (!res.ok) {
         lastFailure = `${where}: HTTP ${res.status}`;
         if ([401, 403, 429].includes(res.status)) await pushback(account, lastFailure, res);
-        return null;
+        return fail(`HTTP ${res.status}`);
       }
       try {
         text = await res.text();
       } catch (e) {
         lastFailure = `${where}: ${e}`;
-        return null; // a response arrived: don't risk sending a mutation twice
+        return fail('Response interrupted'); // a response arrived: don't risk sending a mutation twice
       }
       if (opts.text) return text;
       let json;
@@ -181,17 +199,20 @@ const Sinsta = (() => {
       } catch (_) {
         lastFailure = `${where}: not JSON: ${text.slice(0, 80)}`;
         if (/^\s*</.test(text)) await pushback(account, `${where} answered with a page instead of data`);
-        return null;
+        return fail('Expected JSON');
       }
       const said = json && `${json.message || ''} ${json.status || ''}`;
       if (json && (json.require_login || json.checkpoint_url || /please wait|try again later|checkpoint/i.test(said))) {
         lastFailure = `${where}: ${said.trim() || 'login required'}`;
         await pushback(account, lastFailure);
-        return null;
+        return fail('Instagram asked us to pause');
       }
+      if (json?.errors?.length) report(area, 'GraphQL error');
+      else if (json?.status === 'fail' || (opts.doc && json?.data === null)) report(area, 'API returned no result');
+      else if (opts.doc === DOC_USER_CARD && !json) report(area, 'Empty response');
       return json;
     }
-    return null;
+    return fail(opts.signal?.aborted ? 'Cancelled' : 'Network failure');
   }
 
 
@@ -249,7 +270,10 @@ const Sinsta = (() => {
     };
     if (mutation) {
       const t = tokens();
-      if (!t) return Promise.resolve(null);
+      if (!t) {
+        report(docId === DOC_USER_CARD ? 'Profile card' : 'API', 'Skipped, missing session tokens');
+        return Promise.resolve(null);
+      }
       Object.assign(params, { fb_dtsg: t.dtsg, lsd: t.lsd });
       headers['x-fb-lsd'] = t.lsd;
     }
@@ -326,6 +350,7 @@ const Sinsta = (() => {
   async function feedConnection(variant, after, opts, first = 12) {
     const t = tokens();
     if (!t || !t.device) {
+      report('Home feeds', 'Skipped, missing session data');
       console.warn('Here for Instagram: no session tokens in the page for the feed', JSON.stringify(tokenProbe));
       return null;
     }
@@ -353,7 +378,12 @@ const Sinsta = (() => {
       const i = (feedDoc + n) % DOC_FEEDS.length;
       res = await gql(DOC_FEEDS[i], variables, false, opts);
       const conn = res && res.data && res.data.xdt_api__v1__feed__timeline__connection;
+      if (conn && !Array.isArray(conn.edges)) {
+        report('Home feeds', 'Malformed timeline');
+        return { edges: [] };
+      }
       if (conn) {
+        report('Home feeds', 'Timeline received');
         feedDoc = i;
         for (const e of conn.edges || []) {
           const m = e && e.node && (e.node.media || (e.node.explore_story && e.node.explore_story.media));
@@ -363,6 +393,7 @@ const Sinsta = (() => {
         return conn;
       }
     }
+    report('Home feeds', 'No timeline');
     console.warn('Here for Instagram: the home feed query failed', variant,
       res ? JSON.stringify(res.errors || res).slice(0, 300) : lastFailure);
     return null;
@@ -1140,6 +1171,79 @@ const Sinsta = (() => {
     return got ? [...(got.search_messenger_contact_v2 || []), ...(got.search_thread_metadata_v2 || [])].map(recipientOf).filter(Boolean) : null;
   }
 
+  const cards = new Map(); // user id -> { at, job: Promise<card | null> }
+  const CARD_POSTS = 9;
+  const CARD_TTL_MS = 30 * 60 * 1000;
+  // Fetched when a card is about to show, never on the way past a name, and
+  // only for accounts whose id the posts, comments or manager gave: finding
+  // an id means fetching the whole profile page.
+  function cardData(user, id = userIds.get(user)) {
+    if (!id) {
+      report('Hover', 'Skipped, no account ID');
+      return Promise.resolve(null);
+    }
+    const hit = cards.get(id);
+    if (hit && Date.now() - hit.at < CARD_TTL_MS) {
+      report('Hover', 'Reusing previous lookup');
+      return hit.job;
+    }
+    // Instagram's card query has only the latest three posts; the profile's
+    // own grid query has its first nine as the profile shows them (pinned
+    // first). Private accounts you don't follow have only the card's. A grid
+    // already loaded (the profile visited, or an earlier card) does without
+    // asking again, while the card's latest posts are all in it.
+    const held = heldFirstPage(user);
+    if (!allowBackground(held ? 1 : 2)) {
+      report('Hover', heldBack() ? 'Skipped, background paused' : 'Skipped, minute limit');
+      return Promise.resolve(null);
+    }
+    const nineOf = (items) => (items && items.length
+      ? items.slice(0, CARD_POSTS).map((it) => ({ code: it.code, thumb: smallThumb(it.thumbs) }))
+      : null);
+    let landed = null; // the grid's answer, once it has one: { items }
+    const fetchGrid = () => profilePage(user, null, { background: true })
+      .then((p) => p && p.items, () => null)
+      .then((items) => (landed = { items }).items);
+    const grid = held ? null : fetchGrid();
+    const job = userCard(id)
+      .then((c) => {
+        if (!c) return null;
+        c.id = id;
+        // A saved name may now belong to someone else. Only the ID query
+        // is authoritative for that account's photos.
+        if (c.username !== user) return c;
+        if (held && c.recent.every((p) => held.some((it) => it.code === p.code))) {
+          c.recent = nineOf(held) || c.recent;
+          return c;
+        }
+        if (landed) {
+          c.recent = nineOf(landed.items) || c.recent;
+          return c;
+        }
+        // The card shows now, with the card query's three; the grid's nine
+        // take their place when they come.
+        c.more = (grid || fetchGrid()).then((items) => {
+          c.recent = nineOf(items) || c.recent;
+          c.more = null;
+        });
+        return c;
+      })
+      .catch(() => {
+        report('Hover', 'Could not read card data');
+        return null;
+      });
+    cards.set(id, { at: Date.now(), job });
+    job.then((got) => { if (!got) cards.delete(id); });
+    return job;
+  }
+
+  // The smallest of a post's pictures (largest first) that is still sharp
+  // in a third of the card.
+  function smallThumb(thumbs) {
+    const ok = (thumbs || []).filter((t) => t.width >= 240 && t.height >= 240);
+    return ((ok.length ? ok[ok.length - 1] : (thumbs || [])[0]) || {}).url || '';
+  }
+
   // ---- Account ids --------------------------------------------------------
 
   const userIds = new Map(); // username -> user id, as far as known
@@ -1177,11 +1281,19 @@ const Sinsta = (() => {
   async function userCard(userId) {
     // Only profile cards ask, which nobody waits for: background.
     const send = () => gql(DOC_USER_CARD, { userID: String(userId) }, true, { background: true });
-    const of = (res) => res && res.data && res.data.xig_user_by_igid_v2;
+    const of = (res) => {
+      const result = res?.data?.xig_user_by_igid_v2;
+      if (res && !result && !res.errors?.length) report('Profile card', 'Response missing card');
+      return result;
+    };
     const asker = me();
     const got = await withFreshTokens(send, of);
     const u = got && got.user_dict;
-    if (!u || !u.username) return null;
+    if (!u || !u.username) {
+      if (got) report('Profile card', 'Response missing user details');
+      return null;
+    }
+    report('Profile card', 'User details received');
     noteFavourite(u, asker);
     const fs = u.friendship_status || {};
     // Square crops, a little larger than the card shows them.
@@ -1223,7 +1335,7 @@ const Sinsta = (() => {
 
   return {
     api, gql, followingPage, relationships, withFreshTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
-    userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
+    report, diagnosticReport, cardData, CARD_POSTS, userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     sendStory, sendPost, sendText, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, savedPage, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
