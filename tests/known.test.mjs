@@ -359,3 +359,100 @@ test('Reopening the tab: Favourites\' first visit shows its stored posts at once
   await page.waitForTimeout(500);
   assert.deepEqual((await codes()).filter((c) => ['Cfav1', 'Cfav2'].includes(c)), []);
 });
+
+test('Stored grid: the author and collaborator have cards before the feed answers', async () => {
+  await freshContext(showAll(GRID), { asInstalled: true });
+  await logIn('111');
+  accounts['111'].feeds.following = [media('Cpair', 'alice', { coauthors: [{ username: 'carol', following: true }] })];
+  await page.goto(ORIGIN + '/?variant=following');
+  await page.waitForSelector('.sf-tile');
+  await stored();
+  const gate = await holdFeeds();
+  try {
+    await page.reload();
+    queryLog.length = 0;
+    for (const [selector, name] of [['.sf-tuser > span:first-child', 'alice'], ['.sf-co', 'carol']]) {
+      await page.hover('.sf-tile');
+      await page.hover('.sf-tile ' + selector);
+      await page.waitForSelector('.sinsta-card-user', { timeout: 4000 });
+      assert.equal(await page.textContent('.sinsta-card-user'), name);
+      await page.mouse.move(2, 2);
+      await page.waitForSelector('.sinsta-card', { state: 'detached' });
+    }
+    assert.deepEqual(queryLog.filter(q => q.vars.userID).map(q => q.vars.userID), ['1', '2']);
+  } finally {
+    gate.open();
+  }
+});
+
+test('A profile card uses the exact pk_id even when the feed omits pk', async () => {
+  await start(GRID);
+  const post = media('Conly', 'alice');
+  post.user.pk_id = post.user.pk;
+  delete post.user.pk;
+  accounts['111'].feeds.following = [post];
+  // The independent card response still has the full account.
+  accounts['111'].feeds.home = [media('Cfull', 'alice')];
+  await page.goto(ORIGIN + '/?variant=following');
+  await page.hover('.sf-tile');
+  await page.hover('.sf-tile .sf-tuser');
+  await page.waitForSelector('.sinsta-card-user', { timeout: 4000 });
+  assert.equal(await page.textContent('.sinsta-card-user'), 'alice');
+  assert.deepEqual(queryLog.filter(q => q.vars.userID).map(q => q.vars.userID), ['1']);
+});
+
+test('An older stored page resumes only the hover still under the pointer when IDs arrive', async () => {
+  await openFollowing(showAll(GRID));
+  await stored();
+  await page.evaluate(() => {
+    const key = 'sinsta-stored:111';
+    const pages = JSON.parse(localStorage.getItem(key));
+    delete pages.following.authors;
+    localStorage.setItem(key, JSON.stringify(pages));
+  });
+  const gate = await holdFeeds();
+  try {
+    await page.reload();
+    queryLog.length = 0;
+    for (const code of ['Calice1', 'Ccarol1']) {
+      const tile = page.locator('.sf-tile[href="/p/' + code + '/"]');
+      await tile.hover();
+      await tile.locator('.sf-tuser').hover();
+      await page.waitForFunction(n => Sinsta.diagnosticReport().split('Skipped, no account ID').length === n,
+        code === 'Calice1' ? 2 : 3, { timeout: 4000 });
+    }
+    assert.equal(queryLog.some(q => q.vars.userID), false);
+    gate.open();
+    await page.waitForSelector('.sinsta-card-user', { timeout: 4000 });
+    assert.equal(await page.textContent('.sinsta-card-user'), 'carol');
+    assert.deepEqual(queryLog.filter(q => q.vars.userID).map(q => q.vars.userID), ['2']);
+  } finally {
+    gate.open();
+  }
+});
+
+test('A stale stored ID never shows another account and the same hover recovers', async () => {
+  await openFollowing(showAll(GRID));
+  await stored();
+  await page.evaluate(() => {
+    const key = 'sinsta-stored:111';
+    const pages = JSON.parse(localStorage.getItem(key));
+    pages.following.authors.alice = '2';
+    localStorage.setItem(key, JSON.stringify(pages));
+  });
+  // Hold back the other source of Alice's ID too: her profile grid.
+  accounts['111'].posts = {};
+  const gate = await holdFeeds();
+  try {
+    await page.reload();
+    await page.hover('.sf-tile');
+    await page.hover('.sf-tile .sf-tuser');
+    await page.waitForFunction(() => Sinsta.diagnosticReport().includes('stored account changed'), null, { timeout: 4000 });
+    assert.equal(await page.locator('.sinsta-card').count(), 0);
+    gate.open();
+    await page.waitForSelector('.sinsta-card-user', { timeout: 4000 });
+    assert.equal(await page.textContent('.sinsta-card-user'), 'alice');
+  } finally {
+    gate.open();
+  }
+});

@@ -1198,6 +1198,7 @@
   const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
   let card = null; // the popup
   let cardLink = null; // the name it is for (or is about to be for)
+  let waitingForId = null;
   let showTimer = 0;
   let hideTimer = 0;
 
@@ -1213,20 +1214,47 @@
     clearTimeout(showTimer);
     clearTimeout(hideTimer);
     cardLink = null;
+    waitingForId = null;
     if (!card) return;
     if (card.matches(':popover-open')) card.hidePopover();
     card.remove();
     card = null;
   }
 
+  // A page stored before it kept author IDs can be on screen before the
+  // fresh feed. Resume only the hover that already passed the dwell time.
+  Sinsta.onUserId(user => {
+    if (waitingForId !== user) return;
+    waitingForId = null;
+    const a = cardLink;
+    if (a?.isConnected && a.matches(':hover') && cardUser(a) === user) startCard(a, user);
+  });
+
+  function startCard(a, user) {
+    showCard(a, user).catch(() => report('Hover', 'Could not open card'));
+  }
+
   async function showCard(a, user) {
     report('Hover', 'Name detected');
-    const got = await cardData(user, a.cardOwner ? await a.cardOwner() : a.dataset.cardId);
-    if (!got) return;
+    const id = a.cardOwner ? await a.cardOwner() : a.dataset.cardId;
+    const fromPost = !a.cardOwner && !id && a.closest('#sinsta-surface, #sinsta-reel-player');
+    const stored = fromPost && !userIds.has(user) && Sinsta.stored.cardId(user);
+    if (fromPost && !stored && !userIds.has(user)) waitingForId = user;
+    const got = await cardData(user, stored || id);
     if (cardLink !== a || !a.isConnected || cardUser(a) !== user) {
       report('Hover', 'Discarded, target changed');
       return;
     }
+    if (stored) {
+      const live = userIds.get(user);
+      if ((live && live !== stored) || (got && got.username !== user)) {
+        report('Hover', 'Discarded, stored account changed');
+        if (!live) waitingForId = user;
+        else if (live !== stored && a.matches(':hover')) startCard(a, user);
+        return;
+      }
+    }
+    if (!got) return;
     if (card) card.remove();
     card = buildCard(got);
     // In the top layer, above the player, which is there too.
@@ -1396,14 +1424,14 @@
       clearTimeout(hideTimer);
       if (card) hideCard();
       cardLink = a;
-      showTimer = setTimeout(() => showCard(a, user).catch(() => {
-        report('Hover', 'Could not open card');
-      }), CARD_SHOW_MS);
+      waitingForId = null;
+      showTimer = setTimeout(() => startCard(a, user), CARD_SHOW_MS);
       return;
     }
     if (!cardLink) return;
     clearTimeout(showTimer);
     if (!card) {
+      waitingForId = null;
       cardLink = null;
       return;
     }

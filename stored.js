@@ -20,7 +20,8 @@
   const storage = typeof browser === 'object' && browser.storage && browser.storage.local;
   const account = () => (document.cookie.match(/(?:^|; )ds_user_id=(\d+)/) || [])[1] || '';
 
-  let pages = {}; // view -> { at, items }
+  let pages = {}; // view -> { at, items, authors, reach }
+  const cardIds = new Map();
   let key = '';
   let timer = 0;
 
@@ -40,6 +41,7 @@
       got = storage ? (await storage.get(key))[key] : JSON.parse(localStorage.getItem(key) || 'null');
     } catch (_) {}
     pages = {};
+    cardIds.clear();
     for (const [view, page] of Object.entries(got || {})) if (usable(page)) pages[view] = page;
   }
 
@@ -69,8 +71,15 @@
     // The view's stored posts (a copy), or null.
     get(view) {
       const page = pages[view];
-      return usable(page) ? JSON.parse(JSON.stringify(page.items)) : null;
+      if (!usable(page)) return null;
+      // Hints for hover only. Keep them out of the live username index:
+      // names can change hands between saving a page and reopening it.
+      for (const [name, id] of Object.entries(page.authors || {})) {
+        if (typeof id === 'string') cardIds.set(name, id);
+      }
+      return JSON.parse(JSON.stringify(page.items));
     },
+    cardId: name => key === KEY + account() ? cardIds.get(name) : undefined,
     // A stored post, `was`, come again as `it`: all of it new but its
     // pictures, which are showing. Its videos' addresses are the new ones, as
     // the stored ones may have run out.
@@ -87,7 +96,10 @@
     // The view's first page just came.
     put(view, items) {
       if (!key || !VIEWS.test(view) || !items.length) return;
-      pages[view] = { at: Date.now(), items: items.slice(0, MAX_ITEMS), reach: (pages[view] && pages[view].reach) || 0 };
+      const first = items.slice(0, MAX_ITEMS);
+      const authors = Object.fromEntries(first.flatMap(it => [it, ...(it.coauthors || [])])
+        .map(u => [u.username, Sinsta.userIds.get(u.username)]).filter(([, id]) => id));
+      pages[view] = { at: Date.now(), items: first, authors, reach: (pages[view] && pages[view].reach) || 0 };
       prune();
       later();
     },

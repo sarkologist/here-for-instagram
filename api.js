@@ -1247,12 +1247,17 @@ const Sinsta = (() => {
   // ---- Account ids --------------------------------------------------------
 
   const userIds = new Map(); // username -> user id, as far as known
+  let idListener;
+  function onUserId(fn) { idListener = fn; }
 
   // Posts and comments say whose they are: noted, so a profile card for
   // their names needs no lookup.
   function noteId(user) {
-    const id = user && (user.pk || user.id);
-    if (user && user.username && id && !userIds.has(user.username)) userIds.set(user.username, String(id));
+    if (!user?.username || userIds.has(user.username)) return;
+    const id = (typeof user.pk === 'string' && user.pk) || user.pk_id || user.pk || user.id;
+    if (!id) return;
+    userIds.set(user.username, String(id));
+    idListener?.(user.username);
   }
 
   // Whether you made an account a favourite. Instagram's web app has no list
@@ -1329,13 +1334,13 @@ const Sinsta = (() => {
     if (userIds.has(user)) return userIds.get(user);
     const page = await request(`/${encodeURIComponent(user)}/`, { credentials: 'include' }, { ...opts, text: true });
     const id = ((page || '').match(/"profile_id":"(\d+)"/) || [])[1];
-    if (id) userIds.set(user, id);
+    if (id) noteId({ username: user, pk: id });
     return id || null;
   }
 
   return {
     api, gql, followingPage, relationships, withFreshTokens, allowBackground, heldBack, appOnlyNotifications, recentPosts, reelsPage, explorePage, profilePage, heldFirstPage, heldProfilePage, profileTabPage, complete, searchPage, reelByCode, postPage, feedPage, songFor,
-    report, diagnosticReport, cardData, CARD_POSTS, userIds, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
+    report, diagnosticReport, cardData, CARD_POSTS, userIds, onUserId, lookUpId, userCard, watchFavourites, me, highlightOwners, ownerOf, likeStory, storyViewers, replyToStory,
     sendStory, sendPost, sendText, shareRecipients, searchRecipients,
     likeMedia, likeComment, comments, replies, addComment, savePost, savedPage, collections, addToCollection, removeFromCollection, newCollection, follow,
   };
